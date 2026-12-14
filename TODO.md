@@ -29,9 +29,13 @@
 ### 🎨 P1：TUI Markdown 富文本渲染（Glamour）
 - [ ] 引入 `github.com/charmbracelet/glamour`，在流式输出期间保持零延迟原文增量，单轮完成（`tuiTurnDone`）后原地将 `Assistant` 块渲染为带语法高亮、表格对齐和标题层级的终端 Markdown（并随窗口 `WindowSizeMsg` 自适应宽度）。
 
-### 📊 P2：可观测性与自动化评测（Phase 3）
+### 🌐 P2：浏览器操作能力（对接 Chrome MCP 或内置 Chrome CDP）
+- [ ] **方案 A — 接入 Chrome DevTools MCP Server（零代码复用 `internal/mcp`）**：在 `mcp.json` 中配置 `chrome-devtools-mcp`（如 `npx -y chrome-devtools-mcp@latest`），配合 `allowed_tools` 白名单精选核心工具（`navigate_page` / `take_snapshot` / `click` / `fill` / `list_network_requests` / `take_screenshot`），避免 20+ 工具撑爆上下文。
+- [ ] **方案 B — 内置极简 Go Chrome 工具（`chromedp` / CDP）**：在 `internal/tool/` 实现无 Node.js 依赖的最小浏览器工具集（`browser_open`、`browser_snapshot`、`browser_click`、`browser_type`、`browser_eval`），支持附着本机 `--remote-debugging-port=9222`；超大 DOM/快照自动走 `OutputGuard` + `ArtifactStore` 防爆窗，写操作（点击提交/填表）接入 HITL 审批。
+
+### 📊 P3：可观测性与自动化评测（Phase 3）
 - [ ] 结构化 Trace 日志落盘（JSONL 记录每步完整 Prompt、ToolCalls、耗时、缓存命中率与错误码）。
 - [ ] 在 `eval/` 下沉淀 30–50 条真实 Bad Case 黄金测试集，实现过程轨迹（Trajectory）+ 最终结果双层回归评测脚本。
 
-### 🧠 P3：独立上下文 Sub-Agent 工具（Phase 4）
+### 🧠 P4：独立上下文 Sub-Agent 工具（Phase 4）
 - [ ] 将复杂检索/代码审查封装为独立上下文的 `sub_agent` 工具，隔离大量中间检索噪音，仅把结构化结论回传给主会话。
