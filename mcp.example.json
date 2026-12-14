@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "demo": {
+      "command": "./bin/demo-mcp-server",
+      "args": []
+    }
+  }
+}

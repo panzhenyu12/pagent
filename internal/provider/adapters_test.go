@@ -1,0 +1,399 @@
+package provider
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/openai/openai-go"
+	"github.com/openai/openai-go/packages/param"
+	"github.com/openai/openai-go/responses"
+	"google.golang.org/genai"
+)
+
+func sampleTools() []ToolSpec {
+	return []ToolSpec{
+		{
+			Name:        "rg_search",
+			Description: "search files",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string"}},"required":["pattern"]}`),
+		},
+		{
+			Name:        "read_file",
+			Description: "read file lines",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}`),
+		},
+	}
+}
+
+func TestOpenAIChat_RequestAndUsageNormalization(t *testing.T) {
+	req := TurnRequest{
+		SystemPrompt: "You are a helpful agent.",
+		Tools:        sampleTools(),
+		Messages: []Message{
+			NewUserMessage("查超时"),
+			{
+				Role: RoleAssistant,
+				ToolCalls: []ToolCall{
+					{ID: "call_1", Name: "rg_search", Arguments: json.RawMessage(`{"pattern":"timeout"}`)},
+					{ID: "call_2", Name: "read_file", Arguments: json.RawMessage(`{"path":"auth.md"}`)},
+				},
+			},
+			NewToolResultsMessage([]ToolResult{
+				{CallID: "call_1", ToolName: "rg_search", Content: "auth.md:2: 30s"},
+				{CallID: "call_2", ToolName: "read_file", Content: "line1\nline2"},
+			}),
+		},
+	}
+
+	params, err := buildOpenAIChatParams("deepseek-flash", req)
+	if err != nil {
+		t.Fatalf("buildOpenAIChatParams failed: %v", err)
+	}
+	// system(1) + user(1) + assistant(1) + 2 expanded tool messages = 5
+	if len(params.Messages) != 5 {
+		t.Fatalf("Messages len = %d, want 5", len(params.Messages))
+	}
+	if len(params.Tools) != 2 || params.Tools[0].Function.Name != "rg_search" || params.Tools[1].Function.Name != "read_file" {
+		t.Fatalf("Tools order drifted: %+v", params.Tools)
+	}
+
+	// 验证 Usage 归一化：PromptTokens=1000 已含 CachedTokens=400，CompletionTokens=300 已含 Reasoning=120
+	fakeComp := &openai.ChatCompletion{
+		Choices: []openai.ChatCompletionChoice{{
+			FinishReason: "stop",
+			Message:      openai.ChatCompletionMessage{Content: "超时是 30s"},
+		}},
+		Usage: openai.CompletionUsage{
+			PromptTokens:     1000,
+			CompletionTokens: 300,
+			PromptTokensDetails: openai.CompletionUsagePromptTokensDetails{
+				CachedTokens: 400,
+			},
+			CompletionTokensDetails: openai.CompletionUsageCompletionTokensDetails{
+				ReasoningTokens: 120,
+			},
+		},
+	}
+	resp, err := parseOpenAIChatResponse("deepseek-flash", req.SystemPrompt, fakeComp)
+	if err != nil {
+		t.Fatalf("parseOpenAIChatResponse failed: %v", err)
+	}
+	if resp.Usage.UncachedInput != 600 || resp.Usage.CacheRead != 400 || resp.Usage.Output != 300 || resp.Usage.Reasoning != 120 {
+		t.Fatalf("unexpected chat usage normalization: %+v", resp.Usage)
+	}
+	if resp.StopReason != StopEndTurn || resp.Text != "超时是 30s" {
+		t.Fatalf("unexpected parsed response: %+v", resp)
+	}
+}
+
+func TestOpenAIResponses_ChainingAndCrossModelFallback(t *testing.T) {
+	sys := "System A"
+	sysHash := HashSystemPrompt(sys)
+
+	// 场景 1：同厂商、同模型、同 SystemPrompt -> 触发 previous_response_id 增量续接
+	sameProviderReq := TurnRequest{
+		SystemPrompt: sys,
+		Tools:        sampleTools(),
+		Messages: []Message{
+			NewUserMessage("查一下超时"),
+			{
+				Role: RoleAssistant,
+				ToolCalls: []ToolCall{
+					{ID: "call_1", Name: "rg_search", Arguments: json.RawMessage(`{"pattern":"timeout"}`)},
+				},
+				ProviderMeta: &ProviderMeta{
+					Provider:         "openai_responses",
+					Model:            "gpt-6.3-astra",
+					ResponseID:       "resp_001",
+					SystemPromptHash: sysHash,
+				},
+			},
+			NewToolResultsMessage([]ToolResult{
+				{CallID: "call_1", ToolName: "rg_search", Content: "30s"},
+			}),
+		},
+	}
+
+	chained, err := buildOpenAIResponsesParams("gpt-6.3-astra", true, sameProviderReq)
+	if err != nil {
+		t.Fatalf("buildOpenAIResponsesParams failed: %v", err)
+	}
+	if param.IsOmitted(chained.PreviousResponseID) || chained.PreviousResponseID.Value != "resp_001" {
+		t.Fatalf("expected PreviousResponseID=resp_001, got %+v", chained.PreviousResponseID)
+	}
+	if len(chained.Input.OfInputItemList) != 1 {
+		t.Fatalf("chained input should only contain the 1 new function_call_output, got %d", len(chained.Input.OfInputItemList))
+	}
+
+	// 场景 2：中途切到了 Anthropic，再切回 openai_responses -> 必须放弃 previous_response_id，回退全量重放！
+	switchedReq := TurnRequest{
+		SystemPrompt: sys,
+		Messages: []Message{
+			NewUserMessage("问 1"),
+			{
+				Role:    RoleAssistant,
+				Content: "答 1 (GPT)",
+				ProviderMeta: &ProviderMeta{
+					Provider:         "openai_responses",
+					Model:            "gpt-6.3-astra",
+					ResponseID:       "resp_001",
+					SystemPromptHash: sysHash,
+				},
+			},
+			NewUserMessage("问 2"),
+			{
+				Role:    RoleAssistant,
+				Content: "答 2 (Claude)",
+				ProviderMeta: &ProviderMeta{
+					Provider:         "anthropic",
+					Model:            "deepseek-flash",
+					SystemPromptHash: sysHash,
+				},
+			},
+			NewUserMessage("问 3 (切回 GPT)"),
+		},
+	}
+
+	replayed, err := buildOpenAIResponsesParams("gpt-6.3-astra", true, switchedReq)
+	if err != nil {
+		t.Fatalf("buildOpenAIResponsesParams fallback failed: %v", err)
+	}
+	if !param.IsOmitted(replayed.PreviousResponseID) {
+		t.Fatalf("expected PreviousResponseID omitted after cross-provider switch, got %q", replayed.PreviousResponseID.Value)
+	}
+	if len(replayed.Input.OfInputItemList) != 5 {
+		t.Fatalf("expected full replay of 5 items after model switch, got %d", len(replayed.Input.OfInputItemList))
+	}
+
+	// 场景 3：SystemPrompt 发生变化（例如 finishWithoutTools 附加收尾提示）-> 回退全量重放
+	changedSysReq := sameProviderReq
+	changedSysReq.SystemPrompt = sys + "\n[wrap up]"
+	replayedSys, err := buildOpenAIResponsesParams("gpt-6.3-astra", true, changedSysReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !param.IsOmitted(replayedSys.PreviousResponseID) {
+		t.Fatalf("expected PreviousResponseID omitted when SystemPrompt changed")
+	}
+	if len(replayedSys.Input.OfInputItemList) != 3 {
+		t.Fatalf("expected full replay of 3 items, got %d", len(replayedSys.Input.OfInputItemList))
+	}
+
+	// 验证 Responses 真实 JSON 响应解析与 Usage 归一化（openai-go union 的 AsFunctionCall 依赖 JSON 原始负载）
+	rawRespJSON := `{
+		"id": "resp_002",
+		"status": "completed",
+		"output": [
+			{
+				"type": "message",
+				"role": "assistant",
+				"content": [{"type": "output_text", "text": "正在检索重试配置"}]
+			},
+			{
+				"type": "function_call",
+				"call_id": "fc_9",
+				"name": "rg_search",
+				"arguments": "{\"pattern\":\"retry\"}"
+			}
+		],
+		"usage": {
+			"input_tokens": 800,
+			"input_tokens_details": {"cached_tokens": 300},
+			"output_tokens": 250,
+			"output_tokens_details": {"reasoning_tokens": 100},
+			"total_tokens": 1050
+		}
+	}`
+	var fakeResp responses.Response
+	if err := json.Unmarshal([]byte(rawRespJSON), &fakeResp); err != nil {
+		t.Fatalf("unmarshal fake responses JSON: %v", err)
+	}
+	parsed, err := parseOpenAIResponsesResponse("gpt-6.3-astra", sys, &fakeResp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Usage.UncachedInput != 500 || parsed.Usage.CacheRead != 300 || parsed.Usage.Output != 250 || parsed.Usage.Reasoning != 100 {
+		t.Fatalf("unexpected responses usage: %+v", parsed.Usage)
+	}
+	if parsed.Text != "正在检索重试配置" || parsed.ProviderMeta.ResponseID != "resp_002" || len(parsed.ToolCalls) != 1 || parsed.ToolCalls[0].ID != "fc_9" || parsed.ToolCalls[0].Name != "rg_search" {
+		t.Fatalf("unexpected parsed responses turn: %+v", parsed)
+	}
+}
+
+func TestAnthropic_CrossProviderIDSanitizationMergingAndUsage(t *testing.T) {
+	req := TurnRequest{
+		SystemPrompt: "Claude system prompt",
+		Tools:        sampleTools(),
+		Messages: []Message{
+			NewUserMessage("查配置"),
+			{
+				Role:    RoleAssistant,
+				Content: "我来查一下",
+				ToolCalls: []ToolCall{
+					// 模拟从异构厂商切换过来带非法字符 '.' 和 ':' 的 CallID
+					{ID: "gemini.call:1", Name: "rg_search", Arguments: json.RawMessage(`{"pattern":"port"}`)},
+				},
+				ProviderMeta: &ProviderMeta{Provider: "gemini", Model: "gemini-2.5-flash"},
+			},
+			NewToolResultsMessage([]ToolResult{
+				{CallID: "gemini.call:1", ToolName: "rg_search", Content: "file not found", IsError: true},
+			}),
+			// 紧随 RoleTool 之后的 RoleUser 应自动与 tool_result 合并为同 1 条 user 轮次
+			NewUserMessage("请换个路径再试"),
+		},
+	}
+
+	params, err := buildAnthropicParams("deepseek-flash", req)
+	if err != nil {
+		t.Fatalf("buildAnthropicParams failed: %v", err)
+	}
+	if len(params.System) != 1 || params.System[0].Text != "Claude system prompt" {
+		t.Fatalf("expected top-level system block, got %+v", params.System)
+	}
+	// user(1) -> assistant(1) -> merged user[tool_result + text](1) = 3 条严格交替消息
+	if len(params.Messages) != 3 {
+		t.Fatalf("expected 3 alternating messages after merge, got %d", len(params.Messages))
+	}
+	if params.Messages[2].Role != anthropic.MessageParamRoleUser || len(params.Messages[2].Content) != 2 {
+		t.Fatalf("expected merged user turn with 2 blocks, got role=%s len=%d", params.Messages[2].Role, len(params.Messages[2].Content))
+	}
+
+	// 验证序列化 JSON 中 tool_use.id 和 tool_result.tool_use_id 都被确定性清洗成 "gemini_call_1" 且严格匹配
+	wireJSON, err := json.Marshal(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(wireJSON, []byte(`"id":"gemini_call_1"`)) || !bytes.Contains(wireJSON, []byte(`"tool_use_id":"gemini_call_1"`)) {
+		t.Fatalf("expected sanitized matching IDs in wire JSON, got: %s", string(wireJSON))
+	}
+
+	// 验证 Anthropic 账单规则：InputTokens 不含 CacheRead / CacheWrite，三者独立相加
+	fakeMsg := &anthropic.Message{
+		StopReason: anthropic.StopReasonEndTurn,
+		Content:    []anthropic.ContentBlockUnion{{Type: "text", Text: "端口是 8080"}},
+		Usage: anthropic.Usage{
+			InputTokens:              500,
+			CacheReadInputTokens:     2000,
+			CacheCreationInputTokens: 300,
+			OutputTokens:             150,
+		},
+	}
+	parsed, err := parseAnthropicResponse("deepseek-flash", req.SystemPrompt, fakeMsg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Usage.UncachedInput != 500 || parsed.Usage.CacheRead != 2000 || parsed.Usage.CacheWrite != 300 || parsed.Usage.TotalInput() != 2800 || parsed.Usage.Output != 150 {
+		t.Fatalf("unexpected anthropic usage: %+v", parsed.Usage)
+	}
+}
+
+func TestGemini_ThoughtSignatureIsolationAndUsageNormalization(t *testing.T) {
+	req := TurnRequest{
+		SystemPrompt: "Gemini system prompt",
+		Tools:        sampleTools(),
+		Messages: []Message{
+			NewUserMessage("步骤 1"),
+			{
+				Role: RoleAssistant,
+				ToolCalls: []ToolCall{
+					{
+						ID:               "g_1",
+						Name:             "rg_search",
+						Arguments:        json.RawMessage(`{"pattern":"auth"}`),
+						ThoughtSignature: []byte("sig-from-gemini"),
+					},
+				},
+				ProviderMeta: &ProviderMeta{Provider: "gemini", Model: "gemini-2.5-flash"},
+			},
+			NewToolResultsMessage([]ToolResult{
+				{CallID: "g_1", ToolName: "rg_search", Content: "matched"},
+			}),
+			// 模拟中途插入一段来自 OpenAI 的助手工具调用（即使带了脏签名也不应透传给 Gemini）
+			{
+				Role: RoleAssistant,
+				ToolCalls: []ToolCall{
+					{
+						ID:               "call_openai",
+						Name:             "read_file",
+						Arguments:        json.RawMessage(`{"path":"auth.md"}`),
+						ThoughtSignature: []byte("foreign-should-ignore"),
+					},
+				},
+				ProviderMeta: &ProviderMeta{Provider: "openai_responses", Model: "gpt-6.3-astra"},
+			},
+			NewToolResultsMessage([]ToolResult{
+				{CallID: "call_openai", ToolName: "read_file", Content: "permission denied", IsError: true},
+			}),
+		},
+	}
+
+	contents, cfg, err := buildGeminiRequest(req)
+	if err != nil {
+		t.Fatalf("buildGeminiRequest failed: %v", err)
+	}
+	if cfg.SystemInstruction == nil || len(cfg.SystemInstruction.Parts) != 1 {
+		t.Fatalf("expected SystemInstruction set")
+	}
+	if len(cfg.Tools) != 1 || len(cfg.Tools[0].FunctionDeclarations) != 2 {
+		t.Fatalf("expected 2 FunctionDeclarations, got %+v", cfg.Tools)
+	}
+	// [1] 是同厂商 gemini，应保留 ThoughtSignature
+	if string(contents[1].Parts[0].ThoughtSignature) != "sig-from-gemini" {
+		t.Fatalf("expected gemini ThoughtSignature preserved, got %q", string(contents[1].Parts[0].ThoughtSignature))
+	}
+	// [3] 是异构 openai_responses，应忽略 ThoughtSignature
+	if len(contents[3].Parts[0].ThoughtSignature) != 0 {
+		t.Fatalf("expected foreign ThoughtSignature omitted, got %q", string(contents[3].Parts[0].ThoughtSignature))
+	}
+	// [4] 是 IsError=true 的 FunctionResponse，应填入 "error" 键
+	fr := contents[4].Parts[0].FunctionResponse
+	if fr == nil || fr.Name != "read_file" || fr.Response["error"] != "permission denied" {
+		t.Fatalf("expected FunctionResponse with error key, got %+v", fr)
+	}
+
+	// 验证 Gemini 响应解析：跳过 Thought=true 内部思考文本 + 补齐空 CallID + Candidates+Thoughts 相加
+	fakeResp := &genai.GenerateContentResponse{
+		Candidates: []*genai.Candidate{{
+			FinishReason: genai.FinishReasonStop,
+			Content: &genai.Content{
+				Role: genai.RoleModel,
+				Parts: []*genai.Part{
+					{Text: "internal chain of thought", Thought: true},
+					{
+						FunctionCall:     &genai.FunctionCall{Name: "rg_search", Args: map[string]any{"pattern": "deploy"}},
+						ThoughtSignature: []byte("sig-next"),
+					},
+				},
+			},
+		}},
+		UsageMetadata: &genai.GenerateContentResponseUsageMetadata{
+			PromptTokenCount:        1000,
+			CachedContentTokenCount: 300,
+			CandidatesTokenCount:    200,
+			ThoughtsTokenCount:      150,
+		},
+	}
+	parsed, err := parseGeminiResponse("gemini-2.5-flash", req.SystemPrompt, fakeResp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Text != "" {
+		t.Fatalf("Thought=true part must not leak into visible Text, got %q", parsed.Text)
+	}
+	if len(parsed.ToolCalls) != 1 || parsed.ToolCalls[0].ID != "gemini_call_1" || string(parsed.ToolCalls[0].ThoughtSignature) != "sig-next" {
+		t.Fatalf("unexpected gemini tool call: %+v", parsed.ToolCalls)
+	}
+	// Output = 200 (candidates) + 150 (thoughts) = 350!
+	if parsed.Usage.UncachedInput != 700 || parsed.Usage.CacheRead != 300 || parsed.Usage.Output != 350 || parsed.Usage.Reasoning != 150 {
+		t.Fatalf("unexpected gemini usage: %+v", parsed.Usage)
+	}
+}
+
+func TestFactory_RejectsInvalidSpec(t *testing.T) {
+	if _, err := NewFromSpec(context.Background(), "unknown:model", EnvConfig{}); err == nil {
+		t.Fatalf("expected error for unknown provider spec")
+	}
+}

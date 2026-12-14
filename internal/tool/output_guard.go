@@ -1,0 +1,320 @@
+package tool
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"unicode/utf8"
+)
+
+// OutputGuardConfig 定义超长输出治理的双阈值（行数 + 字节数）与预览窗口大小。
+// 双阈值缺一不可：仅有行数上限会被「单行 50KB 压缩 JSON」绕过，仅有字节上限会被大量空行刷屏。
+type OutputGuardConfig struct {
+	MaxLines  int // 超过此行数触发落盘折叠
+	MaxBytes  int // 超过此字节数触发落盘折叠
+	HeadLines int // 预览保留头部行数
+	TailLines int // 预览保留尾部行数
+	HeadBytes int // 单行超长时预览头部字节上限（按 UTF-8 rune 边界安全截断）
+	TailBytes int // 单行超长时预览尾部字节上限（按 UTF-8 rune 边界安全截断）
+}
+
+// DefaultOutputGuardConfig 返回蓝图推荐的默认防爆窗阈值（120 行 / 12 KB）。
+func DefaultOutputGuardConfig() OutputGuardConfig {
+	return OutputGuardConfig{
+		MaxLines:  120,
+		MaxBytes:  12 * 1024,
+		HeadLines: 30,
+		TailLines: 20,
+		HeadBytes: 3 * 1024,
+		TailBytes: 2 * 1024,
+	}
+}
+
+func (c OutputGuardConfig) withDefaults() OutputGuardConfig {
+	d := DefaultOutputGuardConfig()
+	if c.MaxLines <= 0 {
+		c.MaxLines = d.MaxLines
+	}
+	if c.MaxBytes <= 0 {
+		c.MaxBytes = d.MaxBytes
+	}
+	if c.HeadLines <= 0 {
+		c.HeadLines = d.HeadLines
+	}
+	if c.TailLines <= 0 {
+		c.TailLines = d.TailLines
+	}
+	if c.HeadBytes <= 0 {
+		c.HeadBytes = d.HeadBytes
+	}
+	if c.TailBytes <= 0 {
+		c.TailBytes = d.TailBytes
+	}
+	return c
+}
+
+// ArtifactStore 为单次 Session 管理超长工具输出的落盘文件。
+// 对模型仅暴露不透明 artifact_id（如 art_001_a3f9c2），严禁直接暴露或接受文件路径以防路径穿越。
+type ArtifactStore struct {
+	dir     string
+	mu      sync.RWMutex
+	counter int
+	files   map[string]string // artifact_id -> absolute file path
+}
+
+// NewArtifactStore 创建会话级临时落盘目录。
+func NewArtifactStore(baseDir string) (*ArtifactStore, error) {
+	dir, err := os.MkdirTemp(baseDir, "pagent-artifacts-*")
+	if err != nil {
+		return nil, fmt.Errorf("create artifact temp dir: %w", err)
+	}
+	return &ArtifactStore{
+		dir:   dir,
+		files: make(map[string]string),
+	}, nil
+}
+
+// Dir 返回临时目录路径（便于调试/日志展示）。
+func (s *ArtifactStore) Dir() string {
+	return s.dir
+}
+
+// Save 将完整输出写入临时目录，返回不透明 artifact_id。
+func (s *ArtifactStore) Save(toolName, content string) (string, error) {
+	var rnd [3]byte
+	_, _ = rand.Read(rnd[:])
+
+	s.mu.Lock()
+	s.counter++
+	id := fmt.Sprintf("art_%03d_%s", s.counter, hex.EncodeToString(rnd[:]))
+	filename := fmt.Sprintf("%s_%s.txt", id, sanitizeTag(toolName))
+	fullPath := filepath.Join(s.dir, filename)
+	s.mu.Unlock()
+
+	if err := os.WriteFile(fullPath, []byte(content), 0o600); err != nil {
+		return "", fmt.Errorf("write artifact %s: %w", id, err)
+	}
+
+	s.mu.Lock()
+	s.files[id] = fullPath
+	s.mu.Unlock()
+	return id, nil
+}
+
+// ReadLines 按 1-based 行号区间精读已落盘的 artifact，自带单次读取行数与字节硬上限。
+func (s *ArtifactStore) ReadLines(artifactID string, startLine, endLine int) (string, error) {
+	const (
+		maxReadLines = 120
+		maxReadBytes = 12 * 1024
+	)
+
+	s.mu.RLock()
+	fullPath, ok := s.files[artifactID]
+	s.mu.RUnlock()
+	if !ok {
+		return "", fmt.Errorf("unknown artifact_id %q", artifactID)
+	}
+
+	data, err := os.ReadFile(fullPath)
+	if err != nil {
+		return "", fmt.Errorf("read artifact %s: %w", artifactID, err)
+	}
+
+	lines := splitLines(string(data))
+	totalLines := len(lines)
+	if totalLines == 0 {
+		return fmt.Sprintf("[artifact %s: empty]", artifactID), nil
+	}
+
+	if startLine <= 0 {
+		startLine = 1
+	}
+	if startLine > totalLines {
+		return "", fmt.Errorf("start_line %d exceeds total_lines %d", startLine, totalLines)
+	}
+	if endLine <= 0 || endLine < startLine {
+		endLine = startLine + maxReadLines - 1
+	}
+	if endLine-startLine+1 > maxReadLines {
+		endLine = startLine + maxReadLines - 1
+	}
+	if endLine > totalLines {
+		endLine = totalLines
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "[artifact %s | lines %d-%d of %d]\n", artifactID, startLine, endLine, totalLines)
+	bytesUsed := 0
+	truncatedByBytes := false
+	for ln := startLine; ln <= endLine; ln++ {
+		lineText := lines[ln-1]
+		if bytesUsed+len(lineText)+16 > maxReadBytes {
+			// 单行过长时做 UTF-8 安全截断，确保 read_artifact 自身绝不爆窗
+			remain := maxReadBytes - bytesUsed
+			if remain > 64 {
+				fmt.Fprintf(&b, "%d: %s ...[line truncated]\n", ln, truncateHeadUTF8(lineText, remain-32))
+			}
+			truncatedByBytes = true
+			break
+		}
+		formatted := fmt.Sprintf("%d: %s\n", ln, lineText)
+		b.WriteString(formatted)
+		bytesUsed += len(formatted)
+	}
+	if truncatedByBytes {
+		fmt.Fprintf(&b, "[note: output capped at %d bytes; narrow line range to inspect more]\n", maxReadBytes)
+	}
+	return b.String(), nil
+}
+
+// Close 清理会话级临时目录。
+func (s *ArtifactStore) Close() error {
+	if s == nil || s.dir == "" {
+		return nil
+	}
+	return os.RemoveAll(s.dir)
+}
+
+// WrapWithOutputGuard 是套在业务 ToolFunc 外层的防爆窗中间件。
+// 未超阈值直接原样返回；超过行数或字节数阈值则落盘保存全文，并返回 UTF-8 安全的头尾预览 + 句柄提示。
+func WrapWithOutputGuard(store *ArtifactStore, cfg OutputGuardConfig, toolName string, fn ToolFunc) ToolFunc {
+	cfg = cfg.withDefaults()
+	return func(ctx context.Context, args json.RawMessage) (string, error) {
+		out, err := fn(ctx, args)
+		if err != nil {
+			return out, err
+		}
+
+		lines := splitLines(out)
+		lineCount := len(lines)
+		byteCount := len(out)
+		if lineCount <= cfg.MaxLines && byteCount <= cfg.MaxBytes {
+			return out, nil
+		}
+
+		artifactID, saveErr := store.Save(toolName, out)
+		if saveErr != nil {
+			// 即使落盘失败，也必须安全截断保护上下文窗口
+			head := truncateHeadUTF8(out, cfg.HeadBytes)
+			tail := truncateTailUTF8(out, cfg.TailBytes)
+			return fmt.Sprintf(
+				"[output truncated (%d lines, %d bytes); artifact save failed: %v]\n--- HEAD ---\n%s\n--- TAIL ---\n%s",
+				lineCount, byteCount, saveErr, head, tail,
+			), nil
+		}
+
+		head, tail := buildPreview(out, lines, cfg)
+		return fmt.Sprintf(
+			"[output truncated: total %d lines, %d bytes | saved as artifact_id=%q]\n"+
+				"Use read_artifact(artifact_id=%q, start_line=..., end_line=...) to inspect specific ranges.\n\n"+
+				"--- HEAD PREVIEW ---\n%s\n\n--- TAIL PREVIEW ---\n%s",
+			lineCount, byteCount, artifactID, artifactID, head, tail,
+		), nil
+	}
+}
+
+// NewReadArtifactTool 构造配套的 read_artifact 工具，供模型按需精读被折叠的超长输出。
+func NewReadArtifactTool(store *ArtifactStore) ToolDef {
+	schema := json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"artifact_id": {
+				"type": "string",
+				"description": "The opaque artifact_id returned by a truncated tool output."
+			},
+			"start_line": {
+				"type": "integer",
+				"description": "1-based starting line number (default 1)."
+			},
+			"end_line": {
+				"type": "integer",
+				"description": "1-based inclusive ending line number (capped at 120 lines per call)."
+			}
+		},
+		"required": ["artifact_id"]
+	}`)
+
+	return ToolDef{
+		Name:        "read_artifact",
+		Description: "Read a specific line range from a previously truncated tool output artifact.",
+		InputSchema: schema,
+		Handler: func(ctx context.Context, args json.RawMessage) (string, error) {
+			var in struct {
+				ArtifactID string `json:"artifact_id"`
+				StartLine  int    `json:"start_line"`
+				EndLine    int    `json:"end_line"`
+			}
+			if err := json.Unmarshal(args, &in); err != nil {
+				return "", fmt.Errorf("invalid arguments: %w", err)
+			}
+			if strings.TrimSpace(in.ArtifactID) == "" {
+				return "", fmt.Errorf("artifact_id is required")
+			}
+			return store.ReadLines(in.ArtifactID, in.StartLine, in.EndLine)
+		},
+	}
+}
+
+func buildPreview(raw string, lines []string, cfg OutputGuardConfig) (head string, tail string) {
+	if len(lines) > cfg.HeadLines+cfg.TailLines {
+		head = strings.Join(lines[:cfg.HeadLines], "\n")
+		tail = strings.Join(lines[len(lines)-cfg.TailLines:], "\n")
+	} else {
+		head = raw
+		tail = raw
+	}
+	head = truncateHeadUTF8(head, cfg.HeadBytes)
+	tail = truncateTailUTF8(tail, cfg.TailBytes)
+	return head, tail
+}
+
+// truncateHeadUTF8 在不超过 maxBytes 的前提下按 UTF-8 rune 边界安全截取前缀。
+func truncateHeadUTF8(s string, maxBytes int) string {
+	if maxBytes <= 0 || len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
+}
+
+// truncateTailUTF8 在不超过 maxBytes 的前提下按 UTF-8 rune 边界安全截取后缀。
+func truncateTailUTF8(s string, maxBytes int) string {
+	if maxBytes <= 0 || len(s) <= maxBytes {
+		return s
+	}
+	start := len(s) - maxBytes
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return s[start:]
+}
+
+func splitLines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	s = strings.TrimSuffix(s, "\n")
+	return strings.Split(s, "\n")
+}
+
+func sanitizeTag(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "tool"
+	}
+	return b.String()
+}

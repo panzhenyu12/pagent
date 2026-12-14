@@ -1,0 +1,131 @@
+package provider
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"strings"
+)
+
+// EnvConfig 汇总四大协议的环境变量配置，便于 CLI 启动与 /model 热切换。
+type EnvConfig struct {
+	OpenAIChatBaseURL      string
+	OpenAIChatAPIKey       string
+	OpenAIChatModel        string
+	OpenAIResponsesBaseURL string
+	OpenAIResponsesAPIKey  string
+	OpenAIResponsesModel   string
+	AnthropicBaseURL       string
+	AnthropicAPIKey        string
+	AnthropicModel         string
+	GeminiBaseURL          string
+	GeminiAPIKey           string
+	GeminiModel            string
+}
+
+// LoadEnvFile 从简单的 KEY=VALUE 格式 .env 文件加载配置（不覆盖进程已显式设置的环境变量）。
+func LoadEnvFile(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	defer f.Close()
+
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		if k != "" && os.Getenv(k) == "" {
+			_ = os.Setenv(k, v)
+		}
+	}
+	return scanner.Err()
+}
+
+// ReadEnvConfig 从当前进程环境变量读取四大协议配置。
+func ReadEnvConfig() EnvConfig {
+	return EnvConfig{
+		OpenAIChatBaseURL:      os.Getenv("OPENAI_CHAT_BASE_URL"),
+		OpenAIChatAPIKey:       os.Getenv("OPENAI_CHAT_API_KEY"),
+		OpenAIChatModel:        os.Getenv("OPENAI_CHAT_MODEL"),
+		OpenAIResponsesBaseURL: os.Getenv("OPENAI_RESPONSES_BASE_URL"),
+		OpenAIResponsesAPIKey:  os.Getenv("OPENAI_RESPONSES_API_KEY"),
+		OpenAIResponsesModel:   os.Getenv("OPENAI_RESPONSES_MODEL"),
+		AnthropicBaseURL:       os.Getenv("ANTHROPIC_BASE_URL"),
+		AnthropicAPIKey:        os.Getenv("ANTHROPIC_API_KEY"),
+		AnthropicModel:         os.Getenv("ANTHROPIC_MODEL"),
+		GeminiBaseURL:          os.Getenv("GEMINI_BASE_URL"),
+		GeminiAPIKey:           os.Getenv("GEMINI_API_KEY"),
+		GeminiModel:            os.Getenv("GEMINI_MODEL"),
+	}
+}
+
+// NewFromSpec 根据简写规格（如 "chat"、"chat:deepseek-flash"、"responses:gpt-6.3-astra"、"claude"、"gemini"）
+// 构造对应的官方 SDK Provider 实例，供 CLI 启动和 /model 运行时热切换使用。
+func NewFromSpec(ctx context.Context, spec string, env EnvConfig) (Provider, error) {
+	kind, modelOverride, _ := strings.Cut(strings.TrimSpace(spec), ":")
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	modelOverride = strings.TrimSpace(modelOverride)
+
+	switch kind {
+	case "chat", "openai_chat":
+		model := firstNonEmpty(modelOverride, env.OpenAIChatModel, "deepseek-chat")
+		return NewOpenAIChatProvider(OpenAIChatConfig{
+			APIKey:  env.OpenAIChatAPIKey,
+			BaseURL: env.OpenAIChatBaseURL,
+			Model:   model,
+		})
+	case "responses", "response", "openai_responses":
+		model := firstNonEmpty(modelOverride, env.OpenAIResponsesModel, "gpt-4.1")
+		// 多数第三方中转网关不支持服务端 previous_response_id，默认仅官方 api.openai.com 开启增量续接
+		disableChaining := strings.TrimSpace(env.OpenAIResponsesBaseURL) != "" &&
+			!strings.Contains(env.OpenAIResponsesBaseURL, "api.openai.com")
+		return NewOpenAIResponsesProvider(OpenAIResponsesConfig{
+			APIKey:          env.OpenAIResponsesAPIKey,
+			BaseURL:         env.OpenAIResponsesBaseURL,
+			Model:           model,
+			DisableChaining: disableChaining,
+		})
+	case "claude", "anthropic":
+		model := firstNonEmpty(modelOverride, env.AnthropicModel, "claude-sonnet-4-5")
+		// 如果使用自定义中转 BaseURL（如 llmapi.devart.ai），默认使用 Bearer AuthToken；官方直连使用 x-api-key
+		useAuthToken := strings.TrimSpace(env.AnthropicBaseURL) != "" &&
+			!strings.Contains(env.AnthropicBaseURL, "api.anthropic.com")
+		return NewAnthropicProvider(AnthropicConfig{
+			APIKey:       env.AnthropicAPIKey,
+			BaseURL:      env.AnthropicBaseURL,
+			Model:        model,
+			UseAuthToken: useAuthToken,
+		})
+	case "gemini":
+		model := firstNonEmpty(modelOverride, env.GeminiModel, "gemini-2.5-flash")
+		return NewGeminiProvider(ctx, GeminiConfig{
+			APIKey:  env.GeminiAPIKey,
+			BaseURL: env.GeminiBaseURL,
+			Model:   model,
+		})
+	default:
+		return nil, fmt.Errorf("unknown provider %q (supported: chat, responses, claude, gemini)", kind)
+	}
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}

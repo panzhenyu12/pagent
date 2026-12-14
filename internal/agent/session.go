@@ -1,0 +1,238 @@
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"time"
+
+	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/tool"
+)
+
+// TurnEvent 用于向 CLI / 调用方实时汇报 RunTurn 内部的步骤进展，保持内核与终端输出解耦。
+type TurnEvent struct {
+	Kind    string // "step_start", "tool_calls", "tool_blocked", "tool_done", "guard_stop", "compacted", "final"
+	Step    int
+	Message string
+	Usage   *provider.NormalizedUsage
+}
+
+// SessionConfig 配置外层多轮会话所需的全部依赖与策略。
+type SessionConfig struct {
+	ID           string
+	SystemPrompt string
+	Provider     provider.Provider
+	Registry     *tool.Registry
+	Artifacts    *tool.ArtifactStore
+	Store        *SessionStore // 可选：非空时自动开启 JSONL 持久化与断点续跑
+	GuardConfig  LoopGuardConfig
+	ToolTimeout  time.Duration
+	Compaction   CompactionConfig
+	OnEvent      func(TurnEvent)
+}
+
+// Session 代表外层人机多轮会话，持久持有规范历史、ArtifactStore、JSONL 账本以及当前活跃 Provider。
+type Session struct {
+	id              string
+	systemPrompt    string
+	provider        provider.Provider
+	registry        *tool.Registry
+	artifacts       *tool.ArtifactStore
+	store           *SessionStore
+	guardCfg        LoopGuardConfig
+	toolTimeout     time.Duration
+	compactionCfg   CompactionConfig
+	onEvent         func(TurnEvent)
+	history         []provider.Message
+	totalUsage      provider.NormalizedUsage
+	lastInputTokens int
+}
+
+// NewSession 创建或从 JSONL 恢复一个会话。
+// 若传入的 Store 中已有历史事件，会自动重放恢复 history 和 totalUsage（断点续跑）。
+func NewSession(cfg SessionConfig) (*Session, error) {
+	if cfg.Provider == nil {
+		return nil, fmt.Errorf("session provider must not be nil")
+	}
+	if cfg.Registry == nil {
+		cfg.Registry = tool.NewRegistry()
+	}
+	if cfg.ToolTimeout <= 0 {
+		cfg.ToolTimeout = DefaultToolTimeout
+	}
+
+	s := &Session{
+		id:            cfg.ID,
+		systemPrompt:  cfg.SystemPrompt,
+		provider:      cfg.Provider,
+		registry:      cfg.Registry,
+		artifacts:     cfg.Artifacts,
+		store:         cfg.Store,
+		guardCfg:      cfg.GuardConfig.withDefaults(),
+		toolTimeout:   cfg.ToolTimeout,
+		compactionCfg: cfg.Compaction.withDefaults(),
+		onEvent:       cfg.OnEvent,
+	}
+
+	// 若配置了 JSONL Store，尝试先加载既有事件实现断点续跑
+	if s.store != nil {
+		events, err := s.store.LoadEvents()
+		if err != nil {
+			return nil, fmt.Errorf("load session history: %w", err)
+		}
+		if len(events) > 0 {
+			restoredID, history, usage := ReplaySessionEvents(events)
+			if s.id == "" && restoredID != "" {
+				s.id = restoredID
+			}
+			s.history = history
+			s.totalUsage = usage
+		}
+	}
+
+	if s.id == "" {
+		s.id = generateSessionID()
+	}
+
+	// 新会话写入首条 meta 事件
+	if s.store != nil && len(s.history) == 0 {
+		if err := s.store.Append(SessionEvent{
+			Type:      EventMeta,
+			SessionID: s.id,
+		}); err != nil {
+			return nil, fmt.Errorf("write session meta: %w", err)
+		}
+	}
+
+	return s, nil
+}
+
+// ID 返回会话唯一标识。
+func (s *Session) ID() string {
+	return s.id
+}
+
+// Provider 返回当前绑定的模型适配器。
+func (s *Session) Provider() provider.Provider {
+	return s.provider
+}
+
+// SwitchProvider 在会话中途热切换模型/协议（如从 claude 切换到 openai_responses 或 gemini）。
+// Canonical History 保持不动，新适配器将自动完成协议转换并在需要时回退无状态全量重放。
+func (s *Session) SwitchProvider(p provider.Provider) error {
+	if p == nil {
+		return fmt.Errorf("provider must not be nil")
+	}
+	s.provider = p
+	return nil
+}
+
+// History 返回当前规范对话历史的浅拷贝副本，防止外部意外修改污染会话状态。
+func (s *Session) History() []provider.Message {
+	cp := make([]provider.Message, len(s.history))
+	copy(cp, s.history)
+	return cp
+}
+
+// TotalUsage 返回本会话累计消耗的归一化 Token 账单。
+func (s *Session) TotalUsage() provider.NormalizedUsage {
+	return s.totalUsage
+}
+
+// Compact 手动或由阈值触发执行上下文压缩，并将 compaction 事件追加到 JSONL 日志。
+func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
+	res, err := CompactHistory(ctx, s.provider, s.history, s.compactionCfg.KeepRecentMessages)
+	if err != nil {
+		return CompactionResult{}, err
+	}
+	if !res.Compacted {
+		return res, nil
+	}
+
+	s.history = res.NewHistory
+	s.lastInputTokens = 0 // 压缩后重置输入水位估计，等待下次真实响应刷新
+	if err := s.recordUsage(res.Usage); err != nil {
+		return res, err
+	}
+	if s.store != nil {
+		if err := s.store.Append(SessionEvent{
+			Type:         EventCompaction,
+			DroppedCount: res.DroppedCount,
+			Summary:      res.Summary,
+		}); err != nil {
+			return res, fmt.Errorf("persist compaction event: %w", err)
+		}
+	}
+	s.emit(TurnEvent{
+		Kind:    "compacted",
+		Message: fmt.Sprintf("compacted %d earlier messages into summary (%d chars)", res.DroppedCount, len(res.Summary)),
+		Usage:   &res.Usage,
+	})
+	return res, nil
+}
+
+// Reset 清空内存中的对话历史（不会删除已有 JSONL 历史文件）。
+func (s *Session) Reset() {
+	s.history = nil
+	s.lastInputTokens = 0
+}
+
+// Close 释放会话持有的 ArtifactStore 与 SessionStore 资源。
+func (s *Session) Close() error {
+	var firstErr error
+	if s.store != nil {
+		if err := s.store.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if s.artifacts != nil {
+		if err := s.artifacts.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func (s *Session) appendMessage(msg provider.Message) error {
+	s.history = append(s.history, msg)
+	if s.store != nil {
+		msgCopy := msg
+		if err := s.store.Append(SessionEvent{
+			Type:    EventMessage,
+			Message: &msgCopy,
+		}); err != nil {
+			return fmt.Errorf("persist message: %w", err)
+		}
+	}
+	return nil
+}
+
+func (s *Session) recordUsage(u provider.NormalizedUsage) error {
+	s.totalUsage = s.totalUsage.Add(u)
+	if s.store != nil && u.TotalTokens() > 0 {
+		uCopy := u
+		if err := s.store.Append(SessionEvent{
+			Type:     EventUsage,
+			Provider: s.provider.Name(),
+			Model:    s.provider.Model(),
+			Usage:    &uCopy,
+		}); err != nil {
+			return fmt.Errorf("persist usage: %w", err)
+		}
+	}
+	return nil
+}
+
+func (s *Session) emit(ev TurnEvent) {
+	if s.onEvent != nil {
+		s.onEvent(ev)
+	}
+}
+
+func generateSessionID() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return fmt.Sprintf("sess_%s_%s", time.Now().UTC().Format("20060102_150405"), hex.EncodeToString(b[:]))
+}

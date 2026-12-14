@@ -1,0 +1,221 @@
+package provider
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+)
+
+// Role 表示规范对话历史（Canonical History）中的消息角色。
+// 注意：刻意不包含 "system"，因为 Anthropic / Gemini / OpenAI Responses 都将系统提示词
+// 作为顶层独立参数，而非混在消息数组里。抽离到 TurnRequest.SystemPrompt 可让所有适配器保持一致。
+type Role string
+
+const (
+	RoleUser      Role = "user"
+	RoleAssistant Role = "assistant"
+	RoleTool      Role = "tool"
+)
+
+// StopReason 归一化不同模型厂商的结束原因，供内层循环（RunTurn）做确定性决策。
+type StopReason string
+
+const (
+	StopEndTurn   StopReason = "end_turn"   // 模型完成最终文本回答
+	StopToolUse   StopReason = "tool_use"   // 模型请求调用一个或多个工具
+	StopMaxTokens StopReason = "max_tokens" // 达到单次输出长度上限被截断
+	StopOther     StopReason = "other"      // 其他结束原因（如安全过滤、未知值）
+)
+
+// ToolSpec 是发送给大模型的工具声明（只包含模型可见的 schema，不含后端 Handler）。
+// 由 internal/tool.Registry 按注册顺序切片生成，严禁从 Go map 无序遍历生成，以保护 Prefix Cache。
+type ToolSpec struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	InputSchema json.RawMessage `json:"input_schema"` // 标准 JSON Schema object
+}
+
+// ToolCall 表示模型在单轮响应中发起的一次工具调用请求。
+type ToolCall struct {
+	ID        string          `json:"id"`        // 用于与 ToolResult 强配对（OpenAI call_id / Claude tool_use.id）
+	Name      string          `json:"name"`      // 工具名称（Gemini FunctionResponse 强依赖此字段）
+	Arguments json.RawMessage `json:"arguments"` // 原始 JSON 参数；不提前反序列化，交由 Guard 做规范化指纹与工具校验
+
+	// ThoughtSignature 保存 Gemini 2.5/3 在工具调用 part 上返回的思考签名。
+	// 同一模型连续调用时由 Gemini Adapter 原样回传；若会话中途切换到其他 Provider 则自动忽略。
+	ThoughtSignature []byte `json:"thought_signature,omitempty"`
+}
+
+// ToolResult 表示后端执行完某次 ToolCall 后回传给模型的结果。
+// 同时保留 CallID 与 ToolName，保证跨协议转换（尤其是中途切换模型）时零信息丢失。
+type ToolResult struct {
+	CallID   string `json:"call_id"`
+	ToolName string `json:"tool_name"`
+	Content  string `json:"content"`
+	IsError  bool   `json:"is_error,omitempty"` // Anthropic 支持原生 is_error 标记；其他厂商由文本 JSON 表达
+}
+
+// ProviderMeta 记录产生某条 Assistant 消息的厂商私有元数据。
+// 设计原则：它是“可选加速/增强信息”，绝不能成为核心循环的强依赖——
+// 一旦用户在会话中途切换 Provider/Model 或修改 SystemPrompt，新适配器直接忽略它并全量重放 Canonical History。
+type ProviderMeta struct {
+	Provider         string `json:"provider,omitempty"`           // e.g. "openai_responses", "openai_chat", "anthropic", "gemini"
+	Model            string `json:"model,omitempty"`              // 实际生成该轮响应的模型名
+	ResponseID       string `json:"response_id,omitempty"`        // OpenAI Responses API 的 response.id，用于 previous_response_id 续接
+	SystemPromptHash string `json:"system_prompt_hash,omitempty"` // 用于校验续接 previous_response_id 时系统提示词是否发生变化
+}
+
+// Message 是 Session 持久持有的规范消息（单一真相源）。
+// 约定：
+//   - RoleUser:      使用 Content
+//   - RoleAssistant: 使用 Content（可选）和/或 ToolCalls（可选），以及 ProviderMeta
+//   - RoleTool:      使用 ToolResults（将单步并行 N 个工具结果打包在一起，天然满足配对与交替约束）
+type Message struct {
+	Role         Role          `json:"role"`
+	Content      string        `json:"content,omitempty"`
+	ToolCalls    []ToolCall    `json:"tool_calls,omitempty"`
+	ToolResults  []ToolResult  `json:"tool_results,omitempty"`
+	ProviderMeta *ProviderMeta `json:"provider_meta,omitempty"`
+}
+
+// NewUserMessage 构造一条用户消息。
+func NewUserMessage(text string) Message {
+	return Message{Role: RoleUser, Content: text}
+}
+
+// NewAssistantMessage 从 TurnResponse 构造一条规范的助手消息。
+func NewAssistantMessage(resp TurnResponse) Message {
+	var calls []ToolCall
+	if len(resp.ToolCalls) > 0 {
+		calls = make([]ToolCall, len(resp.ToolCalls))
+		copy(calls, resp.ToolCalls)
+	}
+	var meta *ProviderMeta
+	if resp.ProviderMeta != nil {
+		m := *resp.ProviderMeta
+		meta = &m
+	}
+	return Message{
+		Role:         RoleAssistant,
+		Content:      resp.Text,
+		ToolCalls:    calls,
+		ProviderMeta: meta,
+	}
+}
+
+// NewToolResultsMessage 将同一轮并行执行完的全部工具结果打包为一条规范的 RoleTool 消息。
+func NewToolResultsMessage(results []ToolResult) Message {
+	cp := make([]ToolResult, len(results))
+	copy(cp, results)
+	return Message{
+		Role:        RoleTool,
+		ToolResults: cp,
+	}
+}
+
+// NormalizedUsage 是跨厂商归一化后的单次或累计 Token 账单。
+// 关键不变量：
+//  1. UncachedInput、CacheRead、CacheWrite 三者互不重叠，总输入 = 三者之和。
+//  2. Output 已经包含 Reasoning（思考 token），计算费用时按 Output 计，Reasoning 仅用于观测展示。
+type NormalizedUsage struct {
+	UncachedInput int `json:"uncached_input"`
+	CacheRead     int `json:"cache_read"`
+	CacheWrite    int `json:"cache_write"`
+	Output        int `json:"output"`
+	Reasoning     int `json:"reasoning,omitempty"`
+}
+
+// TotalInput 返回总输入 Token（未命中缓存 + 缓存读取 + 缓存写入）。
+func (u NormalizedUsage) TotalInput() int {
+	return u.UncachedInput + u.CacheRead + u.CacheWrite
+}
+
+// TotalTokens 返回总 Token 消耗（总输入 + 总输出）。
+func (u NormalizedUsage) TotalTokens() int {
+	return u.TotalInput() + u.Output
+}
+
+// Add 将另一笔 Usage 累加到当前 Usage，返回新值（值语义，无副作用）。
+func (u NormalizedUsage) Add(other NormalizedUsage) NormalizedUsage {
+	return NormalizedUsage{
+		UncachedInput: u.UncachedInput + other.UncachedInput,
+		CacheRead:     u.CacheRead + other.CacheRead,
+		CacheWrite:    u.CacheWrite + other.CacheWrite,
+		Output:        u.Output + other.Output,
+		Reasoning:     u.Reasoning + other.Reasoning,
+	}
+}
+
+// CacheHitRatio 返回输入 Token 的前缀缓存命中率（0.0 ~ 1.0）。
+func (u NormalizedUsage) CacheHitRatio() float64 {
+	totalIn := u.TotalInput()
+	if totalIn <= 0 {
+		return 0
+	}
+	return float64(u.CacheRead) / float64(totalIn)
+}
+
+// UsageWeights 定义加权预算折算系数（用于 LoopGuard 将不同类型的 Token 折算为统一预算单位）。
+// 以 1 个 UncachedInput token 为 1.0 基准单位：
+//   - CacheRead 通常只需 0.1~0.25x 成本
+//   - CacheWrite（Anthropic）通常约 1.25x 成本
+//   - Output（含思考）通常约 3~5x 成本
+type UsageWeights struct {
+	UncachedInput float64
+	CacheRead     float64
+	CacheWrite    float64
+	Output        float64
+}
+
+// DefaultUsageWeights 返回一套贴近主流大模型定价比例的默认加权系数。
+func DefaultUsageWeights() UsageWeights {
+	return UsageWeights{
+		UncachedInput: 1.0,
+		CacheRead:     0.2,
+		CacheWrite:    1.25,
+		Output:        4.0,
+	}
+}
+
+// WeightedUnits 将 NormalizedUsage 按给定权重折算为预算单位。
+func (u NormalizedUsage) WeightedUnits(w UsageWeights) float64 {
+	return float64(u.UncachedInput)*w.UncachedInput +
+		float64(u.CacheRead)*w.CacheRead +
+		float64(u.CacheWrite)*w.CacheWrite +
+		float64(u.Output)*w.Output
+}
+
+// HashSystemPrompt 对 SystemPrompt 计算简短稳定指纹，供 Responses API 判定 previous_response_id 是否可安全续接。
+func HashSystemPrompt(prompt string) string {
+	sum := sha256.Sum256([]byte(prompt))
+	return hex.EncodeToString(sum[:8])
+}
+
+// TurnRequest 是 Agent 内层循环发往任意 Provider 的统一请求。
+type TurnRequest struct {
+	SystemPrompt string     // 顶层系统提示词
+	Messages     []Message  // 完整的规范对话历史（不可在 Provider 内原地修改）
+	Tools        []ToolSpec // 有序工具声明切片；为空时表示禁用工具（用于 finishWithoutTools 熔断收尾）
+	MaxTokens    int        // 可选单次输出上限；<=0 时由 Provider 使用安全默认值
+}
+
+// TurnResponse 是 Provider 归一化后的统一单步响应。
+type TurnResponse struct {
+	Text         string
+	ToolCalls    []ToolCall
+	Usage        NormalizedUsage
+	StopReason   StopReason
+	ProviderMeta *ProviderMeta
+}
+
+// Provider 是所有模型适配器的统一接口。
+// 任何新厂商或协议只需实现此接口，即可无缝接入 RunTurn 并支持会话中途热切换。
+type Provider interface {
+	// Name 返回协议/适配器名称（如 "openai_chat"、"openai_responses"、"anthropic"、"gemini"）。
+	Name() string
+	// Model 返回当前绑定的模型名称（如 "deepseek-chat"、"gpt-4.1"、"claude-sonnet-4-5"）。
+	Model() string
+	// Complete 执行一次无状态视角的大模型补全调用。
+	Complete(ctx context.Context, req TurnRequest) (TurnResponse, error)
+}

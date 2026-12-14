@@ -1,0 +1,234 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync/atomic"
+
+	"github.com/openai/openai-go"
+	"github.com/openai/openai-go/option"
+	"github.com/openai/openai-go/packages/param"
+	"github.com/openai/openai-go/responses"
+	"github.com/openai/openai-go/shared"
+)
+
+// OpenAIResponsesConfig 配置 OpenAI Responses API 适配器。
+type OpenAIResponsesConfig struct {
+	APIKey          string
+	BaseURL         string
+	Model           string
+	DisableChaining bool // 为 true 时始终走无状态全量重放（兼容不支持 previous_response_id 的中转）
+}
+
+// OpenAIResponsesProvider 实现基于官方 openai-go/responses 的协议适配器。
+// 核心特性：
+//   - 同厂商、同模型、同 SystemPrompt 连续对话时，自动通过 previous_response_id 仅发送增量项；
+//   - 一旦会话中途切换过其他 Provider/Model、触发压缩或修改 SystemPrompt，自动回退到完整 Canonical History 全量重放。
+type OpenAIResponsesProvider struct {
+	client         openai.Client
+	model          string
+	enableChaining atomic.Bool
+}
+
+// NewOpenAIResponsesProvider 创建 Responses API 适配器实例。
+func NewOpenAIResponsesProvider(cfg OpenAIResponsesConfig) (*OpenAIResponsesProvider, error) {
+	if strings.TrimSpace(cfg.APIKey) == "" {
+		return nil, fmt.Errorf("openai_responses: api key is required")
+	}
+	if strings.TrimSpace(cfg.Model) == "" {
+		return nil, fmt.Errorf("openai_responses: model is required")
+	}
+	opts := []option.RequestOption{option.WithAPIKey(cfg.APIKey)}
+	if base := strings.TrimSpace(cfg.BaseURL); base != "" {
+		opts = append(opts, option.WithBaseURL(base))
+	}
+	p := &OpenAIResponsesProvider{
+		client: openai.NewClient(opts...),
+		model:  cfg.Model,
+	}
+	p.enableChaining.Store(!cfg.DisableChaining)
+	return p, nil
+}
+
+func (p *OpenAIResponsesProvider) Name() string  { return "openai_responses" }
+func (p *OpenAIResponsesProvider) Model() string { return p.model }
+
+// Complete 执行一次 Responses API 调用，并自动决策增量续接或无状态全量重放。
+// 若中转网关拒绝 previous_response_id，自动降级为无状态全量重放并记住该能力（自愈，不中断任务）。
+func (p *OpenAIResponsesProvider) Complete(ctx context.Context, req TurnRequest) (TurnResponse, error) {
+	params, err := buildOpenAIResponsesParams(p.model, p.enableChaining.Load(), req)
+	if err != nil {
+		return TurnResponse{}, fmt.Errorf("openai_responses build params: %w", err)
+	}
+	resp, err := p.client.Responses.New(ctx, params)
+	if err != nil && !param.IsOmitted(params.PreviousResponseID) && strings.Contains(err.Error(), "previous_response_id") {
+		p.enableChaining.Store(false)
+		params, err = buildOpenAIResponsesParams(p.model, false, req)
+		if err != nil {
+			return TurnResponse{}, fmt.Errorf("openai_responses build fallback params: %w", err)
+		}
+		resp, err = p.client.Responses.New(ctx, params)
+	}
+	if err != nil {
+		return TurnResponse{}, fmt.Errorf("openai_responses request failed: %w", err)
+	}
+	return parseOpenAIResponsesResponse(p.model, req.SystemPrompt, resp)
+}
+
+// findResponsesChainPoint 检查是否可以安全使用 previous_response_id 做增量续接。
+// 必须同时满足：最后一条 Assistant 消息由本协议+同模型产生、ResponseID 非空、且 SystemPrompt 指纹未变。
+func findResponsesChainPoint(model string, enableChaining bool, req TurnRequest) (prevID string, startIdx int) {
+	if !enableChaining || len(req.Messages) == 0 {
+		return "", 0
+	}
+	lastAsstIdx := -1
+	for i := len(req.Messages) - 1; i >= 0; i-- {
+		if req.Messages[i].Role == RoleAssistant {
+			lastAsstIdx = i
+			break
+		}
+	}
+	if lastAsstIdx < 0 || lastAsstIdx >= len(req.Messages)-1 {
+		return "", 0
+	}
+	meta := req.Messages[lastAsstIdx].ProviderMeta
+	if meta == nil ||
+		meta.Provider != "openai_responses" ||
+		meta.Model != model ||
+		meta.ResponseID == "" ||
+		meta.SystemPromptHash != HashSystemPrompt(req.SystemPrompt) {
+		return "", 0
+	}
+	return meta.ResponseID, lastAsstIdx + 1
+}
+
+func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnRequest) (responses.ResponseNewParams, error) {
+	prevID, startIdx := findResponsesChainPoint(model, enableChaining, req)
+
+	items := make(responses.ResponseInputParam, 0, len(req.Messages)-startIdx)
+	for _, m := range req.Messages[startIdx:] {
+		switch m.Role {
+		case RoleUser:
+			items = append(items, responses.ResponseInputItemParamOfMessage(
+				m.Content,
+				responses.EasyInputMessageRoleUser,
+			))
+		case RoleAssistant:
+			if m.Content != "" {
+				items = append(items, responses.ResponseInputItemParamOfMessage(
+					m.Content,
+					responses.EasyInputMessageRoleAssistant,
+				))
+			}
+			for _, tc := range m.ToolCalls {
+				argsStr := string(tc.Arguments)
+				if strings.TrimSpace(argsStr) == "" {
+					argsStr = "{}"
+				}
+				items = append(items, responses.ResponseInputItemParamOfFunctionCall(argsStr, tc.ID, tc.Name))
+			}
+		case RoleTool:
+			for _, tr := range m.ToolResults {
+				items = append(items, responses.ResponseInputItemParamOfFunctionCallOutput(tr.CallID, tr.Content))
+			}
+		}
+	}
+
+	params := responses.ResponseNewParams{
+		Model: shared.ResponsesModel(model),
+		Input: responses.ResponseNewParamsInputUnion{
+			OfInputItemList: items,
+		},
+	}
+	if strings.TrimSpace(req.SystemPrompt) != "" {
+		params.Instructions = param.NewOpt(req.SystemPrompt)
+	}
+	if prevID != "" {
+		params.PreviousResponseID = param.NewOpt(prevID)
+	}
+	if req.MaxTokens > 0 {
+		params.MaxOutputTokens = param.NewOpt(int64(req.MaxTokens))
+	}
+
+	if len(req.Tools) > 0 {
+		tools := make([]responses.ToolUnionParam, 0, len(req.Tools))
+		for _, spec := range req.Tools {
+			schemaMap, err := decodeSchemaObject(spec.InputSchema)
+			if err != nil {
+				return params, fmt.Errorf("tool %q schema: %w", spec.Name, err)
+			}
+			tu := responses.ToolParamOfFunction(spec.Name, schemaMap, false)
+			if spec.Description != "" && tu.OfFunction != nil {
+				tu.OfFunction.Description = param.NewOpt(spec.Description)
+			}
+			tools = append(tools, tu)
+		}
+		params.Tools = tools
+	}
+
+	return params, nil
+}
+
+func parseOpenAIResponsesResponse(model, systemPrompt string, r *responses.Response) (TurnResponse, error) {
+	if r == nil {
+		return TurnResponse{}, fmt.Errorf("openai_responses: nil response")
+	}
+
+	var textParts []string
+	var calls []ToolCall
+
+	for _, item := range r.Output {
+		switch item.Type {
+		case "message":
+			msg := item.AsMessage()
+			for _, c := range msg.Content {
+				if c.Type == "output_text" && c.Text != "" {
+					textParts = append(textParts, c.Text)
+				}
+			}
+		case "function_call":
+			fc := item.AsFunctionCall()
+			args := strings.TrimSpace(fc.Arguments)
+			if args == "" {
+				args = "{}"
+			}
+			calls = append(calls, ToolCall{
+				ID:        fc.CallID,
+				Name:      fc.Name,
+				Arguments: json.RawMessage(args),
+			})
+		}
+	}
+
+	// Responses 账单规则：InputTokens 已含 CachedTokens，OutputTokens 已含 ReasoningTokens
+	cached := int(r.Usage.InputTokensDetails.CachedTokens)
+	uncached := max(0, int(r.Usage.InputTokens)-cached)
+	reasoning := int(r.Usage.OutputTokensDetails.ReasoningTokens)
+
+	stopReason := StopEndTurn
+	if len(calls) > 0 {
+		stopReason = StopToolUse
+	} else if r.Status == "incomplete" && r.IncompleteDetails.Reason == "max_output_tokens" {
+		stopReason = StopMaxTokens
+	}
+
+	return TurnResponse{
+		Text:      strings.Join(textParts, "\n"),
+		ToolCalls: calls,
+		Usage: NormalizedUsage{
+			UncachedInput: uncached,
+			CacheRead:     cached,
+			Output:        int(r.Usage.OutputTokens),
+			Reasoning:     reasoning,
+		},
+		StopReason: stopReason,
+		ProviderMeta: &ProviderMeta{
+			Provider:         "openai_responses",
+			Model:            model,
+			ResponseID:       r.ID,
+			SystemPromptHash: HashSystemPrompt(systemPrompt),
+		},
+	}, nil
+}
