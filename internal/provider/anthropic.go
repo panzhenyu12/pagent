@@ -59,16 +59,58 @@ func (p *AnthropicProvider) Name() string  { return "anthropic" }
 func (p *AnthropicProvider) Model() string { return p.model }
 
 // Complete 将规范 TurnRequest 翻译为 Claude Messages 请求并归一化响应。
+// 当 req.OnDelta 非空时自动切换为官方 SDK 原生 SSE 流式接口，实时回调 thinking_delta 与 text_delta。
 func (p *AnthropicProvider) Complete(ctx context.Context, req TurnRequest) (TurnResponse, error) {
 	params, err := buildAnthropicParams(p.model, req)
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("anthropic build params: %w", err)
+	}
+	if req.OnDelta != nil {
+		return p.completeStreaming(ctx, params, req)
 	}
 	msg, err := p.client.Messages.New(ctx, params)
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("anthropic request failed: %w", err)
 	}
 	return parseAnthropicResponse(p.model, req.SystemPrompt, msg)
+}
+
+func (p *AnthropicProvider) completeStreaming(ctx context.Context, params anthropic.MessageNewParams, req TurnRequest) (TurnResponse, error) {
+	stream := p.client.Messages.NewStreaming(ctx, params)
+	defer stream.Close()
+
+	var acc anthropic.Message
+	var thinkingBuf strings.Builder
+
+	for stream.Next() {
+		ev := stream.Current()
+		if err := acc.Accumulate(ev); err != nil {
+			return TurnResponse{}, fmt.Errorf("anthropic accumulate stream: %w", err)
+		}
+		if ev.Type == "content_block_delta" {
+			d := ev.AsContentBlockDelta().Delta
+			switch d.Type {
+			case "thinking_delta":
+				if t := d.AsThinkingDelta().Thinking; t != "" {
+					thinkingBuf.WriteString(t)
+					req.OnDelta(StreamDelta{Kind: DeltaThinking, Text: t})
+				}
+			case "text_delta":
+				if t := d.AsTextDelta().Text; t != "" {
+					req.OnDelta(StreamDelta{Kind: DeltaText, Text: t})
+				}
+			}
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return TurnResponse{}, fmt.Errorf("anthropic stream failed: %w", err)
+	}
+	parsed, err := parseAnthropicResponse(p.model, req.SystemPrompt, &acc)
+	if err != nil {
+		return TurnResponse{}, err
+	}
+	parsed.Thinking = thinkingBuf.String()
+	return parsed, nil
 }
 
 func buildAnthropicParams(model string, req TurnRequest) (anthropic.MessageNewParams, error) {

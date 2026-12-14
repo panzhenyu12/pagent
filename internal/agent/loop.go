@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
 )
@@ -17,6 +18,7 @@ type TurnResult struct {
 	Usage          provider.NormalizedUsage
 	Stats          GuardStats
 	Compacted      bool
+	Duration       time.Duration
 }
 
 // RunTurn 执行单次用户提问的内层自主循环（Thin Loop + Thick Harness）。
@@ -32,6 +34,7 @@ func (s *Session) RunTurn(ctx context.Context, userInput string) (TurnResult, er
 	}
 
 	var result TurnResult
+	turnStart := time.Now()
 
 	// 1. 阈值自动上下文压缩（仅在上一轮输入水位触及阈值时触发，平时保持历史只增不减保 Prefix Cache）
 	if s.shouldAutoCompact() {
@@ -51,16 +54,20 @@ func (s *Session) RunTurn(ctx context.Context, userInput string) (TurnResult, er
 
 	for {
 		stepNo := guard.Stats().Steps + 1
+		stepStart := time.Now()
 		s.emit(TurnEvent{
-			Kind:    "step_start",
-			Step:    stepNo,
-			Message: fmt.Sprintf("calling %s (%s)", s.provider.Name(), s.provider.Model()),
+			Kind:     "step_start",
+			Step:     stepNo,
+			Provider: s.provider.Name(),
+			Model:    s.provider.Model(),
+			Message:  fmt.Sprintf("calling %s (%s)", s.provider.Name(), s.provider.Model()),
 		})
 
 		resp, err := s.provider.Complete(ctx, provider.TurnRequest{
 			SystemPrompt: s.systemPrompt,
 			Messages:     s.History(),
 			Tools:        toolSpecs,
+			OnDelta:      s.onDelta,
 		})
 		if err != nil {
 			return result, fmt.Errorf("provider %s failed at step %d: %w", s.provider.Name(), stepNo, err)
@@ -74,6 +81,16 @@ func (s *Session) RunTurn(ctx context.Context, userInput string) (TurnResult, er
 			s.lastInputTokens = inTokens
 		}
 
+		stepUsage := resp.Usage
+		s.emit(TurnEvent{
+			Kind:     "step_done",
+			Step:     stepNo,
+			Provider: s.provider.Name(),
+			Model:    s.provider.Model(),
+			Usage:    &stepUsage,
+			Duration: time.Since(stepStart),
+		})
+
 		if err := s.appendMessage(provider.NewAssistantMessage(resp)); err != nil {
 			return result, err
 		}
@@ -85,16 +102,40 @@ func (s *Session) RunTurn(ctx context.Context, userInput string) (TurnResult, er
 			result.Steps = stats.Steps
 			result.Usage = stats.Usage
 			result.Stats = stats
-			s.emit(TurnEvent{Kind: "final", Step: stats.Steps, Message: "turn completed", Usage: &stats.Usage})
+			result.Duration = time.Since(turnStart)
+			s.emit(TurnEvent{
+				Kind:     "final",
+				Step:     stats.Steps,
+				Provider: s.provider.Name(),
+				Model:    s.provider.Model(),
+				Message:  "turn completed",
+				Usage:    &stats.Usage,
+				Duration: result.Duration,
+			})
 			return result, nil
 		}
 
 		// 分流：放行正常调用，拦截原地/乒乓重复调用并保留原 CallID 合成错误回包
 		allowed, blocked := guard.PartitionCalls(resp.ToolCalls)
+		blockedSet := make(map[string]struct{}, len(blocked))
+		for _, b := range blocked {
+			blockedSet[b.CallID] = struct{}{}
+		}
+		reqItems := make([]ToolEventItem, 0, len(resp.ToolCalls))
+		for _, tc := range resp.ToolCalls {
+			_, isBlocked := blockedSet[tc.ID]
+			reqItems = append(reqItems, ToolEventItem{
+				CallID:  tc.ID,
+				Name:    tc.Name,
+				Args:    string(tc.Arguments),
+				Blocked: isBlocked,
+			})
+		}
 		s.emit(TurnEvent{
 			Kind:    "tool_calls",
 			Step:    stepNo,
 			Message: fmt.Sprintf("requested=%d allowed=%d blocked=%d", len(resp.ToolCalls), len(allowed), len(blocked)),
+			Tools:   reqItems,
 		})
 		if len(blocked) > 0 {
 			s.emit(TurnEvent{
@@ -105,33 +146,68 @@ func (s *Session) RunTurn(ctx context.Context, userInput string) (TurnResult, er
 		}
 
 		// 无锁并发执行已放行的工具，并按原 ToolCalls 顺序与拦截结果拼齐
+		toolStart := time.Now()
 		executed := ExecuteParallel(ctx, s.registry, allowed, s.toolTimeout)
 		merged := MergeResultsInOrder(resp.ToolCalls, executed, blocked)
+		toolElapsed := time.Since(toolStart)
 
 		// 铁律：无论下面是否触发熔断，必须先将本轮 N 个配对的 ToolResult 写入历史，防止下一轮请求报 HTTP 400
 		if err := s.appendMessage(provider.NewToolResultsMessage(merged)); err != nil {
 			return result, err
 		}
-		s.emit(TurnEvent{Kind: "tool_done", Step: stepNo, Message: fmt.Sprintf("completed %d tool result(s)", len(merged))})
+		doneItems := make([]ToolEventItem, 0, len(merged))
+		for i, tr := range merged {
+			_, isBlocked := blockedSet[tr.CallID]
+			args := ""
+			if i < len(resp.ToolCalls) {
+				args = string(resp.ToolCalls[i].Arguments)
+			}
+			doneItems = append(doneItems, ToolEventItem{
+				CallID:  tr.CallID,
+				Name:    tr.ToolName,
+				Args:    args,
+				IsError: tr.IsError,
+				Blocked: isBlocked,
+				Output:  tr.Content,
+			})
+		}
+		s.emit(TurnEvent{
+			Kind:     "tool_done",
+			Step:     stepNo,
+			Message:  fmt.Sprintf("completed %d tool result(s)", len(merged)),
+			Duration: toolElapsed,
+			Tools:    doneItems,
+		})
 
 		// 检查步数上限或加权预算软阈值；触及则摘掉 tools 进行无工具总结收尾
 		if stop, reason := guard.ShouldStop(); stop {
 			s.emit(TurnEvent{Kind: "guard_stop", Step: stepNo, Message: reason})
-			return s.finishWithoutTools(ctx, guard, reason, result.Compacted)
+			return s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart)
 		}
 	}
 }
 
 // finishWithoutTools 在触发步数/预算熔断后，摘掉 tools 列表并附加一次性收尾系统提示，
 // 强制模型基于已收集信息输出最终纯文本总结，同时不破坏 Session.History 的角色交替结构。
-func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reason string, compacted bool) (TurnResult, error) {
+func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reason string, compacted bool, turnStart time.Time) (TurnResult, error) {
 	wrapPrompt := s.systemPrompt + "\n\n[SYSTEM NOTICE: " + reason +
 		". Tools have been disabled for this final response. Synthesize the best possible final answer strictly from the information already gathered, and note any remaining gaps concisely.]"
+
+	stepNo := guard.Stats().Steps + 1
+	stepStart := time.Now()
+	s.emit(TurnEvent{
+		Kind:     "step_start",
+		Step:     stepNo,
+		Provider: s.provider.Name(),
+		Model:    s.provider.Model(),
+		Message:  fmt.Sprintf("synthesizing final answer without tools (%s)", s.provider.Model()),
+	})
 
 	resp, err := s.provider.Complete(ctx, provider.TurnRequest{
 		SystemPrompt: wrapPrompt,
 		Messages:     s.History(),
 		Tools:        nil, // 彻底摘除工具声明
+		OnDelta:      s.onDelta,
 	})
 	if err != nil {
 		return TurnResult{}, fmt.Errorf("finishWithoutTools failed (%s): %w", reason, err)
@@ -144,6 +220,15 @@ func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reas
 	if inTokens := resp.Usage.TotalInput(); inTokens > 0 {
 		s.lastInputTokens = inTokens
 	}
+	stepUsage := resp.Usage
+	s.emit(TurnEvent{
+		Kind:     "step_done",
+		Step:     stepNo,
+		Provider: s.provider.Name(),
+		Model:    s.provider.Model(),
+		Usage:    &stepUsage,
+		Duration: time.Since(stepStart),
+	})
 
 	// 收尾响应只保留纯文本，不再携带任何 ToolCalls
 	resp.ToolCalls = nil
@@ -152,7 +237,16 @@ func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reas
 	}
 
 	stats := guard.Stats()
-	s.emit(TurnEvent{Kind: "final", Step: stats.Steps, Message: "finished without tools: " + reason, Usage: &stats.Usage})
+	totalDur := time.Since(turnStart)
+	s.emit(TurnEvent{
+		Kind:     "final",
+		Step:     stats.Steps,
+		Provider: s.provider.Name(),
+		Model:    s.provider.Model(),
+		Message:  "finished without tools: " + reason,
+		Usage:    &stats.Usage,
+		Duration: totalDur,
+	})
 	return TurnResult{
 		Answer:         resp.Text,
 		Steps:          stats.Steps,
@@ -161,6 +255,7 @@ func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reas
 		Usage:          stats.Usage,
 		Stats:          stats,
 		Compacted:      compacted,
+		Duration:       totalDur,
 	}, nil
 }
 

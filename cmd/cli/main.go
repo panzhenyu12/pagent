@@ -40,6 +40,8 @@ func main() {
 	)
 	flag.Parse()
 
+	ui := NewTerminalUI(os.Stdout)
+
 	if err := provider.LoadEnvFile(*envPath); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: load env %s: %v\n", *envPath, err)
 	}
@@ -50,13 +52,13 @@ func main() {
 
 	p, err := provider.NewFromSpec(ctx, *providerSpec, envCfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "init provider %q failed: %v\n", *providerSpec, err)
+		ui.PrintError(fmt.Errorf("init provider %q failed: %w", *providerSpec, err))
 		os.Exit(1)
 	}
 
 	artifacts, err := tool.NewArtifactStore("")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "init artifact store failed: %v\n", err)
+		ui.PrintError(fmt.Errorf("init artifact store failed: %w", err))
 		os.Exit(1)
 	}
 
@@ -70,12 +72,12 @@ func main() {
 		tool.NewExecTool(*rootDir),
 	} {
 		if err := reg.RegisterWithGuard(def, artifacts, guardCfg); err != nil {
-			fmt.Fprintf(os.Stderr, "register tool %q failed: %v\n", def.Name, err)
+			ui.PrintError(fmt.Errorf("register tool %q failed: %w", def.Name, err))
 			os.Exit(1)
 		}
 	}
 	if err := reg.Register(tool.NewReadArtifactTool(artifacts)); err != nil {
-		fmt.Fprintf(os.Stderr, "register read_artifact failed: %v\n", err)
+		ui.PrintError(fmt.Errorf("register read_artifact failed: %w", err))
 		os.Exit(1)
 	}
 
@@ -87,7 +89,7 @@ func main() {
 		mcpMgr, mcpToolNames, err = mcp.LoadAndBridge(dialCtx, *mcpConfig, reg, artifacts, guardCfg)
 		cancel()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "load mcp %q failed: %v\n", *mcpConfig, err)
+			ui.PrintError(fmt.Errorf("load mcp %q failed: %w", *mcpConfig, err))
 			os.Exit(1)
 		}
 		defer mcpMgr.Close()
@@ -104,7 +106,7 @@ func main() {
 		}
 		discoveredSkills, err = skill.Discover(*rootDir, dirs...)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "discover skills failed: %v\n", err)
+			ui.PrintError(fmt.Errorf("discover skills failed: %w", err))
 			os.Exit(1)
 		}
 	}
@@ -114,7 +116,7 @@ func main() {
 	if strings.TrimSpace(*sessionPath) != "" {
 		store, err = agent.OpenSessionStore(*sessionPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "open session store %q failed: %v\n", *sessionPath, err)
+			ui.PrintError(fmt.Errorf("open session store %q failed: %w", *sessionPath, err))
 			os.Exit(1)
 		}
 	}
@@ -133,44 +135,38 @@ func main() {
 		Compaction: agent.CompactionConfig{
 			MaxContextTokens: *autoCompact,
 		},
-		OnEvent: func(ev agent.TurnEvent) {
-			switch ev.Kind {
-			case "step_start", "tool_calls", "tool_blocked", "guard_stop", "compacted":
-				fmt.Fprintf(os.Stderr, "  [%s step=%d] %s\n", ev.Kind, ev.Step, ev.Message)
-			}
-		},
+		OnEvent: ui.OnEvent,
+		OnDelta: ui.OnDelta,
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "init session failed: %v\n", err)
+		ui.PrintError(fmt.Errorf("init session failed: %w", err))
 		os.Exit(1)
 	}
 	defer sess.Close()
 
 	// 非交互单次模式（-p）
 	if strings.TrimSpace(*oneShot) != "" {
+		ui.BeginTurn()
 		res, err := sess.RunTurn(ctx, *oneShot)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			ui.PrintError(err)
 			os.Exit(1)
 		}
-		fmt.Println(res.Answer)
-		printTurnSummary(os.Stderr, sess.Provider(), res)
+		if !ui.StreamedText() {
+			ui.PrintFallbackAnswer(res.Answer)
+		}
+		ui.PrintTurnFooter(sess.Provider(), res)
 		return
 	}
 
 	// 交互式多轮 REPL
-	fmt.Printf("pagent ready | session=%s | provider=%s (%s) | root=%s | skills=%d | mcp_tools=%d\n",
-		sess.ID(), sess.Provider().Name(), sess.Provider().Model(), *rootDir, len(discoveredSkills), len(mcpToolNames))
-	if len(sess.History()) > 0 {
-		fmt.Printf("resumed %d message(s) from %s\n", len(sess.History()), *sessionPath)
-	}
-	fmt.Println("commands: /model <spec> | /skills | /tools | /usage | /history | /compact | /reset | /help | /exit")
+	ui.PrintBanner(sess.ID(), sess.Provider(), *rootDir, len(discoveredSkills), len(mcpToolNames), len(sess.History()))
 
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 
 	for {
-		fmt.Printf("\n[%s:%s]> ", sess.Provider().Name(), sess.Provider().Model())
+		ui.PrintPrompt(sess.Provider())
 		if !scanner.Scan() {
 			fmt.Println()
 			break
@@ -181,19 +177,22 @@ func main() {
 		}
 
 		if strings.HasPrefix(line, "/") {
-			if handleCommand(ctx, line, sess, reg, discoveredSkills, envCfg) {
+			if handleCommand(ctx, line, sess, reg, discoveredSkills, envCfg, ui) {
 				break
 			}
 			continue
 		}
 
+		ui.BeginTurn()
 		res, err := sess.RunTurn(ctx, line)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			ui.PrintError(err)
 			continue
 		}
-		fmt.Printf("\n%s\n", res.Answer)
-		printTurnSummary(os.Stdout, sess.Provider(), res)
+		if !ui.StreamedText() {
+			ui.PrintFallbackAnswer(res.Answer)
+		}
+		ui.PrintTurnFooter(sess.Provider(), res)
 	}
 }
 
@@ -204,106 +203,56 @@ func handleCommand(
 	reg *tool.Registry,
 	skills []skill.Skill,
 	envCfg provider.EnvConfig,
+	ui *TerminalUI,
 ) (shouldExit bool) {
 	fields := strings.Fields(line)
 	cmd := strings.ToLower(fields[0])
 
 	switch cmd {
 	case "/exit", "/quit":
+		ui.PrintInfo("bye!")
 		return true
 	case "/help":
-		fmt.Println("Commands:")
-		fmt.Println("  /model <spec>  Hot-switch provider (e.g. responses, chat, claude, gemini, responses:gpt-6.3-astra)")
-		fmt.Println("  /skills        List discovered progressive-disclosure skills")
-		fmt.Println("  /tools         List all registered local + MCP tools in exact Prefix-Cache order")
-		fmt.Println("  /usage         Show cumulative session token usage and cache hit ratio")
-		fmt.Println("  /history       Inspect canonical message history and ProviderMeta")
-		fmt.Println("  /compact       Manually compact earlier turns into a summary")
-		fmt.Println("  /reset         Clear in-memory conversation history")
-		fmt.Println("  /exit          Quit cleanly")
+		ui.PrintInfo("Commands: /model <spec> | /skills | /tools | /usage | /history | /compact | /reset | /exit")
 	case "/skills":
-		if len(skills) == 0 {
-			fmt.Println("(no skills discovered)")
-			return false
-		}
-		for _, s := range skills {
-			fmt.Printf("  - %-14s (%s): %s\n", s.Name, s.RelPath, s.Description)
-		}
+		ui.PrintSkills(skills)
 	case "/tools":
-		for i, name := range reg.Names() {
-			def, _ := reg.Get(name)
-			fmt.Printf("  [%d] %-28s %s\n", i, def.Name, def.Description)
-		}
+		ui.PrintTools(reg)
 	case "/model":
 		if len(fields) < 2 {
-			fmt.Printf("current: %s (%s)\nusage: /model <responses|chat|claude|gemini>[:model]\n",
-				sess.Provider().Name(), sess.Provider().Model())
+			ui.PrintInfo(fmt.Sprintf("current: %s (%s) — usage: /model <responses|chat|claude|gemini>[:model]",
+				sess.Provider().Name(), sess.Provider().Model()))
 			return false
 		}
 		nextP, err := provider.NewFromSpec(ctx, fields[1], envCfg)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "switch failed: %v\n", err)
+			ui.PrintError(fmt.Errorf("switch failed: %w", err))
 			return false
 		}
 		_ = sess.SwitchProvider(nextP)
-		fmt.Printf("switched to %s (%s) — canonical history (%d msgs) preserved\n",
-			nextP.Name(), nextP.Model(), len(sess.History()))
+		ui.PrintSuccess(fmt.Sprintf("switched to %s (%s) — canonical history (%d msgs) preserved",
+			nextP.Name(), nextP.Model(), len(sess.History())))
 	case "/usage":
-		u := sess.TotalUsage()
-		w := provider.DefaultUsageWeights()
-		fmt.Printf("session usage: in=%d (uncached=%d cache_read=%d cache_write=%d hit=%.1f%%) out=%d (reasoning=%d) weighted=%.0f\n",
-			u.TotalInput(), u.UncachedInput, u.CacheRead, u.CacheWrite, u.CacheHitRatio()*100,
-			u.Output, u.Reasoning, u.WeightedUnits(w))
+		ui.PrintUsage(sess.TotalUsage())
 	case "/history":
-		h := sess.History()
-		if len(h) == 0 {
-			fmt.Println("(empty history)")
-			return false
-		}
-		for i, m := range h {
-			meta := ""
-			if m.ProviderMeta != nil {
-				meta = fmt.Sprintf(" [%s/%s", m.ProviderMeta.Provider, m.ProviderMeta.Model)
-				if m.ProviderMeta.ResponseID != "" {
-					meta += " resp=" + m.ProviderMeta.ResponseID
-				}
-				meta += "]"
-			}
-			preview := strings.ReplaceAll(m.Content, "\n", " ")
-			if runes := []rune(preview); len(runes) > 48 {
-				preview = string(runes[:48]) + "..."
-			}
-			fmt.Printf("  [%d] %-9s%s calls=%d results=%d %q\n",
-				i, m.Role, meta, len(m.ToolCalls), len(m.ToolResults), preview)
-		}
+		ui.PrintHistory(sess.History())
 	case "/compact":
 		res, err := sess.Compact(ctx)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "compact failed: %v\n", err)
+			ui.PrintError(fmt.Errorf("compact failed: %w", err))
 			return false
 		}
 		if !res.Compacted {
-			fmt.Println("nothing to compact yet (need at least 2 user turns)")
+			ui.PrintInfo("nothing to compact yet (need at least 2 user turns)")
 			return false
 		}
-		fmt.Printf("compacted %d message(s) -> active history now %d message(s)\n", res.DroppedCount, len(sess.History()))
+		ui.PrintSuccess(fmt.Sprintf("compacted %d message(s) -> active history now %d message(s)",
+			res.DroppedCount, len(sess.History())))
 	case "/reset":
 		sess.Reset()
-		fmt.Println("in-memory history cleared")
+		ui.PrintSuccess("in-memory history cleared")
 	default:
-		fmt.Printf("unknown command %q (type /help)\n", cmd)
+		ui.PrintError(fmt.Errorf("unknown command %q (type /help)", cmd))
 	}
 	return false
-}
-
-func printTurnSummary(out *os.File, p provider.Provider, res agent.TurnResult) {
-	u := res.Usage
-	guardNote := ""
-	if res.StoppedByGuard {
-		guardNote = fmt.Sprintf(" | guard_stop=%q", res.StopReason)
-	}
-	fmt.Fprintf(out, "--- [%s/%s | steps=%d | in=%d (cache=%.0f%%) out=%d (reason=%d) | weighted=%.0f/%.0f%s] ---\n",
-		p.Name(), p.Model(), res.Steps,
-		u.TotalInput(), u.CacheHitRatio()*100, u.Output, u.Reasoning,
-		res.Stats.WeightedUsed, res.Stats.BudgetLimit, guardNote)
 }

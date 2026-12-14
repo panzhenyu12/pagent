@@ -56,16 +56,121 @@ func (p *GeminiProvider) Name() string  { return "gemini" }
 func (p *GeminiProvider) Model() string { return p.model }
 
 // Complete 将规范 TurnRequest 翻译为 Gemini Contents + GenerateContentConfig 并归一化响应。
+// 当 req.OnDelta 非空时自动使用 GenerateContentStream，实时区分 Thought 思考块与可见正文。
 func (p *GeminiProvider) Complete(ctx context.Context, req TurnRequest) (TurnResponse, error) {
 	contents, cfg, err := buildGeminiRequest(req)
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("gemini build request: %w", err)
+	}
+	if req.OnDelta != nil {
+		return p.completeStreaming(ctx, contents, cfg, req)
 	}
 	resp, err := p.client.Models.GenerateContent(ctx, p.model, contents, cfg)
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("gemini request failed: %w", err)
 	}
 	return parseGeminiResponse(p.model, req.SystemPrompt, resp)
+}
+
+func (p *GeminiProvider) completeStreaming(ctx context.Context, contents []*genai.Content, cfg *genai.GenerateContentConfig, req TurnRequest) (TurnResponse, error) {
+	var textBuf, thinkingBuf strings.Builder
+	var calls []ToolCall
+	var lastUsage *genai.GenerateContentResponseUsageMetadata
+	var finishReason genai.FinishReason
+	callIdx := 0
+
+	for chunk, err := range p.client.Models.GenerateContentStream(ctx, p.model, contents, cfg) {
+		if err != nil {
+			return TurnResponse{}, fmt.Errorf("gemini stream failed: %w", err)
+		}
+		if chunk == nil {
+			continue
+		}
+		if chunk.UsageMetadata != nil {
+			lastUsage = chunk.UsageMetadata
+		}
+		if len(chunk.Candidates) == 0 {
+			continue
+		}
+		cand := chunk.Candidates[0]
+		if cand.FinishReason != "" {
+			finishReason = cand.FinishReason
+		}
+		if cand.Content == nil {
+			continue
+		}
+		for _, part := range cand.Content.Parts {
+			if part == nil {
+				continue
+			}
+			if part.FunctionCall != nil {
+				callIdx++
+				fc := part.FunctionCall
+				id := fc.ID
+				if id == "" {
+					id = fmt.Sprintf("gemini_call_%d", callIdx)
+				}
+				argsBytes, err := json.Marshal(fc.Args)
+				if err != nil || len(argsBytes) == 0 || string(argsBytes) == "null" {
+					argsBytes = []byte(`{}`)
+				}
+				var sig []byte
+				if len(part.ThoughtSignature) > 0 {
+					sig = make([]byte, len(part.ThoughtSignature))
+					copy(sig, part.ThoughtSignature)
+				}
+				calls = append(calls, ToolCall{
+					ID:               id,
+					Name:             fc.Name,
+					Arguments:        json.RawMessage(argsBytes),
+					ThoughtSignature: sig,
+				})
+				continue
+			}
+			if part.Thought && part.Text != "" {
+				thinkingBuf.WriteString(part.Text)
+				req.OnDelta(StreamDelta{Kind: DeltaThinking, Text: part.Text})
+			} else if !part.Thought && part.Text != "" {
+				textBuf.WriteString(part.Text)
+				req.OnDelta(StreamDelta{Kind: DeltaText, Text: part.Text})
+			}
+		}
+	}
+
+	var usage NormalizedUsage
+	if lastUsage != nil {
+		totalIn := int(lastUsage.PromptTokenCount) + int(lastUsage.ToolUsePromptTokenCount)
+		cached := int(lastUsage.CachedContentTokenCount)
+		thoughts := int(lastUsage.ThoughtsTokenCount)
+		usage = NormalizedUsage{
+			UncachedInput: max(0, totalIn-cached),
+			CacheRead:     cached,
+			Output:        int(lastUsage.CandidatesTokenCount) + thoughts,
+			Reasoning:     thoughts,
+		}
+	}
+
+	stopReason := StopEndTurn
+	if len(calls) > 0 {
+		stopReason = StopToolUse
+	} else if finishReason == genai.FinishReasonMaxTokens {
+		stopReason = StopMaxTokens
+	} else if finishReason != "" && finishReason != genai.FinishReasonStop {
+		stopReason = StopOther
+	}
+
+	return TurnResponse{
+		Text:       textBuf.String(),
+		Thinking:   thinkingBuf.String(),
+		ToolCalls:  calls,
+		Usage:      usage,
+		StopReason: stopReason,
+		ProviderMeta: &ProviderMeta{
+			Provider:         "gemini",
+			Model:            p.model,
+			SystemPromptHash: HashSystemPrompt(req.SystemPrompt),
+		},
+	}, nil
 }
 
 func buildGeminiRequest(req TurnRequest) ([]*genai.Content, *genai.GenerateContentConfig, error) {

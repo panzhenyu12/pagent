@@ -11,12 +11,26 @@ import (
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
+// ToolEventItem 描述单次工具调用的观测摘要，供 CLI 渲染工具卡片与状态。
+type ToolEventItem struct {
+	CallID  string
+	Name    string
+	Args    string
+	IsError bool
+	Blocked bool
+	Output  string
+}
+
 // TurnEvent 用于向 CLI / 调用方实时汇报 RunTurn 内部的步骤进展，保持内核与终端输出解耦。
 type TurnEvent struct {
-	Kind    string // "step_start", "tool_calls", "tool_blocked", "tool_done", "guard_stop", "compacted", "final"
-	Step    int
-	Message string
-	Usage   *provider.NormalizedUsage
+	Kind     string // "step_start", "step_done", "tool_calls", "tool_blocked", "tool_done", "guard_stop", "compacted", "final"
+	Step     int
+	Provider string
+	Model    string
+	Message  string
+	Usage    *provider.NormalizedUsage
+	Duration time.Duration
+	Tools    []ToolEventItem
 }
 
 // SessionConfig 配置外层多轮会话所需的全部依赖与策略。
@@ -31,6 +45,7 @@ type SessionConfig struct {
 	ToolTimeout  time.Duration
 	Compaction   CompactionConfig
 	OnEvent      func(TurnEvent)
+	OnDelta      func(provider.StreamDelta) // 可选：实时接收模型思考与正文流式增量
 }
 
 // Session 代表外层人机多轮会话，持久持有规范历史、ArtifactStore、JSONL 账本以及当前活跃 Provider。
@@ -45,6 +60,7 @@ type Session struct {
 	toolTimeout     time.Duration
 	compactionCfg   CompactionConfig
 	onEvent         func(TurnEvent)
+	onDelta         func(provider.StreamDelta)
 	history         []provider.Message
 	totalUsage      provider.NormalizedUsage
 	lastInputTokens int
@@ -74,6 +90,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		toolTimeout:   cfg.ToolTimeout,
 		compactionCfg: cfg.Compaction.withDefaults(),
 		onEvent:       cfg.OnEvent,
+		onDelta:       cfg.OnDelta,
 	}
 
 	// 若配置了 JSONL Store，尝试先加载既有事件实现断点续跑

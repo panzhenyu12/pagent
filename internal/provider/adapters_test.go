@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"strings"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -395,5 +397,18 @@ func TestGemini_ThoughtSignatureIsolationAndUsageNormalization(t *testing.T) {
 func TestFactory_RejectsInvalidSpec(t *testing.T) {
 	if _, err := NewFromSpec(context.Background(), "unknown:model", EnvConfig{}); err == nil {
 		t.Fatalf("expected error for unknown provider spec")
+	}
+}
+
+func TestSSECommentFilter_StripsKeepAliveBlocks(t *testing.T) {
+	raw := "event: response.created\ndata: {\"type\":\"response.created\"}\n\n: keep-alive\n\n: another comment\n\nevent: response.output_text.delta\ndata: {\"delta\":\"Hi\"}\n\n"
+	filtered := newSSECommentFilter(io.NopCloser(strings.NewReader(raw)))
+	out, err := io.ReadAll(filtered)
+	if err != nil {
+		t.Fatalf("read filtered stream: %v", err)
+	}
+	want := "event: response.created\ndata: {\"type\":\"response.created\"}\n\nevent: response.output_text.delta\ndata: {\"delta\":\"Hi\"}\n\n"
+	if string(out) != want {
+		t.Fatalf("filtered SSE mismatch:\ngot:  %q\nwant: %q", string(out), want)
 	}
 }

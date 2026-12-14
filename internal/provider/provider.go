@@ -192,17 +192,33 @@ func HashSystemPrompt(prompt string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// StreamDeltaKind 标识流式回调中单个增量块的类型（思考过程 vs 正式回答文本）。
+type StreamDeltaKind string
+
+const (
+	DeltaThinking StreamDeltaKind = "thinking"
+	DeltaText     StreamDeltaKind = "text"
+)
+
+// StreamDelta 是模型流式生成期间推送给上层的增量片段。
+type StreamDelta struct {
+	Kind StreamDeltaKind
+	Text string
+}
+
 // TurnRequest 是 Agent 内层循环发往任意 Provider 的统一请求。
 type TurnRequest struct {
-	SystemPrompt string     // 顶层系统提示词
-	Messages     []Message  // 完整的规范对话历史（不可在 Provider 内原地修改）
-	Tools        []ToolSpec // 有序工具声明切片；为空时表示禁用工具（用于 finishWithoutTools 熔断收尾）
-	MaxTokens    int        // 可选单次输出上限；<=0 时由 Provider 使用安全默认值
+	SystemPrompt string            // 顶层系统提示词
+	Messages     []Message         // 完整的规范对话历史（不可在 Provider 内原地修改）
+	Tools        []ToolSpec        // 有序工具声明切片；为空时表示禁用工具（用于 finishWithoutTools 熔断收尾）
+	MaxTokens    int               // 可选单次输出上限；<=0 时由 Provider 使用安全默认值
+	OnDelta      func(StreamDelta) // 可选流式回调；非空时各适配器优先走官方 SDK 原生流式接口
 }
 
 // TurnResponse 是 Provider 归一化后的统一单步响应。
 type TurnResponse struct {
 	Text         string
+	Thinking     string // 可选：模型本步产生的思考摘要/推理文本（仅用于观测，不写入对话正文）
 	ToolCalls    []ToolCall
 	Usage        NormalizedUsage
 	StopReason   StopReason

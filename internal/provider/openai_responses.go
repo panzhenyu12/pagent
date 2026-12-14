@@ -40,7 +40,10 @@ func NewOpenAIResponsesProvider(cfg OpenAIResponsesConfig) (*OpenAIResponsesProv
 	if strings.TrimSpace(cfg.Model) == "" {
 		return nil, fmt.Errorf("openai_responses: model is required")
 	}
-	opts := []option.RequestOption{option.WithAPIKey(cfg.APIKey)}
+	opts := []option.RequestOption{
+		option.WithAPIKey(cfg.APIKey),
+		option.WithMiddleware(sseKeepAliveSanitizer()),
+	}
 	if base := strings.TrimSpace(cfg.BaseURL); base != "" {
 		opts = append(opts, option.WithBaseURL(base))
 	}
@@ -56,11 +59,15 @@ func (p *OpenAIResponsesProvider) Name() string  { return "openai_responses" }
 func (p *OpenAIResponsesProvider) Model() string { return p.model }
 
 // Complete 执行一次 Responses API 调用，并自动决策增量续接或无状态全量重放。
+// 当 req.OnDelta 非空时自动走官方 SDK 原生流式接口，实时回调 reasoning summary（思考）与 output_text 增量。
 // 若中转网关拒绝 previous_response_id，自动降级为无状态全量重放并记住该能力（自愈，不中断任务）。
 func (p *OpenAIResponsesProvider) Complete(ctx context.Context, req TurnRequest) (TurnResponse, error) {
 	params, err := buildOpenAIResponsesParams(p.model, p.enableChaining.Load(), req)
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("openai_responses build params: %w", err)
+	}
+	if req.OnDelta != nil {
+		return p.completeStreaming(ctx, params, req)
 	}
 	resp, err := p.client.Responses.New(ctx, params)
 	if err != nil && !param.IsOmitted(params.PreviousResponseID) && strings.Contains(err.Error(), "previous_response_id") {
@@ -75,6 +82,83 @@ func (p *OpenAIResponsesProvider) Complete(ctx context.Context, req TurnRequest)
 		return TurnResponse{}, fmt.Errorf("openai_responses request failed: %w", err)
 	}
 	return parseOpenAIResponsesResponse(p.model, req.SystemPrompt, resp)
+}
+
+func (p *OpenAIResponsesProvider) completeStreaming(ctx context.Context, params responses.ResponseNewParams, req TurnRequest) (TurnResponse, error) {
+	// 启用思考摘要流式返回（若下游模型不支持，自动降级重试）
+	params.Reasoning = shared.ReasoningParam{
+		Summary: shared.ReasoningSummaryAuto,
+	}
+	resp, err := p.runResponsesStream(ctx, params, req)
+	if err != nil && !param.IsOmitted(params.PreviousResponseID) && strings.Contains(err.Error(), "previous_response_id") {
+		p.enableChaining.Store(false)
+		params, buildErr := buildOpenAIResponsesParams(p.model, false, req)
+		if buildErr != nil {
+			return TurnResponse{}, fmt.Errorf("openai_responses build fallback params: %w", buildErr)
+		}
+		params.Reasoning = shared.ReasoningParam{Summary: shared.ReasoningSummaryAuto}
+		resp, err = p.runResponsesStream(ctx, params, req)
+	}
+	if err != nil && (strings.Contains(err.Error(), "reasoning") || strings.Contains(err.Error(), "summary")) {
+		params.Reasoning = shared.ReasoningParam{}
+		resp, err = p.runResponsesStream(ctx, params, req)
+	}
+	return resp, err
+}
+
+func (p *OpenAIResponsesProvider) runResponsesStream(ctx context.Context, params responses.ResponseNewParams, req TurnRequest) (TurnResponse, error) {
+	stream := p.client.Responses.NewStreaming(ctx, params)
+	defer stream.Close()
+
+	var completed *responses.Response
+	var thinkingBuf strings.Builder
+
+	for stream.Next() {
+		ev := stream.Current()
+		switch ev.Type {
+		case "response.reasoning_summary_text.delta":
+			d := ev.AsResponseReasoningSummaryTextDelta().Delta
+			if d != "" {
+				thinkingBuf.WriteString(d)
+				req.OnDelta(StreamDelta{Kind: DeltaThinking, Text: d})
+			}
+		case "response.reasoning_text.delta":
+			// 兼容部分推理网关直接发送 response.reasoning_text.delta
+			var raw struct {
+				Delta string `json:"delta"`
+			}
+			if err := json.Unmarshal([]byte(ev.RawJSON()), &raw); err == nil && raw.Delta != "" {
+				thinkingBuf.WriteString(raw.Delta)
+				req.OnDelta(StreamDelta{Kind: DeltaThinking, Text: raw.Delta})
+			}
+		case "response.output_text.delta":
+			d := ev.AsResponseOutputTextDelta().Delta
+			if d != "" {
+				req.OnDelta(StreamDelta{Kind: DeltaText, Text: d})
+			}
+		case "response.completed":
+			r := ev.AsResponseCompleted().Response
+			completed = &r
+		case "response.incomplete":
+			r := ev.AsResponseIncomplete().Response
+			completed = &r
+		case "response.failed":
+			r := ev.AsResponseFailed().Response
+			return TurnResponse{}, fmt.Errorf("openai_responses failed: %s", r.Error.Message)
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return TurnResponse{}, fmt.Errorf("openai_responses stream failed: %w", err)
+	}
+	if completed == nil {
+		return TurnResponse{}, fmt.Errorf("openai_responses stream ended without completed response")
+	}
+	parsed, err := parseOpenAIResponsesResponse(p.model, req.SystemPrompt, completed)
+	if err != nil {
+		return TurnResponse{}, err
+	}
+	parsed.Thinking = thinkingBuf.String()
+	return parsed, nil
 }
 
 // findResponsesChainPoint 检查是否可以安全使用 previous_response_id 做增量续接。

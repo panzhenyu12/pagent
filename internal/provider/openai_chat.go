@@ -33,7 +33,10 @@ func NewOpenAIChatProvider(cfg OpenAIChatConfig) (*OpenAIChatProvider, error) {
 	if strings.TrimSpace(cfg.Model) == "" {
 		return nil, fmt.Errorf("openai_chat: model is required")
 	}
-	opts := []option.RequestOption{option.WithAPIKey(cfg.APIKey)}
+	opts := []option.RequestOption{
+		option.WithAPIKey(cfg.APIKey),
+		option.WithMiddleware(sseKeepAliveSanitizer()),
+	}
 	if base := strings.TrimSpace(cfg.BaseURL); base != "" {
 		opts = append(opts, option.WithBaseURL(base))
 	}
@@ -47,16 +50,60 @@ func (p *OpenAIChatProvider) Name() string  { return "openai_chat" }
 func (p *OpenAIChatProvider) Model() string { return p.model }
 
 // Complete 将规范 TurnRequest 翻译为 Chat Completions 请求并归一化响应。
+// 当 req.OnDelta 非空时自动切换为官方 SDK 原生 SSE 流式传输，实时推送 reasoning_content（思考）与正文增量。
 func (p *OpenAIChatProvider) Complete(ctx context.Context, req TurnRequest) (TurnResponse, error) {
 	params, err := buildOpenAIChatParams(p.model, req)
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("openai_chat build params: %w", err)
+	}
+	if req.OnDelta != nil {
+		return p.completeStreaming(ctx, params, req)
 	}
 	completion, err := p.client.Chat.Completions.New(ctx, params)
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("openai_chat request failed: %w", err)
 	}
 	return parseOpenAIChatResponse(p.model, req.SystemPrompt, completion)
+}
+
+func (p *OpenAIChatProvider) completeStreaming(ctx context.Context, params openai.ChatCompletionNewParams, req TurnRequest) (TurnResponse, error) {
+	params.StreamOptions = openai.ChatCompletionStreamOptionsParam{
+		IncludeUsage: param.NewOpt(true),
+	}
+	stream := p.client.Chat.Completions.NewStreaming(ctx, params)
+	defer stream.Close()
+
+	var acc openai.ChatCompletionAccumulator
+	var thinkingBuf strings.Builder
+
+	for stream.Next() {
+		chunk := stream.Current()
+		acc.AddChunk(chunk)
+		if len(chunk.Choices) == 0 {
+			continue
+		}
+		delta := chunk.Choices[0].Delta
+		// 兼容 DeepSeek / 推理网关在 delta 中扩展的 reasoning_content 字段
+		if f, ok := delta.JSON.ExtraFields["reasoning_content"]; ok && f.Valid() {
+			var rText string
+			if err := json.Unmarshal([]byte(f.Raw()), &rText); err == nil && rText != "" {
+				thinkingBuf.WriteString(rText)
+				req.OnDelta(StreamDelta{Kind: DeltaThinking, Text: rText})
+			}
+		}
+		if delta.Content != "" {
+			req.OnDelta(StreamDelta{Kind: DeltaText, Text: delta.Content})
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return TurnResponse{}, fmt.Errorf("openai_chat stream failed: %w", err)
+	}
+	resp, err := parseOpenAIChatResponse(p.model, req.SystemPrompt, &acc.ChatCompletion)
+	if err != nil {
+		return TurnResponse{}, err
+	}
+	resp.Thinking = thinkingBuf.String()
+	return resp, nil
 }
 
 func buildOpenAIChatParams(model string, req TurnRequest) (openai.ChatCompletionNewParams, error) {
