@@ -1,9 +1,11 @@
 package tool
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,9 +44,19 @@ func NewReadFileTool(rootDir string) ToolDef {
 			if err != nil {
 				return "", err
 			}
-			data, err := os.ReadFile(target)
+			f, err := os.Open(target)
 			if err != nil {
 				return "", fmt.Errorf("read %q: %w", in.Path, err)
+			}
+			defer f.Close()
+			total, err := countFileLines(ctx, f)
+			if err != nil {
+				_ = f.Close()
+				return "", fmt.Errorf("read %q: %w", in.Path, err)
+			}
+			if _, err := f.Seek(0, io.SeekStart); err != nil {
+				_ = f.Close()
+				return "", fmt.Errorf("seek %q: %w", in.Path, err)
 			}
 
 			absRoot, err := filepath.Abs(rootDir)
@@ -53,8 +65,6 @@ func NewReadFileTool(rootDir string) ToolDef {
 			}
 			rel := strings.TrimPrefix(filepath.ToSlash(target), filepath.ToSlash(absRoot)+"/")
 
-			lines := splitLines(string(data))
-			total := len(lines)
 			if total == 0 {
 				return fmt.Sprintf("[file %s | lines 0-0 of 0]", rel), nil
 			}
@@ -71,10 +81,44 @@ func NewReadFileTool(rootDir string) ToolDef {
 
 			var b strings.Builder
 			fmt.Fprintf(&b, "[file %s | lines %d-%d of %d]\n", rel, in.StartLine, in.EndLine, total)
-			for ln := in.StartLine; ln <= in.EndLine; ln++ {
-				fmt.Fprintf(&b, "%d: %s\n", ln, lines[ln-1])
+			scanner := bufio.NewScanner(f)
+			scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+			for ln := 1; scanner.Scan(); ln++ {
+				if err := ctx.Err(); err != nil {
+					_ = f.Close()
+					return "", fmt.Errorf("read canceled: %w", err)
+				}
+				if ln >= in.StartLine && ln <= in.EndLine {
+					fmt.Fprintf(&b, "%d: %s\n", ln, scanner.Text())
+				}
+				if ln >= in.EndLine {
+					break
+				}
+			}
+			if err := scanner.Err(); err != nil {
+				_ = f.Close()
+				return "", fmt.Errorf("read %q: %w", in.Path, err)
+			}
+			if err := f.Close(); err != nil {
+				return "", fmt.Errorf("close %q: %w", in.Path, err)
 			}
 			return b.String(), nil
 		},
 	}
+}
+
+func countFileLines(ctx context.Context, f *os.File) (int, error) {
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	n := 0
+	for scanner.Scan() {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		n++
+	}
+	if err := scanner.Err(); err != nil {
+		return 0, err
+	}
+	return n, nil
 }

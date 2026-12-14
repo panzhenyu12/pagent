@@ -35,6 +35,9 @@ func NewWriteFileTool(rootDir string) ToolDef {
 			if strings.TrimSpace(in.Path) == "" {
 				return "", fmt.Errorf("path is required")
 			}
+			if err := ctx.Err(); err != nil {
+				return "", fmt.Errorf("write canceled: %w", err)
+			}
 			target, err := resolveSafePath(rootDir, in.Path)
 			if err != nil {
 				return "", err
@@ -51,9 +54,16 @@ func NewWriteFileTool(rootDir string) ToolDef {
 			} else {
 				flags |= os.O_TRUNC
 			}
+			if err := ctx.Err(); err != nil {
+				return "", fmt.Errorf("write canceled: %w", err)
+			}
 			f, err := os.OpenFile(target, flags, 0o644)
 			if err != nil {
 				return "", fmt.Errorf("open %q: %w", in.Path, err)
+			}
+			if err := ctx.Err(); err != nil {
+				_ = f.Close()
+				return "", fmt.Errorf("write canceled: %w", err)
 			}
 			n, writeErr := f.WriteString(in.Content)
 			closeErr := f.Close()

@@ -60,7 +60,10 @@ func NewRGSearchTool(rootDir string) ToolDef {
 				if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
 					return "no matches found", nil // exit 1 = 无匹配，不是错误
 				}
-				return "", fmt.Errorf("rg failed: %v: %s", err, strings.TrimSpace(string(out)))
+				if ctx.Err() != nil {
+					return "", fmt.Errorf("rg canceled: %w", ctx.Err())
+				}
+				return "", fmt.Errorf("rg failed: %w: %s", err, strings.TrimSpace(string(out)))
 			}
 
 			// 去掉绝对前缀，仅向模型暴露相对路径。

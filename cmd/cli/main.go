@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -34,8 +35,9 @@ func main() {
 		mcpConfig    = flag.String("mcp", "", "optional path to mcp.json for bridging external stdio/HTTP MCP servers")
 		sessionPath  = flag.String("session", "", "optional JSONL file path for append-only session persistence & resume")
 		envPath      = flag.String("env", ".env", "path to .env file")
-		maxSteps     = flag.Int("max-steps", 12, "max model steps per user turn")
-		budget       = flag.Float64("budget", 100_000, "max weighted token budget per turn")
+		maxSteps     = flag.Int("max-steps", 50, "max model steps per user turn")
+		budget       = flag.Float64("budget", 1_000_000, "max weighted token budget per turn")
+		maxRepeat    = flag.Int("max-repeat", 4, "max identical tool calls per turn before LoopGuard blocks")
 		autoCompact  = flag.Int("auto-compact", 0, "auto-compact context threshold in tokens (0 = manual /compact only)")
 		oneShot      = flag.String("p", "", "run a single prompt non-interactively and exit")
 		enableTUI    = flag.Bool("tui", true, "use full-screen Bubble Tea TUI for interactive TTY sessions (false = plain line REPL)")
@@ -49,6 +51,10 @@ func main() {
 
 	if err := provider.LoadEnvFile(*envPath); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: load env %s: %v\n", *envPath, err)
+	}
+	// 全局兜底配置：从任意工作目录直接运行 pagent 时自动读取 ~/.config/pagent/.env（不覆盖本地 .env）
+	if home, err := os.UserHomeDir(); err == nil {
+		_ = provider.LoadEnvFile(filepath.Join(home, ".config", "pagent", ".env"))
 	}
 	envCfg := provider.ReadEnvConfig()
 
@@ -142,6 +148,7 @@ func main() {
 		GuardConfig: agent.LoopGuardConfig{
 			MaxSteps:          *maxSteps,
 			MaxWeightedBudget: *budget,
+			MaxRepeatCalls:    *maxRepeat,
 		},
 		ToolTimeout: 30 * time.Second,
 		Compaction: agent.CompactionConfig{

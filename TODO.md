@@ -33,7 +33,10 @@
 - [ ] **方案 A — 接入 Chrome DevTools MCP Server（零代码复用 `internal/mcp`）**：在 `mcp.json` 中配置 `chrome-devtools-mcp`（如 `npx -y chrome-devtools-mcp@latest`），配合 `allowed_tools` 白名单精选核心工具（`navigate_page` / `take_snapshot` / `click` / `fill` / `list_network_requests` / `take_screenshot`），避免 20+ 工具撑爆上下文。
 - [ ] **方案 B — 内置极简 Go Chrome 工具（`chromedp` / CDP）**：在 `internal/tool/` 实现无 Node.js 依赖的最小浏览器工具集（`browser_open`、`browser_snapshot`、`browser_click`、`browser_type`、`browser_eval`），支持附着本机 `--remote-debugging-port=9222`；超大 DOM/快照自动走 `OutputGuard` + `ArtifactStore` 防爆窗，写操作（点击提交/填表）接入 HITL 审批。
 
-### 📊 P3：可观测性与自动化评测（Phase 3）
+### 📊 P3：缓存统计、可观测性与自动化评测（Phase 3）
+- [ ] **缓存统计与 Prefix Cache 诊断面板**：
+  - 按 Step / 按 Turn / 按 Provider 统计 `CacheRead`、`CacheWrite`、`UncachedInput`、缓存命中率趋势与节省的预估费用（支持 `/usage` 展开分步缓存明细与 TUI 实时缓存曲线/状态条）。
+  - 缓存失效告警：当连续两步同一 Provider 的 `CacheRead` 突降（如系统提示词漂移、工具顺序变化或历史被意外修改）时自动标红提示原因。
 - [ ] 结构化 Trace 日志落盘（JSONL 记录每步完整 Prompt、ToolCalls、耗时、缓存命中率与错误码）。
 - [ ] 在 `eval/` 下沉淀 30–50 条真实 Bad Case 黄金测试集，实现过程轨迹（Trajectory）+ 最终结果双层回归评测脚本。
 

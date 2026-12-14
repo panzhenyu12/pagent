@@ -14,8 +14,8 @@ import (
 
 // LoopGuardConfig 控制单次 RunTurn 的确定性安全边界。
 type LoopGuardConfig struct {
-	MaxSteps          int                   // 单次提问最多允许多少轮模型调用（默认 12）
-	MaxWeightedBudget float64               // 单次提问的加权 Token 预算上限（默认 100,000 预算单位）
+	MaxSteps          int                   // 单次提问最多允许多少轮模型调用（默认 50）
+	MaxWeightedBudget float64               // 单次提问的加权 Token 预算上限（默认 1,000,000 预算单位）
 	ReserveRatio      float64               // 给无工具收尾（finishWithoutTools）预留的余量比例（默认 0.15）
 	MaxRepeatCalls    int                   // 同一 (tool_name, canonical_args) 指纹允许执行的最高次数（默认 2）
 	Weights           provider.UsageWeights // 各类 Token 的加权折算系数
@@ -24,8 +24,8 @@ type LoopGuardConfig struct {
 // DefaultLoopGuardConfig 返回推荐的默认护栏配置。
 func DefaultLoopGuardConfig() LoopGuardConfig {
 	return LoopGuardConfig{
-		MaxSteps:          12,
-		MaxWeightedBudget: 100_000,
+		MaxSteps:          50,
+		MaxWeightedBudget: 1_000_000,
 		ReserveRatio:      0.15,
 		MaxRepeatCalls:    2,
 		Weights:           provider.DefaultUsageWeights(),

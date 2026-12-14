@@ -56,6 +56,11 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
+type readResult struct {
+	msg json.RawMessage
+	err error
+}
+
 type rpcResponse struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      *int64          `json:"id,omitempty"`
@@ -70,10 +75,12 @@ type Client struct {
 	nextID atomic.Int64
 
 	// stdio transport state
-	mu      sync.Mutex
-	cmd     *exec.Cmd
-	stdin   io.WriteCloser
-	scanner *bufio.Scanner
+	mu        sync.Mutex
+	pendingMu sync.Mutex
+	pending   map[int64]chan readResult
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	scanner   *bufio.Scanner
 
 	// HTTP transport state
 	httpClient *http.Client
@@ -148,6 +155,8 @@ func (c *Client) startStdio(cfg ServerConfig) error {
 	c.cmd = cmd
 	c.stdin = stdin
 	c.scanner = sc
+	c.pending = make(map[int64]chan readResult)
+	go c.readStdio()
 	return nil
 }
 
@@ -289,59 +298,91 @@ func (c *Client) notify(ctx context.Context, method string, params any) error {
 	return err
 }
 
-func (c *Client) callStdio(ctx context.Context, req rpcRequest) (json.RawMessage, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if c.stdin == nil || c.scanner == nil {
-		return nil, fmt.Errorf("stdio client closed")
+func (c *Client) readStdio() {
+	for c.scanner.Scan() {
+		line := strings.TrimSpace(c.scanner.Text())
+		if line == "" {
+			continue
+		}
+		var resp rpcResponse
+		if err := json.Unmarshal([]byte(line), &resp); err != nil {
+			continue // 忽略子进程打印的非 JSON-RPC 日志行
+		}
+		if resp.ID == nil {
+			continue // 忽略服务端主动推送的通知
+		}
+		c.pendingMu.Lock()
+		ch := c.pending[*resp.ID]
+		if ch != nil {
+			delete(c.pending, *resp.ID)
+		}
+		c.pendingMu.Unlock()
+		if ch == nil {
+			continue
+		}
+		if resp.Error != nil {
+			ch <- readResult{err: fmt.Errorf("rpc error %d: %s", resp.Error.Code, resp.Error.Message)}
+		} else {
+			ch <- readResult{msg: resp.Result}
+		}
 	}
+	if err := c.scanner.Err(); err != nil {
+		c.failPending(err)
+	} else {
+		c.failPending(io.EOF)
+	}
+}
+
+func (c *Client) failPending(err error) {
+	c.pendingMu.Lock()
+	pending := c.pending
+	c.pending = make(map[int64]chan readResult)
+	c.pendingMu.Unlock()
+	for _, ch := range pending {
+		ch <- readResult{err: err}
+	}
+}
+
+func (c *Client) callStdio(ctx context.Context, req rpcRequest) (json.RawMessage, error) {
 	payload, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := c.stdin.Write(append(payload, '\n')); err != nil {
+	ch := make(chan readResult, 1)
+	c.pendingMu.Lock()
+	if c.pending == nil {
+		c.pendingMu.Unlock()
+		return nil, fmt.Errorf("stdio client closed")
+	}
+	c.pending[req.ID] = ch
+	c.pendingMu.Unlock()
+
+	c.mu.Lock()
+	if c.stdin == nil {
+		c.mu.Unlock()
+		c.removePending(req.ID)
+		return nil, fmt.Errorf("stdio client closed")
+	}
+	_, err = c.stdin.Write(append(payload, '\n'))
+	c.mu.Unlock()
+	if err != nil {
+		c.removePending(req.ID)
 		return nil, fmt.Errorf("write request: %w", err)
 	}
 
-	type readResult struct {
-		msg json.RawMessage
-		err error
-	}
-	ch := make(chan readResult, 1)
-	go func() {
-		for c.scanner.Scan() {
-			line := strings.TrimSpace(c.scanner.Text())
-			if line == "" {
-				continue
-			}
-			var resp rpcResponse
-			if err := json.Unmarshal([]byte(line), &resp); err != nil {
-				continue // 忽略子进程打印的非 JSON-RPC 日志行
-			}
-			if resp.ID == nil || *resp.ID != req.ID {
-				continue // 忽略服务端主动推送的通知或其他 ID
-			}
-			if resp.Error != nil {
-				ch <- readResult{err: fmt.Errorf("rpc error %d: %s", resp.Error.Code, resp.Error.Message)}
-				return
-			}
-			ch <- readResult{msg: resp.Result}
-			return
-		}
-		if err := c.scanner.Err(); err != nil {
-			ch <- readResult{err: err}
-			return
-		}
-		ch <- readResult{err: io.EOF}
-	}()
-
 	select {
 	case <-ctx.Done():
+		c.removePending(req.ID)
 		return nil, ctx.Err()
 	case r := <-ch:
 		return r.msg, r.err
 	}
+}
+
+func (c *Client) removePending(id int64) {
+	c.pendingMu.Lock()
+	delete(c.pending, id)
+	c.pendingMu.Unlock()
 }
 
 func (c *Client) callHTTP(ctx context.Context, req rpcRequest) (json.RawMessage, error) {
@@ -432,9 +473,14 @@ func parseSSEResponse(raw []byte, targetID int64) (json.RawMessage, error) {
 }
 
 func flattenEnv(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
 	out := make([]string, 0, len(m))
-	for k, v := range m {
-		out = append(out, k+"="+v)
+	for _, k := range keys {
+		out = append(out, k+"="+m[k])
 	}
 	return out
 }

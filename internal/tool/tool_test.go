@@ -177,6 +177,15 @@ func TestResolveSafePath(t *testing.T) {
 	if got, err := resolveSafePath(root, ""); err != nil || got != filepath.Clean(root) {
 		t.Fatalf("empty path = (%q, %v), want (%q, nil)", got, err, filepath.Clean(root))
 	}
+
+	outside := t.TempDir()
+	link := filepath.Join(root, "linked")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, err := resolveSafePath(root, "linked/escape.txt"); err == nil {
+		t.Fatal("symlink escape must be rejected")
+	}
 }
 
 func TestRGSearchTool(t *testing.T) {
