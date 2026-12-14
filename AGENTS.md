@@ -1,0 +1,20 @@
+# pagent Project Rules
+
+## Repository & Secrets Hygiene
+- `02-agent/pagent` is a standalone git repo (`origin -> https://github.com/panzhenyu12/pagent.git`), gitignored by parent `llmstudy`. Never commit `pagent` files into `llmstudy`.
+- Never commit `.env`, `bin/`, `.artifacts/`, or temporary `review.md`. Never print raw API keys to stdout.
+
+## Go SDK & Gateway Compatibility Guardrails
+- **OpenAI Responses API (`openai_responses.go`)**: Non-`api.openai.com` gateways may reject `previous_response_id` over HTTP — default `DisableChaining=true` for custom `BaseURL` and preserve runtime fallback to full Canonical History replay.
+- **SSE Keep-Alive Middleware (`sse_middleware.go`)**: Keep `sseKeepAliveSanitizer()` attached to `openai-go` clients so reverse-proxy `: keep-alive` SSE comment blocks do not break `ssestream` JSON decoding.
+- **SDK Union Tests**: `openai-go` `respjson` union helpers (e.g. `AsFunctionCall()`) read raw JSON payloads; always construct response fixtures via `json.Unmarshal` of realistic JSON rather than bare struct literals.
+- **Sandbox-Safe Tests**: Prefer in-memory `http.RoundTripper` (`httptest.NewRecorder`) over binding TCP loopback ports (`httptest.NewServer`) so `go test -race ./...` passes in offline/no-network sandboxes.
+- **Prefix Cache Stability**: Never iterate Go `map` directly when building LLM tool specs, skill prompt sections, or MCP tool registrations — always sort or maintain explicit slice order.
+
+## Guard Defaults & Local Install Workflow
+- Keep personal-use CLI guard defaults generous (`-max-steps 50`, `-budget 1000000`, `-max-repeat 4`) so multi-file refactors do not prematurely trigger `guard_stop`.
+- Local `$PATH` includes `~/.local/bin` (not `~/go/bin`). After modifying `pagent`, install binaries and verify:
+  - `go vet ./... && go test -race -count=1 ./...`
+  - `go build -o ./bin/pagent ./cmd/cli && go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server`
+  - `install -m 755 ./bin/pagent ~/.local/bin/pagent && install -m 755 ./bin/demo-mcp-server ~/.local/bin/demo-mcp-server`
+  - Keep `~/.config/pagent/.env` (`chmod 600`) synced for cross-directory execution.
