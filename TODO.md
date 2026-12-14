@@ -1,0 +1,37 @@
+# pagent TODO & 学习路线备忘
+
+> 记录已完成的核心模块（方便回看消化）与下一阶段待办实验。
+
+---
+
+## 已完成回顾（今日消化阅读清单）
+
+- [x] **统一协议契约与模型热切换**：`internal/provider/provider.go`（Canonical History、`RoleTool` 打包、`ProviderMeta` 隔离、`NormalizedUsage` 加权记账）
+- [x] **保序工具注册表与防爆窗治理**：`internal/tool/registry.go`、`output_guard.go`（双阈值 + UTF-8 Rune 截断 + `ArtifactStore`/`read_artifact`）、`path_guard.go`
+- [x] **4 个极简本地工具**：`rg_search.go`、`read_file.go`、`write_file.go`、`exec_cmd.go`
+- [x] **护栏与无锁并发执行器**：`internal/agent/guard.go`（`UseNumber()` SHA-256 指纹拦截自循环/乒乓循环 + 15% 预留预算软阈值）、`executor.go`（无锁并发 + 三重兜底 + `MergeResultsInOrder`）
+- [x] **双层循环 + JSONL 持久化 + 安全压缩**：`internal/agent/loop.go`、`session.go`、`session_store.go`、`compact.go`（对齐 `RoleUser` 边界、无工具摘要）
+- [x] **四大官方 SDK 适配层与原生流式/思考**：`openai_responses.go`（含 `previous_response_id` 自愈降级）、`openai_chat.go`、`anthropic.go`、`gemini.go`、`sse_middleware.go`（过滤 `: keep-alive`）
+- [x] **Skill 渐进式披露 & MCP 桥接**：`internal/skill/skill.go`、`internal/mcp/{client,bridge}.go`、`cmd/demo-mcp-server`
+- [x] **Bubble Tea 全屏交互式 TUI + 保留 `-p` 一次性命令**：`cmd/cli/{main,tui,ui}.go`
+
+---
+
+## 下一步待办（Next Up）
+
+### 🔥 P0：高危操作人工确认（HITL — Human-in-the-Loop）【重点】
+- [ ] **工具权限分级**：在 `internal/tool` 中为 `ToolDef` 增加 `RiskLevel`（`ReadOnly` / `SideEffect` / `Dangerous`），如 `rg_search`、`read_file`、`read_artifact` 标记为 `ReadOnly` 自动放行，`write_file`、`exec` 与写类 MCP 工具标记为需审批。
+- [ ] **可插拔审批钩子（Approval Gate）**：在工具执行管线中接入 `Approver` 接口（支持 `AllowOnce` / `AllowSession` / `Deny`），拒绝时返回结构化 JSON `{"error":"user_denied","retryable":false,"hint":"..."}` 给模型自行调整策略，**不破坏 CallID 强配对**。
+- [ ] **并行调用串行审批队列**：当模型单步并行发起多个高危调用时，审批弹窗按顺序逐个确认（避免竞态抢焦点），审批通过的项再进入 `ExecuteParallel` 并发执行。
+- [ ] **Bubble Tea TUI 审批弹窗组件**：在 `cmd/cli/tui.go` 中实现内嵌确认卡片，清晰展示待执行的命令 / 目标文件路径 / 参数 diff 预览，支持快捷键 `[Y] 允许一次 / [A] 本会话放行同类 / [N] 拒绝`，同时在 `-p` 非交互模式提供 `-auto-approve` 或默认拒绝安全策略。
+- [ ] **服务端强制参数绑定 & 间接 Prompt 注入隔离**：梳理工具级安全边界测试。
+
+### 🎨 P1：TUI Markdown 富文本渲染（Glamour）
+- [ ] 引入 `github.com/charmbracelet/glamour`，在流式输出期间保持零延迟原文增量，单轮完成（`tuiTurnDone`）后原地将 `Assistant` 块渲染为带语法高亮、表格对齐和标题层级的终端 Markdown（并随窗口 `WindowSizeMsg` 自适应宽度）。
+
+### 📊 P2：可观测性与自动化评测（Phase 3）
+- [ ] 结构化 Trace 日志落盘（JSONL 记录每步完整 Prompt、ToolCalls、耗时、缓存命中率与错误码）。
+- [ ] 在 `eval/` 下沉淀 30–50 条真实 Bad Case 黄金测试集，实现过程轨迹（Trajectory）+ 最终结果双层回归评测脚本。
+
+### 🧠 P3：独立上下文 Sub-Agent 工具（Phase 4）
+- [ ] 将复杂检索/代码审查封装为独立上下文的 `sub_agent` 工具，隔离大量中间检索噪音，仅把结构化结论回传给主会话。
