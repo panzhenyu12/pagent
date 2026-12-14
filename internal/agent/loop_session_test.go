@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/tool"
@@ -64,6 +66,9 @@ func (m *mockProvider) Complete(ctx context.Context, req provider.TurnRequest) (
 }
 
 func TestRunTurn_MultiStepParallelToolsAndStableToolOrder(t *testing.T) {
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep (rg) not installed in test environment")
+	}
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "auth.md"), []byte("line1\nauth_gateway_timeout: 30s\nretry: 3\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -519,5 +524,74 @@ func TestCompaction_ManualPersistAndAutoTrigger(t *testing.T) {
 	_, replayedHistory, _ := ReplaySessionEvents(events)
 	if len(replayedHistory) != 6 {
 		t.Fatalf("replayed history len = %d, want 6", len(replayedHistory))
+	}
+}
+
+func TestSession_ResetPersistsAndCrashHealsDanglingToolCalls(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "reset_and_crash.jsonl")
+	store1, err := OpenSessionStore(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mp1 := newMockProvider("mock", "m1",
+		provider.TurnResponse{Text: "old answer"},
+		provider.TurnResponse{Text: "fresh answer"},
+	)
+	sess1, err := NewSession(SessionConfig{ID: "sess_reset", Provider: mp1, Store: store1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sess1.RunTurn(context.Background(), "old question"); err != nil {
+		t.Fatal(err)
+	}
+	sess1.Reset()
+	if _, err := sess1.RunTurn(context.Background(), "fresh question"); err != nil {
+		t.Fatal(err)
+	}
+	// 模拟进程在工具执行期间被 SIGKILL：末尾写入一条带 ToolCalls 的 Assistant，但没有对应 RoleTool
+	if err := store1.Append(SessionEvent{
+		Type: EventMessage,
+		Message: &provider.Message{
+			Role: provider.RoleAssistant,
+			ToolCalls: []provider.ToolCall{
+				{ID: "call_orphan_1", Name: "exec", Arguments: json.RawMessage(`{"command":"sleep 99"}`)},
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = sess1.Close()
+
+	// 重启重放：old question 必须被 EventReset 清除，且末尾悬挂的 call_orphan_1 必须被自动补齐 interrupted RoleTool
+	events, err := LoadSessionEvents(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, history, _ := ReplaySessionEvents(events)
+	if len(history) != 4 {
+		t.Fatalf("expected 4 messages (fresh user, fresh asst, orphan asst, healed tool), got %d: %+v", len(history), history)
+	}
+	if history[0].Content != "fresh question" {
+		t.Fatalf("old history resurrected after Reset: first msg = %+v", history[0])
+	}
+	last := history[len(history)-1]
+	if last.Role != provider.RoleTool || len(last.ToolResults) != 1 || last.ToolResults[0].CallID != "call_orphan_1" || !last.ToolResults[0].IsError || !strings.Contains(last.ToolResults[0].Content, "interrupted") {
+		t.Fatalf("expected crash-healed RoleTool at tail, got %+v", last)
+	}
+}
+
+func TestCompaction_FormatUTF8SafeTruncation(t *testing.T) {
+	// 构造超过 maxToolSnippet (1500B) 的全中文工具输出，验证截断后仍是合法 UTF-8
+	bigChinese := strings.Repeat("中文日志测试", 400)
+	transcript := formatHistoryForCompaction([]provider.Message{
+		provider.NewToolResultsMessage([]provider.ToolResult{
+			{CallID: "c1", ToolName: "exec", Content: bigChinese},
+		}),
+	})
+	if !utf8.ValidString(transcript) {
+		t.Fatalf("compaction transcript contains invalid UTF-8 after truncation")
+	}
+	if !strings.Contains(transcript, "...[truncated for compaction]") {
+		t.Fatalf("expected truncation marker in transcript")
 	}
 }

@@ -2,12 +2,25 @@ package provider
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"google.golang.org/genai"
 )
+
+// geminiCallSeq 跨单次调用与跨步单调递增，避免多步工具调用产生重复的合成 CallID（切换 Claude/OpenAI 时防 400）。
+var geminiCallSeq atomic.Int64
+
+func nextGeminiCallID() string {
+	seq := geminiCallSeq.Add(1)
+	var rnd [2]byte
+	_, _ = rand.Read(rnd[:])
+	return fmt.Sprintf("gemini_call_%d_%s", seq, hex.EncodeToString(rnd[:]))
+}
 
 // GeminiConfig 配置 Google Gemini generateContent 适配器。
 type GeminiConfig struct {
@@ -77,7 +90,6 @@ func (p *GeminiProvider) completeStreaming(ctx context.Context, contents []*gena
 	var calls []ToolCall
 	var lastUsage *genai.GenerateContentResponseUsageMetadata
 	var finishReason genai.FinishReason
-	callIdx := 0
 
 	for chunk, err := range p.client.Models.GenerateContentStream(ctx, p.model, contents, cfg) {
 		if err != nil {
@@ -104,11 +116,10 @@ func (p *GeminiProvider) completeStreaming(ctx context.Context, contents []*gena
 				continue
 			}
 			if part.FunctionCall != nil {
-				callIdx++
 				fc := part.FunctionCall
 				id := fc.ID
 				if id == "" {
-					id = fmt.Sprintf("gemini_call_%d", callIdx)
+					id = nextGeminiCallID()
 				}
 				argsBytes, err := json.Marshal(fc.Args)
 				if err != nil || len(argsBytes) == 0 || string(argsBytes) == "null" {
@@ -192,9 +203,16 @@ func buildGeminiRequest(req TurnRequest) ([]*genai.Content, *genai.GenerateConte
 	for _, m := range req.Messages {
 		switch m.Role {
 		case RoleUser:
+			var parts []*genai.Part
 			if m.Content != "" {
-				appendContent(genai.RoleUser, []*genai.Part{genai.NewPartFromText(m.Content)})
+				parts = append(parts, genai.NewPartFromText(m.Content))
 			}
+			for _, a := range mediaAttachments(m.Images, m.Attachments) {
+				if len(a.Data) > 0 && a.MIMEType != "" {
+					parts = append(parts, genai.NewPartFromBytes(a.Data, a.MIMEType))
+				}
+			}
+			appendContent(genai.RoleUser, parts)
 		case RoleAssistant:
 			var parts []*genai.Part
 			if m.Content != "" {
@@ -229,13 +247,13 @@ func buildGeminiRequest(req TurnRequest) ([]*genai.Content, *genai.GenerateConte
 				if tr.IsError {
 					payload = map[string]any{"error": tr.Content}
 				}
-				parts = append(parts, &genai.Part{
-					FunctionResponse: &genai.FunctionResponse{
-						ID:       tr.CallID,
-						Name:     tr.ToolName,
-						Response: payload,
-					},
-				})
+				fr := &genai.FunctionResponse{ID: tr.CallID, Name: tr.ToolName, Response: payload}
+				for _, a := range mediaAttachments(tr.Images, tr.Attachments) {
+					if len(a.Data) > 0 {
+						fr.Parts = append(fr.Parts, &genai.FunctionResponsePart{InlineData: &genai.FunctionResponseBlob{Data: a.Data, MIMEType: a.MIMEType, DisplayName: a.Filename}})
+					}
+				}
+				parts = append(parts, &genai.Part{FunctionResponse: fr})
 			}
 			appendContent(genai.RoleUser, parts)
 		}
@@ -277,7 +295,6 @@ func parseGeminiResponse(model, systemPrompt string, resp *genai.GenerateContent
 
 	var textParts []string
 	var calls []ToolCall
-	callIdx := 0
 
 	if cand.Content != nil {
 		for _, part := range cand.Content.Parts {
@@ -285,12 +302,11 @@ func parseGeminiResponse(model, systemPrompt string, resp *genai.GenerateContent
 				continue
 			}
 			if part.FunctionCall != nil {
-				callIdx++
 				fc := part.FunctionCall
 				id := fc.ID
 				if id == "" {
-					// Gemini 某些模型/版本不返回 FunctionCall.ID，补齐稳定 ID 供上层配对
-					id = fmt.Sprintf("gemini_call_%d", callIdx)
+					// Gemini 某些模型/版本不返回 FunctionCall.ID，使用全局单调+随机后缀避免跨步冲突
+					id = nextGeminiCallID()
 				}
 				argsBytes, err := json.Marshal(fc.Args)
 				if err != nil || len(argsBytes) == 0 || string(argsBytes) == "null" {

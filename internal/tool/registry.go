@@ -12,12 +12,16 @@ import (
 // 入参 args 为模型输出的原始 JSON；返回值为送回模型的字符串结果。
 type ToolFunc func(ctx context.Context, args json.RawMessage) (string, error)
 
+// RichHandler may return binary multimodal data separately from the compact tool text.
+type RichHandler func(ctx context.Context, args json.RawMessage) (string, []provider.Attachment, error)
+
 // ToolDef 把「模型可见的声明」与「后端执行器」绑定为一体两面。
 type ToolDef struct {
 	Name        string
 	Description string
 	InputSchema json.RawMessage
 	Handler     ToolFunc
+	RichHandler RichHandler
 }
 
 // Registry 管理所有已注册工具。
@@ -40,7 +44,7 @@ func (r *Registry) Register(def ToolDef) error {
 	if def.Name == "" {
 		return fmt.Errorf("tool name must not be empty")
 	}
-	if def.Handler == nil {
+	if def.Handler == nil && def.RichHandler == nil {
 		return fmt.Errorf("tool %q handler must not be nil", def.Name)
 	}
 	if len(def.InputSchema) == 0 || !json.Valid(def.InputSchema) {
@@ -63,8 +67,22 @@ func (r *Registry) Register(def ToolDef) error {
 // RegisterWithGuard 注册工具并自动套上 OutputGuard 防爆窗中间件。
 // 注意：read_artifact 工具自身已做硬上限控制，通常直接调用 Register 即可。
 func (r *Registry) RegisterWithGuard(def ToolDef, store *ArtifactStore, cfg OutputGuardConfig) error {
-	if def.Handler != nil && store != nil {
-		def.Handler = WrapWithOutputGuard(store, cfg, def.Name, def.Handler)
+	if store != nil {
+		if def.Handler != nil {
+			def.Handler = WrapWithOutputGuard(store, cfg, def.Name, def.Handler)
+		}
+		if def.RichHandler != nil {
+			orig := def.RichHandler
+			def.RichHandler = func(ctx context.Context, args json.RawMessage) (string, []provider.Attachment, error) {
+				var atts []provider.Attachment
+				guarded, err := WrapWithOutputGuard(store, cfg, def.Name, func(c context.Context, a json.RawMessage) (string, error) {
+					out, media, callErr := orig(c, a)
+					atts = media
+					return out, callErr
+				})(ctx, args)
+				return guarded, atts, err
+			}
+		}
 	}
 	return r.Register(def)
 }

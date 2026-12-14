@@ -67,7 +67,14 @@ func main() {
 		os.Exit(1)
 	}
 
-	artifacts, err := tool.NewArtifactStore("")
+	var artifacts *tool.ArtifactStore
+	if strings.TrimSpace(*sessionPath) != "" {
+		// 指定 -session 时将 Artifact 目录锚定在会话同级路径，确保断点续跑后历史 artifact_id 仍可读
+		artDir := strings.TrimSuffix(*sessionPath, filepath.Ext(*sessionPath)) + ".artifacts"
+		artifacts, err = tool.NewPersistentArtifactStore(artDir)
+	} else {
+		artifacts, err = tool.NewArtifactStore("")
+	}
 	if err != nil {
 		ui.PrintError(fmt.Errorf("init artifact store failed: %w", err))
 		os.Exit(1)
@@ -79,6 +86,7 @@ func main() {
 	for _, def := range []tool.ToolDef{
 		tool.NewRGSearchTool(*rootDir),
 		tool.NewReadFileTool(*rootDir),
+		tool.NewReadAttachmentTool(*rootDir),
 		tool.NewWriteFileTool(*rootDir),
 		tool.NewExecTool(*rootDir),
 	} {

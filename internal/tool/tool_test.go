@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -189,6 +190,9 @@ func TestResolveSafePath(t *testing.T) {
 }
 
 func TestRGSearchTool(t *testing.T) {
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep (rg) not installed in test environment")
+	}
 	root := t.TempDir()
 	writeTestFile(t, filepath.Join(root, "a.txt"), "hello world\nsecond hello\n")
 	writeTestFile(t, filepath.Join(root, "sub", "b.txt"), "nothing here\n")
@@ -338,5 +342,107 @@ func TestExecTool(t *testing.T) {
 
 	if _, err := def.Handler(ctx, json.RawMessage(`{"command":"pwd","workdir":"../"}`)); err == nil {
 		t.Fatal("workdir escape must be rejected")
+	}
+}
+
+func TestExecTool_KillsSubprocessGroupAndCapsOutput(t *testing.T) {
+	root := t.TempDir()
+	def := NewExecTool(root)
+
+	// 验证后台派生子进程继承 stdout/stderr 时，超时会强杀整个进程组而不会卡死阻塞
+	start := time.Now()
+	timeoutCtx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	_, err := def.Handler(timeoutCtx, json.RawMessage(`{"command":"sleep 30 & wait"}`))
+	elapsed := time.Since(start)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected DeadlineExceeded, got %v", err)
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("subprocess group was not killed promptly on timeout (elapsed=%s)", elapsed)
+	}
+
+	// 验证 limitedBuffer 有界截断
+	lb := &limitedBuffer{max: 16}
+	_, _ = lb.Write([]byte("0123456789abcdef"))
+	_, _ = lb.Write([]byte("EXTRA_BYTES"))
+	got := lb.String()
+	if !strings.HasPrefix(got, "0123456789abcdef") || !strings.Contains(got, "dropped 11 additional bytes") {
+		t.Fatalf("unexpected limitedBuffer output: %q", got)
+	}
+}
+
+func TestPersistentArtifactStore_ReopensAcrossRestart(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "session.artifacts")
+	store1, err := NewPersistentArtifactStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id1, err := store1.Save("exec", "line1\nline2\nline3\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Close 不应删除持久化目录
+	if err := store1.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// 模拟重启恢复
+	store2, err := NewPersistentArtifactStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store2.Close()
+
+	content, err := store2.ReadLines(id1, 1, 2)
+	if err != nil {
+		t.Fatalf("expected persisted artifact %q readable after reopen: %v", id1, err)
+	}
+	if !strings.Contains(content, "1: line1") || !strings.Contains(content, "2: line2") {
+		t.Fatalf("unexpected reopened artifact content: %s", content)
+	}
+	id2, err := store2.Save("exec", "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(id2, "art_002_") {
+		t.Fatalf("expected counter resumed past art_001, got %q", id2)
+	}
+}
+
+func TestAttachments_AllowlistAndRichHandler(t *testing.T) {
+	root := t.TempDir()
+	pngData := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
+	writeTestFile(t, filepath.Join(root, "UPPER.PNG"), string(pngData))
+	writeTestFile(t, filepath.Join(root, "README.md"), "# docs")
+
+	// 大写扩展名 .PNG 应成功识别
+	att, err := LoadAttachment(root, "UPPER.PNG")
+	if err != nil {
+		t.Fatalf("LoadAttachment(UPPER.PNG) failed: %v", err)
+	}
+	if att.Kind != "image" || att.MIMEType != "image/png" || len(att.Data) != len(pngData) {
+		t.Fatalf("unexpected attachment: %+v", att)
+	}
+
+	// 普通文本/代码文件必须被拒绝（防止 TUI 单敲 README.md 被误拦截成附件）
+	if _, err := LoadAttachment(root, "README.md"); err == nil {
+		t.Fatalf("LoadAttachment must reject non-multimodal .md file")
+	}
+
+	// read_attachment 通过 RichHandler 返回精简元数据（不含 base64）+ Attachments
+	def := NewReadAttachmentTool(root)
+	if def.RichHandler == nil {
+		t.Fatalf("read_attachment must use RichHandler")
+	}
+	meta, atts, err := def.RichHandler(context.Background(), json.RawMessage(`{"path":"UPPER.PNG"}`))
+	if err != nil {
+		t.Fatalf("read_attachment failed: %v", err)
+	}
+	if strings.Contains(meta, "data_base64") || !strings.Contains(meta, `"mime_type":"image/png"`) {
+		t.Fatalf("expected compact metadata without base64, got: %s", meta)
+	}
+	if len(atts) != 1 || atts[0].MIMEType != "image/png" || len(atts[0].Data) != len(pngData) {
+		t.Fatalf("unexpected RichHandler attachments: %+v", atts)
 	}
 }

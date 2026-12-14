@@ -62,13 +62,14 @@ func (c OutputGuardConfig) withDefaults() OutputGuardConfig {
 // ArtifactStore 为单次 Session 管理超长工具输出的落盘文件。
 // 对模型仅暴露不透明 artifact_id（如 art_001_a3f9c2），严禁直接暴露或接受文件路径以防路径穿越。
 type ArtifactStore struct {
-	dir     string
-	mu      sync.RWMutex
-	counter int
-	files   map[string]string // artifact_id -> absolute file path
+	dir        string
+	persistent bool
+	mu         sync.RWMutex
+	counter    int
+	files      map[string]string // artifact_id -> absolute file path
 }
 
-// NewArtifactStore 创建会话级临时落盘目录。
+// NewArtifactStore 创建会话级临时落盘目录（Close 时自动清理）。
 func NewArtifactStore(baseDir string) (*ArtifactStore, error) {
 	dir, err := os.MkdirTemp(baseDir, "pagent-artifacts-*")
 	if err != nil {
@@ -78,6 +79,47 @@ func NewArtifactStore(baseDir string) (*ArtifactStore, error) {
 		dir:   dir,
 		files: make(map[string]string),
 	}, nil
+}
+
+// NewPersistentArtifactStore 打开或创建与 -session 绑定的持久化落盘目录：
+// 启动时扫描已有 art_*.txt 重建索引，Close 时保留目录不删除，确保断点续跑后历史 artifact_id 仍可读。
+func NewPersistentArtifactStore(dir string) (*ArtifactStore, error) {
+	if strings.TrimSpace(dir) == "" {
+		return nil, fmt.Errorf("persistent artifact dir must not be empty")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("create persistent artifact dir %q: %w", dir, err)
+	}
+	store := &ArtifactStore{
+		dir:        dir,
+		persistent: true,
+		files:      make(map[string]string),
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("scan persistent artifact dir %q: %w", dir, err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		// 文件名格式：art_<NNN>_<6hex>_<tag>.txt -> artifact_id 为前 3 段 "art_<NNN>_<6hex>"
+		if !strings.HasPrefix(name, "art_") || !strings.HasSuffix(name, ".txt") {
+			continue
+		}
+		parts := strings.SplitN(strings.TrimSuffix(name, ".txt"), "_", 4)
+		if len(parts) < 3 {
+			continue
+		}
+		id := strings.Join(parts[:3], "_")
+		store.files[id] = filepath.Join(dir, name)
+		var seq int
+		if _, scanErr := fmt.Sscanf(parts[1], "%d", &seq); scanErr == nil && seq > store.counter {
+			store.counter = seq
+		}
+	}
+	return store, nil
 }
 
 // Dir 返回临时目录路径（便于调试/日志展示）。
@@ -173,9 +215,9 @@ func (s *ArtifactStore) ReadLines(artifactID string, startLine, endLine int) (st
 	return b.String(), nil
 }
 
-// Close 清理会话级临时目录。
+// Close 清理临时目录；持久化 ArtifactStore（绑定 -session）保留磁盘文件以支持断点续跑。
 func (s *ArtifactStore) Close() error {
-	if s == nil || s.dir == "" {
+	if s == nil || s.dir == "" || s.persistent {
 		return nil
 	}
 	return os.RemoveAll(s.dir)

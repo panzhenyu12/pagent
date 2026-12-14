@@ -21,6 +21,7 @@ const (
 	EventMessage    EventType = "message"
 	EventUsage      EventType = "usage"
 	EventCompaction EventType = "compaction"
+	EventReset      EventType = "reset"
 )
 
 // SessionEvent 是写入 JSONL 的单行事件信封。
@@ -159,6 +160,10 @@ func (s *SessionStore) Close() error {
 }
 
 // ReplaySessionEvents 将 JSONL 事件流重放为当前活跃的 Canonical History 与累计 Usage。
+// 内置两项断点续跑一致性保障：
+//  1. 正确处理 EventReset，避免 /reset 后重启历史诈尸或后续 EventCompaction 索引错位；
+//  2. 若进程在工具执行期间崩溃/SIGKILL 导致末尾悬挂未配对的 Assistant(ToolCalls)，
+//     自动补齐一条 interrupted 错误 RoleTool，防止重启后下一轮调用直接触发上游 HTTP 400。
 func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []provider.Message, totalUsage provider.NormalizedUsage) {
 	for _, ev := range events {
 		switch ev.Type {
@@ -178,7 +183,27 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 			if ev.DroppedCount > 0 && ev.DroppedCount <= len(history) {
 				history = buildCompactedHistory(ev.Summary, history[ev.DroppedCount:])
 			}
+		case EventReset:
+			history = nil
 		}
 	}
+
+	// 崩溃自愈：检查末尾是否悬挂未配对的 ToolCalls
+	if len(history) > 0 {
+		last := history[len(history)-1]
+		if last.Role == provider.RoleAssistant && len(last.ToolCalls) > 0 {
+			healed := make([]provider.ToolResult, 0, len(last.ToolCalls))
+			for _, tc := range last.ToolCalls {
+				healed = append(healed, provider.ToolResult{
+					CallID:   tc.ID,
+					ToolName: tc.Name,
+					IsError:  true,
+					Content:  `{"error":"interrupted","retryable":true,"hint":"previous tool execution was interrupted before completion; retry if still needed"}`,
+				})
+			}
+			history = append(history, provider.NewToolResultsMessage(healed))
+		}
+	}
+
 	return sessionID, history, totalUsage
 }

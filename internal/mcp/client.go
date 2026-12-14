@@ -449,6 +449,8 @@ func (c *Client) callHTTP(ctx context.Context, req rpcRequest) (json.RawMessage,
 
 func parseSSEResponse(raw []byte, targetID int64) (json.RawMessage, error) {
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
+	// 放宽单行 SSE data 上限到 4MB，兼容大 DOM 快照/大 JSON 工具返回（避免默认 64KB ErrTooLong）
+	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if !strings.HasPrefix(line, "data:") {

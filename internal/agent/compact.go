@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
 )
@@ -154,11 +155,22 @@ func formatHistoryForCompaction(msgs []provider.Message) string {
 		for _, tr := range m.ToolResults {
 			content := tr.Content
 			if len(content) > maxToolSnippet {
-				content = content[:maxToolSnippet] + "...[truncated for compaction]"
+				content = truncateHeadUTF8(content, maxToolSnippet) + "...[truncated for compaction]"
 			}
 			fmt.Fprintf(&b, "<- tool_result %s (is_error=%t): %s\n", tr.ToolName, tr.IsError, content)
 		}
 		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+func truncateHeadUTF8(s string, maxBytes int) string {
+	if maxBytes <= 0 || len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }

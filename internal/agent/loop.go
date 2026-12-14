@@ -29,7 +29,19 @@ type TurnResult struct {
 //  4. 若有 ToolCalls -> LoopGuard 指纹分流 -> ExecuteParallel 无锁并发 -> 原序合并并强配对回填；
 //  5. 检查 LoopGuard 步数/预算软阈值 -> 触发则摘掉 tools 执行 finishWithoutTools 收尾。
 func (s *Session) RunTurn(ctx context.Context, userInput string) (TurnResult, error) {
-	if strings.TrimSpace(userInput) == "" {
+	return s.runTurnMessage(ctx, provider.NewUserMessage(userInput))
+}
+
+// RunTurnWithAttachments sends a user turn containing bounded multimodal data.
+func (s *Session) RunTurnWithAttachments(ctx context.Context, msg provider.Message) (TurnResult, error) {
+	if msg.Role != provider.RoleUser || strings.TrimSpace(msg.Content) == "" && len(msg.Images) == 0 && len(msg.Attachments) == 0 {
+		return TurnResult{}, fmt.Errorf("user message must contain text or attachment")
+	}
+	return s.runTurnMessage(ctx, msg)
+}
+
+func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Message) (TurnResult, error) {
+	if strings.TrimSpace(userMessage.Content) == "" && len(userMessage.Images) == 0 && len(userMessage.Attachments) == 0 {
 		return TurnResult{}, fmt.Errorf("user input must not be empty")
 	}
 
@@ -44,7 +56,7 @@ func (s *Session) RunTurn(ctx context.Context, userInput string) (TurnResult, er
 		}
 	}
 
-	if err := s.appendMessage(provider.NewUserMessage(userInput)); err != nil {
+	if err := s.appendMessage(userMessage); err != nil {
 		return result, err
 	}
 

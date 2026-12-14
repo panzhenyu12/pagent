@@ -129,3 +129,33 @@ func TestBubbleTeaTUI_StateStreamingToolsAndThinkingToggle(t *testing.T) {
 		t.Fatalf("expected thinking block collapsed after Ctrl+T")
 	}
 }
+
+func TestSplitDroppedAttachment(t *testing.T) {
+	cases := []struct {
+		in         string
+		wantPath   string
+		wantPrompt string
+	}{
+		{
+			in:         `/Users/modao/Desktop/Screenshot\ 2026-12-14\ at\ 20.40.png 帮我看看这个报错`,
+			wantPath:   `/Users/modao/Desktop/Screenshot 2026-12-14 at 20.40.png`,
+			wantPrompt: `帮我看看这个报错`,
+		},
+		{
+			in:         `'/Users/modao/Desktop/My Screen.PNG' explain this`,
+			wantPath:   `/Users/modao/Desktop/My Screen.PNG`,
+			wantPrompt: `explain this`,
+		},
+		{
+			in:         `"/tmp/doc.pdf"`,
+			wantPath:   `/tmp/doc.pdf`,
+			wantPrompt: ``,
+		},
+	}
+	for _, tc := range cases {
+		gotPath, gotPrompt := splitDroppedAttachment(tc.in)
+		if gotPath != tc.wantPath || gotPrompt != tc.wantPrompt {
+			t.Fatalf("splitDroppedAttachment(%q) = (%q, %q), want (%q, %q)", tc.in, gotPath, gotPrompt, tc.wantPath, tc.wantPrompt)
+		}
+	}
+}

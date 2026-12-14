@@ -279,6 +279,12 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cmdHistory = append(m.cmdHistory, line)
 			m.historyPos = -1
 
+			if rawPath, prompt := splitDroppedAttachment(line); rawPath != "" {
+				if attachment, err := tool.LoadAttachment(m.cfg.rootDir, rawPath); err == nil {
+					return m, m.startAttachmentTurn(attachment, prompt)
+				}
+			}
+
 			if strings.HasPrefix(line, "/") {
 				cmd, quit := m.handleSlashCommand(line)
 				m.syncViewport(true)
@@ -420,7 +426,79 @@ func (m *tuiModel) resizeLayout() {
 		m.viewport.Width = vpWidth
 		m.viewport.Height = vpHeight
 	}
-	m.input.Width = max(16, m.width-8)
+	// The input box has two border columns and two padding columns.
+	// Keep textinput.Width equal to the actual inner width; being two cells
+	// narrower makes wide CJK/IME text wrap/clip before the visible border and
+	// makes the candidate/cursor position appear shifted.
+	m.input.Width = max(16, m.width-6)
+}
+
+// splitDroppedAttachment 解析终端拖入的文件路径（兼容单/双引号及 macOS 反斜杠空格转义），
+// 同时支持在路径后紧跟自然语言提问，例如："/Users/a/Screenshot\ 2026.png 帮我分析这个报错"。
+func splitDroppedAttachment(line string) (path string, prompt string) {
+	s := strings.TrimSpace(line)
+	if s == "" {
+		return "", ""
+	}
+	if s[0] == '\'' || s[0] == '"' {
+		quote := s[0]
+		if end := strings.IndexByte(s[1:], quote); end >= 0 {
+			return s[1 : 1+end], strings.TrimSpace(s[2+end:])
+		}
+	}
+	var b strings.Builder
+	escaped := false
+	splitAt := len(s)
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if escaped {
+			b.WriteByte(ch)
+			escaped = false
+			continue
+		}
+		if ch == '\\' {
+			escaped = true
+			continue
+		}
+		if ch == ' ' || ch == '\t' {
+			splitAt = i
+			break
+		}
+		b.WriteByte(ch)
+	}
+	if escaped {
+		b.WriteByte('\\')
+	}
+	return b.String(), strings.TrimSpace(s[splitAt:])
+}
+
+func (m *tuiModel) startAttachmentTurn(attachment provider.Attachment, prompt string) tea.Cmd {
+	if prompt == "" {
+		prompt = "Please inspect the attached file."
+	}
+	label := "📎 " + attachment.Filename
+	if prompt != "Please inspect the attached file." {
+		label += " — " + prompt
+	}
+	m.blocks = append(m.blocks, chatBlock{kind: blkUser, text: label})
+	m.activeIdx, m.activeKind = -1, ""
+	m.state = stateThinking
+	m.opStartedAt = time.Now()
+	m.statusText = fmt.Sprintf("Calling %s (%s)...", m.cfg.sess.Provider().Name(), m.cfg.sess.Provider().Model())
+	m.syncViewport(true)
+	turnCtx, cancel := context.WithCancel(m.cfg.rootCtx)
+	m.turnCancel = cancel
+	sess := m.cfg.sess
+	runCmd := func() tea.Msg {
+		defer cancel()
+		res, err := sess.RunTurnWithAttachments(turnCtx, provider.Message{
+			Role:        provider.RoleUser,
+			Content:     prompt,
+			Attachments: []provider.Attachment{attachment},
+		})
+		return tuiTurnDone{res: res, err: err}
+	}
+	return tea.Batch(runCmd, tickElapsedCmd())
 }
 
 func (m *tuiModel) startTurn(userInput string) tea.Cmd {

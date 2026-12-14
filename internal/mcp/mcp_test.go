@@ -146,3 +146,15 @@ func TestBridge_StreamableHTTPAndErrorPropagation(t *testing.T) {
 		t.Fatalf("expected isError propagated as Go error, got %v", err)
 	}
 }
+
+func TestParseSSEResponse_HandlesLargePayloadOver64KB(t *testing.T) {
+	bigText := strings.Repeat("x", 150*1024) // 150KB > 默认 bufio.Scanner 64KB 上限
+	wire := `event: message` + "\n" + `data: {"jsonrpc":"2.0","id":7,"result":{"blob":"` + bigText + `"}}` + "\n\n"
+	res, err := parseSSEResponse([]byte(wire), 7)
+	if err != nil {
+		t.Fatalf("parseSSEResponse failed on 150KB payload: %v", err)
+	}
+	if !strings.Contains(string(res), bigText[:64]) || len(res) < 150*1024 {
+		t.Fatalf("unexpected decoded payload length: %d", len(res))
+	}
+}

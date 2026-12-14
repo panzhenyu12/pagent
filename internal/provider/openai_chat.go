@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -115,7 +116,32 @@ func buildOpenAIChatParams(model string, req TurnRequest) (openai.ChatCompletion
 	for _, m := range req.Messages {
 		switch m.Role {
 		case RoleUser:
-			msgs = append(msgs, openai.UserMessage(m.Content))
+			if len(m.Images) == 0 && len(m.Attachments) == 0 {
+				msgs = append(msgs, openai.UserMessage(m.Content))
+				break
+			}
+			parts := make([]openai.ChatCompletionContentPartUnionParam, 0, 1+len(m.Images)+len(m.Attachments))
+			if m.Content != "" {
+				parts = append(parts, openai.ChatCompletionContentPartUnionParam{OfText: &openai.ChatCompletionContentPartTextParam{Text: m.Content}})
+			}
+			for _, a := range mediaAttachments(m.Images, m.Attachments) {
+				if len(a.Data) == 0 {
+					continue
+				}
+				enc := base64.StdEncoding.EncodeToString(a.Data)
+				if strings.HasPrefix(a.MIMEType, "image/") {
+					parts = append(parts, openai.ChatCompletionContentPartUnionParam{OfImageURL: &openai.ChatCompletionContentPartImageParam{ImageURL: openai.ChatCompletionContentPartImageImageURLParam{URL: "data:" + a.MIMEType + ";base64," + enc}}})
+				} else if strings.HasPrefix(a.MIMEType, "audio/") {
+					format := "mp3"
+					if strings.Contains(a.MIMEType, "wav") {
+						format = "wav"
+					}
+					parts = append(parts, openai.ChatCompletionContentPartUnionParam{OfInputAudio: &openai.ChatCompletionContentPartInputAudioParam{InputAudio: openai.ChatCompletionContentPartInputAudioInputAudioParam{Data: enc, Format: format}}})
+				} else {
+					parts = append(parts, openai.ChatCompletionContentPartUnionParam{OfFile: &openai.ChatCompletionContentPartFileParam{File: openai.ChatCompletionContentPartFileFileParam{FileData: param.NewOpt(enc), Filename: param.NewOpt(a.Filename)}}})
+				}
+			}
+			msgs = append(msgs, openai.ChatCompletionMessageParamUnion{OfUser: &openai.ChatCompletionUserMessageParam{Content: openai.ChatCompletionUserMessageParamContentUnion{OfArrayOfContentParts: parts}}})
 		case RoleAssistant:
 			asst := &openai.ChatCompletionAssistantMessageParam{}
 			if m.Content != "" {
@@ -136,9 +162,25 @@ func buildOpenAIChatParams(model string, req TurnRequest) (openai.ChatCompletion
 			}
 			msgs = append(msgs, openai.ChatCompletionMessageParamUnion{OfAssistant: asst})
 		case RoleTool:
-			// Chat Completions 协议要求将单步并行结果展开为 N 条独立的 role="tool" 消息
+			var attachments []Attachment
 			for _, tr := range m.ToolResults {
 				msgs = append(msgs, openai.ToolMessage(tr.Content, tr.CallID))
+				attachments = append(attachments, mediaAttachments(tr.Images, tr.Attachments)...)
+			}
+			if len(attachments) > 0 {
+				parts := make([]openai.ChatCompletionContentPartUnionParam, 0, len(attachments))
+				for _, a := range attachments {
+					if len(a.Data) == 0 {
+						continue
+					}
+					enc := base64.StdEncoding.EncodeToString(a.Data)
+					if strings.HasPrefix(a.MIMEType, "image/") {
+						parts = append(parts, openai.ChatCompletionContentPartUnionParam{OfImageURL: &openai.ChatCompletionContentPartImageParam{ImageURL: openai.ChatCompletionContentPartImageImageURLParam{URL: "data:" + a.MIMEType + ";base64," + enc}}})
+					}
+				}
+				if len(parts) > 0 {
+					msgs = append(msgs, openai.UserMessage(parts))
+				}
 			}
 		}
 	}

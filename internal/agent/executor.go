@@ -121,7 +121,14 @@ func executeOne(ctx context.Context, reg *tool.Registry, tc provider.ToolCall, t
 	toolCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	out, err := def.Handler(toolCtx, args)
+	var out string
+	var attachments []provider.Attachment
+	var err error
+	if def.RichHandler != nil {
+		out, attachments, err = def.RichHandler(toolCtx, args)
+	} else {
+		out, err = def.Handler(toolCtx, args)
+	}
 	if err != nil {
 		res.IsError = true
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(toolCtx.Err(), context.DeadlineExceeded) {
@@ -147,6 +154,7 @@ func executeOne(ctx context.Context, reg *tool.Registry, tc provider.ToolCall, t
 	}
 
 	res.Content = out
+	res.Attachments = attachments
 	return res
 }
 

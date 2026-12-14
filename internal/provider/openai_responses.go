@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -92,7 +93,8 @@ func (p *OpenAIResponsesProvider) completeStreaming(ctx context.Context, params 
 	resp, err := p.runResponsesStream(ctx, params, req)
 	if err != nil && !param.IsOmitted(params.PreviousResponseID) && strings.Contains(err.Error(), "previous_response_id") {
 		p.enableChaining.Store(false)
-		params, buildErr := buildOpenAIResponsesParams(p.model, false, req)
+		var buildErr error
+		params, buildErr = buildOpenAIResponsesParams(p.model, false, req)
 		if buildErr != nil {
 			return TurnResponse{}, fmt.Errorf("openai_responses build fallback params: %w", buildErr)
 		}
@@ -195,10 +197,26 @@ func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnReque
 	for _, m := range req.Messages[startIdx:] {
 		switch m.Role {
 		case RoleUser:
-			items = append(items, responses.ResponseInputItemParamOfMessage(
-				m.Content,
-				responses.EasyInputMessageRoleUser,
-			))
+			if len(m.Images) == 0 && len(m.Attachments) == 0 {
+				items = append(items, responses.ResponseInputItemParamOfMessage(m.Content, responses.EasyInputMessageRoleUser))
+				break
+			}
+			parts := make(responses.ResponseInputMessageContentListParam, 0, 1+len(m.Images)+len(m.Attachments))
+			if m.Content != "" {
+				parts = append(parts, responses.ResponseInputContentUnionParam{OfInputText: &responses.ResponseInputTextParam{Text: m.Content}})
+			}
+			for _, a := range mediaAttachments(m.Images, m.Attachments) {
+				if len(a.Data) == 0 {
+					continue
+				}
+				enc := base64.StdEncoding.EncodeToString(a.Data)
+				if strings.HasPrefix(a.MIMEType, "image/") {
+					parts = append(parts, responses.ResponseInputContentUnionParam{OfInputImage: &responses.ResponseInputImageParam{ImageURL: param.NewOpt("data:" + a.MIMEType + ";base64," + enc), Detail: responses.ResponseInputImageDetailAuto}})
+				} else {
+					parts = append(parts, responses.ResponseInputContentUnionParam{OfInputFile: &responses.ResponseInputFileParam{FileData: param.NewOpt("data:" + a.MIMEType + ";base64," + enc), Filename: param.NewOpt(a.Filename)}})
+				}
+			}
+			items = append(items, responses.ResponseInputItemParamOfMessage(parts, responses.EasyInputMessageRoleUser))
 		case RoleAssistant:
 			if m.Content != "" {
 				items = append(items, responses.ResponseInputItemParamOfMessage(
@@ -214,8 +232,27 @@ func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnReque
 				items = append(items, responses.ResponseInputItemParamOfFunctionCall(argsStr, tc.ID, tc.Name))
 			}
 		case RoleTool:
+			var attachments []Attachment
 			for _, tr := range m.ToolResults {
 				items = append(items, responses.ResponseInputItemParamOfFunctionCallOutput(tr.CallID, tr.Content))
+				attachments = append(attachments, mediaAttachments(tr.Images, tr.Attachments)...)
+			}
+			if len(attachments) > 0 {
+				parts := make(responses.ResponseInputMessageContentListParam, 0, len(attachments))
+				for _, a := range attachments {
+					if len(a.Data) == 0 {
+						continue
+					}
+					enc := base64.StdEncoding.EncodeToString(a.Data)
+					if strings.HasPrefix(a.MIMEType, "image/") {
+						parts = append(parts, responses.ResponseInputContentUnionParam{OfInputImage: &responses.ResponseInputImageParam{ImageURL: param.NewOpt("data:" + a.MIMEType + ";base64," + enc), Detail: responses.ResponseInputImageDetailAuto}})
+					} else {
+						parts = append(parts, responses.ResponseInputContentUnionParam{OfInputFile: &responses.ResponseInputFileParam{FileData: param.NewOpt("data:" + a.MIMEType + ";base64," + enc), Filename: param.NewOpt(a.Filename)}})
+					}
+				}
+				if len(parts) > 0 {
+					items = append(items, responses.ResponseInputItemParamOfMessage(parts, responses.EasyInputMessageRoleUser))
+				}
 			}
 		}
 	}

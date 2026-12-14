@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -154,11 +155,21 @@ func buildAnthropicParams(model string, req TurnRequest) (anthropic.MessageNewPa
 	for _, m := range req.Messages {
 		switch m.Role {
 		case RoleUser:
+			var blocks []anthropic.ContentBlockParamUnion
 			if m.Content != "" {
-				appendTurn(anthropic.MessageParamRoleUser, []anthropic.ContentBlockParamUnion{
-					anthropic.NewTextBlock(m.Content),
-				})
+				blocks = append(blocks, anthropic.NewTextBlock(m.Content))
 			}
+			for _, a := range mediaAttachments(m.Images, m.Attachments) {
+				if len(a.Data) == 0 || a.MIMEType == "" {
+					continue
+				}
+				if strings.HasPrefix(a.MIMEType, "image/") {
+					blocks = append(blocks, anthropic.NewImageBlockBase64(a.MIMEType, base64.StdEncoding.EncodeToString(a.Data)))
+				} else if a.MIMEType == "application/pdf" {
+					blocks = append(blocks, anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: base64.StdEncoding.EncodeToString(a.Data)}))
+				}
+			}
+			appendTurn(anthropic.MessageParamRoleUser, blocks)
 		case RoleAssistant:
 			var blocks []anthropic.ContentBlockParamUnion
 			if m.Content != "" {
@@ -178,7 +189,15 @@ func buildAnthropicParams(model string, req TurnRequest) (anthropic.MessageNewPa
 		case RoleTool:
 			blocks := make([]anthropic.ContentBlockParamUnion, 0, len(m.ToolResults))
 			for _, tr := range m.ToolResults {
-				blocks = append(blocks, anthropic.NewToolResultBlock(resolveID(tr.CallID), tr.Content, tr.IsError))
+				b := anthropic.NewToolResultBlock(resolveID(tr.CallID), tr.Content, tr.IsError)
+				if b.OfToolResult != nil {
+					for _, a := range mediaAttachments(tr.Images, tr.Attachments) {
+						if len(a.Data) > 0 && strings.HasPrefix(a.MIMEType, "image/") {
+							b.OfToolResult.Content = append(b.OfToolResult.Content, anthropic.ToolResultBlockParamContentUnion{OfImage: anthropic.NewImageBlockBase64(a.MIMEType, base64.StdEncoding.EncodeToString(a.Data)).OfImage})
+						}
+					}
+				}
+				blocks = append(blocks, b)
 			}
 			appendTurn(anthropic.MessageParamRoleUser, blocks)
 		}

@@ -49,11 +49,20 @@ type ToolCall struct {
 
 // ToolResult 表示后端执行完某次 ToolCall 后回传给模型的结果。
 // 同时保留 CallID 与 ToolName，保证跨协议转换（尤其是中途切换模型）时零信息丢失。
+// ImagePart is an optional inline image attached to a canonical message or tool result.
+// Callers should keep Data bounded; session persistence intentionally omits the raw bytes.
+type ImagePart struct {
+	MIMEType string `json:"mime_type"`
+	Data     []byte `json:"-"`
+}
+
 type ToolResult struct {
-	CallID   string `json:"call_id"`
-	ToolName string `json:"tool_name"`
-	Content  string `json:"content"`
-	IsError  bool   `json:"is_error,omitempty"` // Anthropic 支持原生 is_error 标记；其他厂商由文本 JSON 表达
+	CallID      string       `json:"call_id"`
+	ToolName    string       `json:"tool_name"`
+	Content     string       `json:"content"`
+	IsError     bool         `json:"is_error,omitempty"` // Anthropic 支持原生 is_error 标记；其他厂商由文本 JSON 表达
+	Images      []ImagePart  `json:"-"`
+	Attachments []Attachment `json:"-"`
 }
 
 // ProviderMeta 记录产生某条 Assistant 消息的厂商私有元数据。
@@ -77,11 +86,19 @@ type Message struct {
 	ToolCalls    []ToolCall    `json:"tool_calls,omitempty"`
 	ToolResults  []ToolResult  `json:"tool_results,omitempty"`
 	ProviderMeta *ProviderMeta `json:"provider_meta,omitempty"`
+	Images       []ImagePart   `json:"-"`
+	Attachments  []Attachment  `json:"-"`
 }
 
 // NewUserMessage 构造一条用户消息。
 func NewUserMessage(text string) Message {
 	return Message{Role: RoleUser, Content: text}
+}
+
+// NewUserImageMessage constructs a user turn with optional text and images.
+func NewUserImageMessage(text string, images []ImagePart) Message {
+	cp := append([]ImagePart(nil), images...)
+	return Message{Role: RoleUser, Content: text, Images: cp}
 }
 
 // NewAssistantMessage 从 TurnResponse 构造一条规范的助手消息。

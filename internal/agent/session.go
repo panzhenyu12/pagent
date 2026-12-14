@@ -190,10 +190,13 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 	return res, nil
 }
 
-// Reset 清空内存中的对话历史（不会删除已有 JSONL 历史文件）。
+// Reset 清空当前活跃对话历史，并向 JSONL 追加 EventReset（原始记录仍保留在日志中，重启不会诈尸）。
 func (s *Session) Reset() {
 	s.history = nil
 	s.lastInputTokens = 0
+	if s.store != nil {
+		_ = s.store.Append(SessionEvent{Type: EventReset})
+	}
 }
 
 // Close 释放会话持有的 ArtifactStore 与 SessionStore 资源。

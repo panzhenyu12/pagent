@@ -385,8 +385,16 @@ func TestGemini_ThoughtSignatureIsolationAndUsageNormalization(t *testing.T) {
 	if parsed.Text != "" {
 		t.Fatalf("Thought=true part must not leak into visible Text, got %q", parsed.Text)
 	}
-	if len(parsed.ToolCalls) != 1 || parsed.ToolCalls[0].ID != "gemini_call_1" || string(parsed.ToolCalls[0].ThoughtSignature) != "sig-next" {
+	if len(parsed.ToolCalls) != 1 || !strings.HasPrefix(parsed.ToolCalls[0].ID, "gemini_call_") || string(parsed.ToolCalls[0].ThoughtSignature) != "sig-next" {
 		t.Fatalf("unexpected gemini tool call: %+v", parsed.ToolCalls)
+	}
+	// 验证连续多步解析不会产生重复的合成 CallID（防止跨步或切 Claude/OpenAI 报 400）
+	parsed2, err := parseGeminiResponse("gemini-2.5-flash", req.SystemPrompt, fakeResp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed2.ToolCalls[0].ID == parsed.ToolCalls[0].ID {
+		t.Fatalf("expected unique synthetic Gemini CallIDs across turns, both got %q", parsed.ToolCalls[0].ID)
 	}
 	// Output = 200 (candidates) + 150 (thoughts) = 350!
 	if parsed.Usage.UncachedInput != 700 || parsed.Usage.CacheRead != 300 || parsed.Usage.Output != 350 || parsed.Usage.Reasoning != 150 {
@@ -410,5 +418,78 @@ func TestSSECommentFilter_StripsKeepAliveBlocks(t *testing.T) {
 	want := "event: response.created\ndata: {\"type\":\"response.created\"}\n\nevent: response.output_text.delta\ndata: {\"delta\":\"Hi\"}\n\n"
 	if string(out) != want {
 		t.Fatalf("filtered SSE mismatch:\ngot:  %q\nwant: %q", string(out), want)
+	}
+}
+
+func TestAllProviders_MultimodalUserAndToolAttachments(t *testing.T) {
+	pngBytes := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
+	req := TurnRequest{
+		SystemPrompt: "Inspect images.",
+		Messages: []Message{
+			{
+				Role:    RoleUser,
+				Content: "Look at this screenshot",
+				Attachments: []Attachment{
+					{Kind: "image", MIMEType: "image/png", Filename: "screen.png", Data: pngBytes},
+				},
+			},
+			{
+				Role:      RoleAssistant,
+				ToolCalls: []ToolCall{{ID: "call_img_1", Name: "read_attachment", Arguments: json.RawMessage(`{"path":"a.png"}`)}},
+			},
+			NewToolResultsMessage([]ToolResult{
+				{
+					CallID:   "call_img_1",
+					ToolName: "read_attachment",
+					Content:  `{"filename":"a.png","mime_type":"image/png","bytes":8}`,
+					Attachments: []Attachment{
+						{Kind: "image", MIMEType: "image/png", Filename: "a.png", Data: pngBytes},
+					},
+				},
+			}),
+		},
+	}
+
+	// 1. OpenAI Chat: user multipart + tool message + follow-up user image message
+	chatParams, err := buildOpenAIChatParams("deepseek-flash", req)
+	if err != nil {
+		t.Fatalf("openai_chat multimodal failed: %v", err)
+	}
+	chatWire, _ := json.Marshal(chatParams)
+	if strings.Count(string(chatWire), "data:image/png;base64,") != 2 {
+		t.Fatalf("openai_chat expected 2 image data URIs (user + tool follow-up), got wire: %s", string(chatWire))
+	}
+
+	// 2. OpenAI Responses: user input_image + function_call_output + follow-up user input_image
+	respParams, err := buildOpenAIResponsesParams("gpt-6.3-astra", false, req)
+	if err != nil {
+		t.Fatalf("openai_responses multimodal failed: %v", err)
+	}
+	respWire, _ := json.Marshal(respParams)
+	if strings.Count(string(respWire), "data:image/png;base64,") != 2 {
+		t.Fatalf("openai_responses expected 2 image data URIs, got wire: %s", string(respWire))
+	}
+
+	// 3. Anthropic: user image block + tool_result embedded image block
+	anthParams, err := buildAnthropicParams("claude-sonnet-4-5", req)
+	if err != nil {
+		t.Fatalf("anthropic multimodal failed: %v", err)
+	}
+	anthWire, _ := json.Marshal(anthParams)
+	if strings.Count(string(anthWire), `"media_type":"image/png"`) != 2 {
+		t.Fatalf("anthropic expected 2 base64 image blocks (user + tool_result), got wire: %s", string(anthWire))
+	}
+
+	// 4. Gemini: user InlineData part + FunctionResponse.Parts InlineData
+	contents, _, err := buildGeminiRequest(req)
+	if err != nil {
+		t.Fatalf("gemini multimodal failed: %v", err)
+	}
+	if len(contents) < 3 || len(contents[0].Parts) != 2 || contents[0].Parts[1].InlineData == nil {
+		t.Fatalf("gemini user message missing InlineData part: %+v", contents[0])
+	}
+	fr := contents[2].Parts[0].FunctionResponse
+	if fr == nil || len(fr.Parts) != 1 || fr.Parts[0].InlineData == nil {
+		t.Fatalf("gemini FunctionResponse missing InlineData part: %+v", fr)
 	}
 }
