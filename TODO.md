@@ -39,3 +39,10 @@
 
 ### 🧠 P4：独立上下文 Sub-Agent 工具（Phase 4）
 - [ ] 将复杂检索/代码审查封装为独立上下文的 `sub_agent` 工具，隔离大量中间检索噪音，仅把结构化结论回传给主会话。
+
+### 🧬 P5：Agent RSI — Harness 递归自我改进闭环（参考 `docs/RSI_NOTES.md`）
+- [ ] **版本化 Harness 表面**：把可进化的 `SystemPrompt`、`skills/*/SKILL.md`、工具描述与护栏配置收口为可 diff / 可回滚的版本化目录。
+- [ ] **GUARD 双层验收器**：任务前拆解原子 `Task Checklist`，任务后执行「确定性沙箱校验（测试/退出码）+ 语义逐项打分」与防退化门控，覆盖无标准答案任务。
+- [ ] **RRSI 正则化演化环路**：在 Proposal 端约束改动简洁与可复用、在 Selection 端引入留出泛化集（Hold-out）抗噪校验，防止为了刷分写死特化补丁。
+- [ ] **SIM 跨模型进化日记**：沉淀 `eval/sim_memory.jsonl`（记录每轮根因、改法、成败指标），依托 `pagent` 四协议切换能力，在换模型（如 DeepSeek ↔ GPT-6.3 ↔ Claude ↔ Gemini）时自动重验旧 Harness 规则。
+- [ ] **Dream-RSI 发现树离线复盘**：基于 JSONL 历史轨迹构建多路径探索树，离线推演并压缩探索策略。
