@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mattn/go-isatty"
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/mcp"
 	"github.com/panzhenyu12/pagent/internal/provider"
@@ -37,10 +38,14 @@ func main() {
 		budget       = flag.Float64("budget", 100_000, "max weighted token budget per turn")
 		autoCompact  = flag.Int("auto-compact", 0, "auto-compact context threshold in tokens (0 = manual /compact only)")
 		oneShot      = flag.String("p", "", "run a single prompt non-interactively and exit")
+		enableTUI    = flag.Bool("tui", true, "use full-screen Bubble Tea TUI for interactive TTY sessions (false = plain line REPL)")
 	)
 	flag.Parse()
 
 	ui := NewTerminalUI(os.Stdout)
+	isInteractiveTTY := isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
+	useBubbleTea := strings.TrimSpace(*oneShot) == "" && *enableTUI && isInteractiveTTY
+	bridge := &tuiBridge{}
 
 	if err := provider.LoadEnvFile(*envPath); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: load env %s: %v\n", *envPath, err)
@@ -121,6 +126,13 @@ func main() {
 		}
 	}
 
+	onEvent := ui.OnEvent
+	onDelta := ui.OnDelta
+	if useBubbleTea {
+		onEvent = bridge.onEvent
+		onDelta = bridge.onDelta
+	}
+
 	sess, err := agent.NewSession(agent.SessionConfig{
 		SystemPrompt: systemPrompt,
 		Provider:     p,
@@ -135,8 +147,8 @@ func main() {
 		Compaction: agent.CompactionConfig{
 			MaxContextTokens: *autoCompact,
 		},
-		OnEvent: ui.OnEvent,
-		OnDelta: ui.OnDelta,
+		OnEvent: onEvent,
+		OnDelta: onDelta,
 	})
 	if err != nil {
 		ui.PrintError(fmt.Errorf("init session failed: %w", err))
@@ -144,7 +156,7 @@ func main() {
 	}
 	defer sess.Close()
 
-	// 非交互单次模式（-p）
+	// 1) 非交互单次模式（-p）：保留原一次性流式命令体验
 	if strings.TrimSpace(*oneShot) != "" {
 		ui.BeginTurn()
 		res, err := sess.RunTurn(ctx, *oneShot)
@@ -159,7 +171,25 @@ func main() {
 		return
 	}
 
-	// 交互式多轮 REPL
+	// 2) 交互式终端默认启动全屏 Bubble Tea TUI
+	if useBubbleTea {
+		if err := runBubbleTeaTUI(tuiConfig{
+			rootCtx:     ctx,
+			sess:        sess,
+			reg:         reg,
+			skills:      discoveredSkills,
+			mcpCount:    len(mcpToolNames),
+			rootDir:     *rootDir,
+			sessionPath: *sessionPath,
+			envCfg:      envCfg,
+		}, bridge); err != nil {
+			ui.PrintError(fmt.Errorf("tui exited with error: %w", err))
+			os.Exit(1)
+		}
+		return
+	}
+
+	// 3) 非 TTY 管道或显式 -tui=false 时回退到行式 Lipgloss REPL
 	ui.PrintBanner(sess.ID(), sess.Provider(), *rootDir, len(discoveredSkills), len(mcpToolNames), len(sess.History()))
 
 	scanner := bufio.NewScanner(os.Stdin)

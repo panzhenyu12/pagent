@@ -1,0 +1,849 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/textinput"
+	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/skill"
+	"github.com/panzhenyu12/pagent/internal/tool"
+)
+
+// tuiBridge 将 Session 的 OnEvent / OnDelta 线程安全地转发给运行中的 tea.Program。
+type tuiBridge struct {
+	mu   sync.RWMutex
+	prog *tea.Program
+}
+
+func (b *tuiBridge) attach(p *tea.Program) {
+	b.mu.Lock()
+	b.prog = p
+	b.mu.Unlock()
+}
+
+func (b *tuiBridge) onEvent(ev agent.TurnEvent) {
+	b.mu.RLock()
+	p := b.prog
+	b.mu.RUnlock()
+	if p != nil {
+		p.Send(tuiEventMsg(ev))
+	}
+}
+
+func (b *tuiBridge) onDelta(d provider.StreamDelta) {
+	b.mu.RLock()
+	p := b.prog
+	b.mu.RUnlock()
+	if p != nil {
+		p.Send(tuiDeltaMsg(d))
+	}
+}
+
+// Bubble Tea 消息类型
+type (
+	tuiEventMsg agent.TurnEvent
+	tuiDeltaMsg provider.StreamDelta
+	tuiTurnDone struct {
+		res agent.TurnResult
+		err error
+	}
+	tuiCompactDone struct {
+		res agent.CompactionResult
+		err error
+	}
+	tuiTickElapsed time.Time
+)
+
+type tuiRunState string
+
+const (
+	stateIdle       tuiRunState = "IDLE"
+	stateThinking   tuiRunState = "THINKING"
+	stateStreaming  tuiRunState = "STREAMING"
+	stateTools      tuiRunState = "TOOLS"
+	stateCompacting tuiRunState = "COMPACTING"
+)
+
+type blockKind string
+
+const (
+	blkInfo      blockKind = "info"
+	blkUser      blockKind = "user"
+	blkThinking  blockKind = "thinking"
+	blkTools     blockKind = "tools"
+	blkAssistant blockKind = "assistant"
+	blkFooter    blockKind = "footer"
+	blkAlert     blockKind = "alert"
+)
+
+type chatBlock struct {
+	kind     blockKind
+	title    string
+	text     string
+	step     int
+	tools    []agent.ToolEventItem
+	done     bool
+	duration time.Duration
+	isError  bool
+}
+
+type tuiConfig struct {
+	rootCtx     context.Context
+	sess        *agent.Session
+	reg         *tool.Registry
+	skills      []skill.Skill
+	mcpCount    int
+	rootDir     string
+	sessionPath string
+	envCfg      provider.EnvConfig
+}
+
+type tuiModel struct {
+	cfg      tuiConfig
+	viewport viewport.Model
+	input    textinput.Model
+	spinner  spinner.Model
+
+	width  int
+	height int
+	ready  bool
+
+	state        tuiRunState
+	statusText   string
+	opStartedAt  time.Time
+	turnCancel   context.CancelFunc
+	hideThinking bool
+
+	blocks     []chatBlock
+	activeIdx  int // 当前正在流式追加的 block 索引，-1 表示无
+	activeKind blockKind
+
+	cmdHistory []string
+	historyPos int
+}
+
+var (
+	tuiHeaderBox = lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(lipgloss.Color("#334155")).
+			Padding(0, 1)
+	tuiInputBox = lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(lipgloss.Color("#38BDF8")).
+			Padding(0, 1)
+	tuiInputBusyBox = lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(lipgloss.Color("#475569")).
+			Padding(0, 1)
+	tuiStatusBar = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("#94A3B8")).
+			Padding(0, 1)
+
+	badgeIdle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#34D399")).Padding(0, 1)
+	badgeBusy  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#FBBF24")).Padding(0, 1)
+	badgeThink = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#C084FC")).Padding(0, 1)
+	badgeTools = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#38BDF8")).Padding(0, 1)
+)
+
+func newTUIModel(cfg tuiConfig) tuiModel {
+	ti := textinput.New()
+	ti.Placeholder = "Ask pagent anything... (Enter send · /help commands · Ctrl+T toggle thinking)"
+	ti.Focus()
+	ti.CharLimit = 8192
+	ti.Prompt = "❯ "
+	ti.PromptStyle = styleCaret
+
+	sp := spinner.New()
+	sp.Spinner = spinner.Dot
+	sp.Style = styleSpin
+
+	m := tuiModel{
+		cfg:        cfg,
+		input:      ti,
+		spinner:    sp,
+		state:      stateIdle,
+		activeIdx:  -1,
+		historyPos: -1,
+	}
+
+	welcome := fmt.Sprintf("Session %s ready (root: %s · skills: %d · mcp tools: %d).",
+		cfg.sess.ID(), cfg.rootDir, len(cfg.skills), cfg.mcpCount)
+	if n := len(cfg.sess.History()); n > 0 {
+		welcome += fmt.Sprintf("\n↺ Resumed %d canonical message(s) from %s.", n, cfg.sessionPath)
+	}
+	welcome += "\nCommands: /model <spec> · /skills · /tools · /usage · /history · /compact · /clear · /reset · /help · /exit"
+	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: welcome})
+	return m
+}
+
+func (m tuiModel) Init() tea.Cmd {
+	return tea.Batch(textinput.Blink, m.spinner.Tick)
+}
+
+func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmds []tea.Cmd
+
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+		m.resizeLayout()
+		m.syncViewport(true)
+		return m, nil
+
+	case spinner.TickMsg:
+		var cmd tea.Cmd
+		m.spinner, cmd = m.spinner.Update(msg)
+		return m, cmd
+
+	case tuiTickElapsed:
+		if m.state != stateIdle {
+			return m, tickElapsedCmd()
+		}
+		return m, nil
+
+	case tea.KeyMsg:
+		switch msg.Type {
+		case tea.KeyCtrlC:
+			if m.state != stateIdle && m.turnCancel != nil {
+				m.turnCancel()
+				m.statusText = "canceling..."
+				return m, nil
+			}
+			return m, tea.Quit
+
+		case tea.KeyEsc:
+			if m.state != stateIdle && m.turnCancel != nil {
+				m.turnCancel()
+				m.statusText = "canceling..."
+				return m, nil
+			}
+			return m, nil
+
+		case tea.KeyCtrlT:
+			m.hideThinking = !m.hideThinking
+			m.syncViewport(false)
+			return m, nil
+
+		case tea.KeyPgUp, tea.KeyCtrlU:
+			m.viewport.HalfPageUp()
+			return m, nil
+
+		case tea.KeyPgDown, tea.KeyCtrlD:
+			m.viewport.HalfPageDown()
+			return m, nil
+
+		case tea.KeyUp:
+			if m.state == stateIdle && len(m.cmdHistory) > 0 {
+				if m.historyPos < 0 {
+					m.historyPos = len(m.cmdHistory) - 1
+				} else if m.historyPos > 0 {
+					m.historyPos--
+				}
+				m.input.SetValue(m.cmdHistory[m.historyPos])
+				m.input.CursorEnd()
+				return m, nil
+			}
+
+		case tea.KeyDown:
+			if m.state == stateIdle && m.historyPos >= 0 {
+				if m.historyPos < len(m.cmdHistory)-1 {
+					m.historyPos++
+					m.input.SetValue(m.cmdHistory[m.historyPos])
+					m.input.CursorEnd()
+				} else {
+					m.historyPos = -1
+					m.input.SetValue("")
+				}
+				return m, nil
+			}
+
+		case tea.KeyEnter:
+			if m.state != stateIdle {
+				return m, nil
+			}
+			line := strings.TrimSpace(m.input.Value())
+			if line == "" {
+				return m, nil
+			}
+			m.input.SetValue("")
+			m.cmdHistory = append(m.cmdHistory, line)
+			m.historyPos = -1
+
+			if strings.HasPrefix(line, "/") {
+				cmd, quit := m.handleSlashCommand(line)
+				m.syncViewport(true)
+				if quit {
+					return m, tea.Quit
+				}
+				if cmd != nil {
+					return m, cmd
+				}
+				return m, nil
+			}
+			return m, m.startTurn(line)
+		}
+
+	case tea.MouseMsg:
+		var cmd tea.Cmd
+		m.viewport, cmd = m.viewport.Update(msg)
+		return m, cmd
+
+	case tuiDeltaMsg:
+		d := provider.StreamDelta(msg)
+		if d.Text != "" {
+			atBottom := m.viewport.AtBottom()
+			switch d.Kind {
+			case provider.DeltaThinking:
+				m.state = stateThinking
+				m.appendStreamBlock(blkThinking, d.Text)
+			case provider.DeltaText:
+				m.state = stateStreaming
+				m.appendStreamBlock(blkAssistant, d.Text)
+			}
+			m.syncViewport(atBottom)
+		}
+		return m, nil
+
+	case tuiEventMsg:
+		ev := agent.TurnEvent(msg)
+		atBottom := m.viewport.AtBottom()
+		m.handleTurnEvent(ev)
+		m.syncViewport(atBottom)
+		return m, nil
+
+	case tuiTurnDone:
+		m.turnCancel = nil
+		m.state = stateIdle
+		m.statusText = ""
+		m.activeIdx = -1
+		m.activeKind = ""
+
+		if msg.err != nil {
+			m.blocks = append(m.blocks, chatBlock{
+				kind:    blkAlert,
+				title:   "Error",
+				text:    msg.err.Error(),
+				isError: true,
+			})
+		} else {
+			// 若 Provider 未走流式（例如离线 Mock），补齐正文显示
+			if msg.res.Answer != "" && !m.lastBlockHasAssistantText() {
+				m.blocks = append(m.blocks, chatBlock{
+					kind: blkAssistant,
+					text: msg.res.Answer,
+				})
+			}
+			m.blocks = append(m.blocks, chatBlock{
+				kind: blkFooter,
+				text: formatTurnFooterText(m.cfg.sess.Provider(), msg.res),
+			})
+		}
+		m.syncViewport(true)
+		return m, nil
+
+	case tuiCompactDone:
+		m.turnCancel = nil
+		m.state = stateIdle
+		m.statusText = ""
+		if msg.err != nil {
+			m.blocks = append(m.blocks, chatBlock{
+				kind:    blkAlert,
+				title:   "Compact Failed",
+				text:    msg.err.Error(),
+				isError: true,
+			})
+		} else if !msg.res.Compacted {
+			m.blocks = append(m.blocks, chatBlock{
+				kind: blkInfo,
+				text: "Nothing to compact yet (need at least 2 user turns).",
+			})
+		} else {
+			m.blocks = append(m.blocks, chatBlock{
+				kind:  blkAlert,
+				title: "🗜 Compacted",
+				text:  fmt.Sprintf("Folded %d message(s) into summary (%d chars) -> active history now %d message(s).", msg.res.DroppedCount, len(msg.res.Summary), len(m.cfg.sess.History())),
+			})
+		}
+		m.syncViewport(true)
+		return m, nil
+	}
+
+	if m.state == stateIdle {
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		if cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	}
+	return m, tea.Batch(cmds...)
+}
+
+func (m tuiModel) View() string {
+	if !m.ready {
+		return "\n  Initializing pagent TUI..."
+	}
+
+	header := m.renderHeader()
+	inputView := m.renderInput()
+	status := m.renderStatusBar()
+
+	return lipgloss.JoinVertical(lipgloss.Left,
+		header,
+		m.viewport.View(),
+		inputView,
+		status,
+	)
+}
+
+func (m *tuiModel) resizeLayout() {
+	if m.width <= 0 || m.height <= 0 {
+		return
+	}
+	// Header(3) + Input(3) + Status(1) = 7 行固定 chrome
+	vpHeight := max(4, m.height-7)
+	vpWidth := max(20, m.width)
+
+	if !m.ready {
+		m.viewport = viewport.New(vpWidth, vpHeight)
+		m.ready = true
+	} else {
+		m.viewport.Width = vpWidth
+		m.viewport.Height = vpHeight
+	}
+	m.input.Width = max(16, m.width-8)
+}
+
+func (m *tuiModel) startTurn(userInput string) tea.Cmd {
+	m.blocks = append(m.blocks, chatBlock{kind: blkUser, text: userInput})
+	m.activeIdx = -1
+	m.activeKind = ""
+	m.state = stateThinking
+	m.opStartedAt = time.Now()
+	m.statusText = fmt.Sprintf("Calling %s (%s)...", m.cfg.sess.Provider().Name(), m.cfg.sess.Provider().Model())
+	m.syncViewport(true)
+
+	turnCtx, cancel := context.WithCancel(m.cfg.rootCtx)
+	m.turnCancel = cancel
+	sess := m.cfg.sess
+
+	runCmd := func() tea.Msg {
+		defer cancel()
+		res, err := sess.RunTurn(turnCtx, userInput)
+		return tuiTurnDone{res: res, err: err}
+	}
+	return tea.Batch(runCmd, tickElapsedCmd())
+}
+
+func (m *tuiModel) startCompact() tea.Cmd {
+	m.state = stateCompacting
+	m.opStartedAt = time.Now()
+	m.statusText = "Compacting earlier conversation turns..."
+	m.syncViewport(true)
+
+	compactCtx, cancel := context.WithCancel(m.cfg.rootCtx)
+	m.turnCancel = cancel
+	sess := m.cfg.sess
+
+	runCmd := func() tea.Msg {
+		defer cancel()
+		res, err := sess.Compact(compactCtx)
+		return tuiCompactDone{res: res, err: err}
+	}
+	return tea.Batch(runCmd, tickElapsedCmd())
+}
+
+func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
+	fields := strings.Fields(line)
+	cmd := strings.ToLower(fields[0])
+
+	switch cmd {
+	case "/exit", "/quit":
+		return nil, true
+	case "/clear":
+		m.blocks = []chatBlock{{kind: blkInfo, text: "Viewport cleared (session history preserved)."}}
+		m.activeIdx = -1
+		m.activeKind = ""
+	case "/reset":
+		m.cfg.sess.Reset()
+		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "✓ In-memory conversation history cleared."})
+	case "/help":
+		m.blocks = append(m.blocks, chatBlock{
+			kind: blkInfo,
+			text: strings.Join([]string{
+				"Slash Commands:",
+				"  /model <spec>  Hot-switch provider (responses, chat, claude, gemini, responses:gpt-6.3-astra)",
+				"  /skills        Show discovered progressive-disclosure skills",
+				"  /tools         Show registered local + MCP tools in Prefix-Cache order",
+				"  /usage         Show cumulative session token usage & cache hit ratio",
+				"  /history       Inspect canonical message history & ProviderMeta",
+				"  /compact       Summarize earlier turns to shrink context window",
+				"  /clear         Clear screen display only",
+				"  /reset         Clear session history",
+				"  /exit          Quit cleanly",
+				"Keybindings: Enter send · Esc cancel turn · Ctrl+T toggle thinking · PgUp/PgDn or Mouse scroll · ↑/↓ prompt history",
+			}, "\n"),
+		})
+	case "/model":
+		if len(fields) < 2 {
+			m.blocks = append(m.blocks, chatBlock{
+				kind: blkInfo,
+				text: fmt.Sprintf("Current: %s (%s)\nUsage: /model <responses|chat|claude|gemini>[:model]",
+					m.cfg.sess.Provider().Name(), m.cfg.sess.Provider().Model()),
+			})
+			return nil, false
+		}
+		nextP, err := provider.NewFromSpec(m.cfg.rootCtx, fields[1], m.cfg.envCfg)
+		if err != nil {
+			m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Switch Failed", text: err.Error(), isError: true})
+			return nil, false
+		}
+		_ = m.cfg.sess.SwitchProvider(nextP)
+		m.blocks = append(m.blocks, chatBlock{
+			kind: blkInfo,
+			text: fmt.Sprintf("✓ Switched to %s (%s) — canonical history (%d msgs) preserved.",
+				nextP.Name(), nextP.Model(), len(m.cfg.sess.History())),
+		})
+	case "/skills":
+		if len(m.cfg.skills) == 0 {
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "(no skills discovered)"})
+		} else {
+			var lines []string
+			lines = append(lines, "Discovered Skills (Progressive Disclosure):")
+			for _, s := range m.cfg.skills {
+				lines = append(lines, fmt.Sprintf("  • %-12s (%s): %s", s.Name, s.RelPath, s.Description))
+			}
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: strings.Join(lines, "\n")})
+		}
+	case "/tools":
+		var lines []string
+		lines = append(lines, "Registered Tools (Prefix-Cache Stable Order):")
+		for i, name := range m.cfg.reg.Names() {
+			def, _ := m.cfg.reg.Get(name)
+			lines = append(lines, fmt.Sprintf("  [%d] %-26s %s", i, def.Name, def.Description))
+		}
+		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: strings.Join(lines, "\n")})
+	case "/usage":
+		u := m.cfg.sess.TotalUsage()
+		w := provider.DefaultUsageWeights()
+		m.blocks = append(m.blocks, chatBlock{
+			kind: blkInfo,
+			text: fmt.Sprintf("Session Usage:\n  Input    : %s (uncached %s · cache_read %s · cache_write %s · hit %.1f%%)\n  Output   : %s (reasoning %s)\n  Weighted : %.0f units",
+				fmtTokens(u.TotalInput()), fmtTokens(u.UncachedInput), fmtTokens(u.CacheRead), fmtTokens(u.CacheWrite), u.CacheHitRatio()*100,
+				fmtTokens(u.Output), fmtTokens(u.Reasoning), u.WeightedUnits(w)),
+		})
+	case "/history":
+		h := m.cfg.sess.History()
+		if len(h) == 0 {
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "(empty history)"})
+		} else {
+			var lines []string
+			lines = append(lines, fmt.Sprintf("Canonical History (%d messages):", len(h)))
+			for i, msg := range h {
+				meta := ""
+				if msg.ProviderMeta != nil {
+					meta = " [" + msg.ProviderMeta.Provider + "/" + msg.ProviderMeta.Model
+					if msg.ProviderMeta.ResponseID != "" {
+						meta += " resp=" + truncateRunes(msg.ProviderMeta.ResponseID, 14)
+					}
+					meta += "]"
+				}
+				preview := truncateRunes(strings.ReplaceAll(msg.Content, "\n", " "), 50)
+				lines = append(lines, fmt.Sprintf("  [%d] %-9s%s calls=%d res=%d %q",
+					i, msg.Role, meta, len(msg.ToolCalls), len(msg.ToolResults), preview))
+			}
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: strings.Join(lines, "\n")})
+		}
+	case "/compact":
+		return m.startCompact(), false
+	default:
+		m.blocks = append(m.blocks, chatBlock{
+			kind:    blkAlert,
+			title:   "Unknown Command",
+			text:    fmt.Sprintf("%q — type /help for available commands.", cmd),
+			isError: true,
+		})
+	}
+	return nil, false
+}
+
+func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
+	switch ev.Kind {
+	case "step_start":
+		m.activeIdx = -1
+		m.activeKind = ""
+		m.state = stateThinking
+		m.statusText = fmt.Sprintf("Step %d · %s (%s)", ev.Step, ev.Provider, ev.Model)
+
+	case "step_done":
+		m.activeIdx = -1
+		m.activeKind = ""
+
+	case "tool_calls":
+		m.activeIdx = -1
+		m.activeKind = ""
+		m.state = stateTools
+		m.statusText = fmt.Sprintf("Step %d · Running %d tool(s) in parallel...", ev.Step, len(ev.Tools))
+		m.blocks = append(m.blocks, chatBlock{
+			kind:  blkTools,
+			step:  ev.Step,
+			tools: ev.Tools,
+			done:  false,
+		})
+
+	case "tool_done":
+		// 更新最近一个未完成的 tool block，原地切换为完成态（✓ / ✗ / ⊘ + 耗时）
+		for i := len(m.blocks) - 1; i >= 0; i-- {
+			if m.blocks[i].kind == blkTools && !m.blocks[i].done {
+				m.blocks[i].tools = ev.Tools
+				m.blocks[i].done = true
+				m.blocks[i].duration = ev.Duration
+				break
+			}
+		}
+
+	case "guard_stop":
+		m.activeIdx = -1
+		m.activeKind = ""
+		m.blocks = append(m.blocks, chatBlock{
+			kind:  blkAlert,
+			title: "⚡ Guard Stop",
+			text:  ev.Message,
+		})
+
+	case "compacted":
+		m.blocks = append(m.blocks, chatBlock{
+			kind:  blkAlert,
+			title: "🗜 Auto-Compacted",
+			text:  ev.Message,
+		})
+	}
+}
+
+func (m *tuiModel) appendStreamBlock(kind blockKind, chunk string) {
+	if m.activeIdx >= 0 && m.activeKind == kind && m.activeIdx < len(m.blocks) {
+		m.blocks[m.activeIdx].text += chunk
+		return
+	}
+	m.blocks = append(m.blocks, chatBlock{kind: kind, text: chunk})
+	m.activeIdx = len(m.blocks) - 1
+	m.activeKind = kind
+}
+
+func (m *tuiModel) lastBlockHasAssistantText() bool {
+	for i := len(m.blocks) - 1; i >= 0; i-- {
+		if m.blocks[i].kind == blkUser {
+			return false
+		}
+		if m.blocks[i].kind == blkAssistant && strings.TrimSpace(m.blocks[i].text) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *tuiModel) syncViewport(scrollToBottom bool) {
+	if !m.ready {
+		return
+	}
+	wrapWidth := max(24, m.viewport.Width-4)
+	var rendered []string
+	for _, b := range m.blocks {
+		rendered = append(rendered, m.renderBlock(b, wrapWidth))
+	}
+	m.viewport.SetContent(strings.Join(rendered, "\n\n"))
+	if scrollToBottom {
+		m.viewport.GotoBottom()
+	}
+}
+
+func (m tuiModel) renderHeader() string {
+	p := m.cfg.sess.Provider()
+	var stateBadge string
+	switch m.state {
+	case stateIdle:
+		stateBadge = badgeIdle.Render("● IDLE")
+	case stateThinking:
+		stateBadge = badgeThink.Render(m.spinner.View() + " THINKING")
+	case stateStreaming:
+		stateBadge = badgeIdle.Render(m.spinner.View() + " STREAMING")
+	case stateTools:
+		stateBadge = badgeTools.Render(m.spinner.View() + " TOOLS")
+	case stateCompacting:
+		stateBadge = badgeBusy.Render(m.spinner.View() + " COMPACTING")
+	}
+
+	left := fmt.Sprintf("%s  %s  %s",
+		styleBrand.Render("pagent"),
+		stylePill.Render(fmt.Sprintf("%s · %s", p.Name(), p.Model())),
+		stateBadge,
+	)
+	right := styleDim.Render(fmt.Sprintf("skills:%d · mcp:%d · msgs:%d",
+		len(m.cfg.skills), m.cfg.mcpCount, len(m.cfg.sess.History())))
+
+	innerW := max(20, m.width-4)
+	gap := max(2, innerW-lipgloss.Width(left)-lipgloss.Width(right))
+	line := left + strings.Repeat(" ", gap) + right
+	return tuiHeaderBox.Width(max(20, m.width-2)).Render(line)
+}
+
+func (m tuiModel) renderInput() string {
+	box := tuiInputBox
+	if m.state != stateIdle {
+		box = tuiInputBusyBox
+	}
+	return box.Width(max(20, m.width-2)).Render(m.input.View())
+}
+
+func (m tuiModel) renderStatusBar() string {
+	u := m.cfg.sess.TotalUsage()
+	usageStr := fmt.Sprintf("in %s (cache %.0f%%) · out %s (think %s)",
+		fmtTokens(u.TotalInput()), u.CacheHitRatio()*100, fmtTokens(u.Output), fmtTokens(u.Reasoning))
+
+	var left string
+	if m.state != stateIdle {
+		elapsed := fmt.Sprintf("%.1fs", time.Since(m.opStartedAt).Seconds())
+		left = fmt.Sprintf("%s %s (%s) · Esc cancel", m.spinner.View(), m.statusText, elapsed)
+	} else {
+		thinkHint := "Ctrl+T hide thinking"
+		if m.hideThinking {
+			thinkHint = "Ctrl+T show thinking"
+		}
+		left = fmt.Sprintf("Enter send · PgUp/Dn scroll · %s · Ctrl+C quit", thinkHint)
+	}
+
+	innerW := max(20, m.width-2)
+	gap := max(2, innerW-lipgloss.Width(left)-lipgloss.Width(usageStr))
+	return tuiStatusBar.Render(left + strings.Repeat(" ", gap) + usageStr)
+}
+
+func (m tuiModel) renderBlock(b chatBlock, width int) string {
+	wrap := lipgloss.NewStyle().Width(width)
+
+	switch b.kind {
+	case blkInfo:
+		return lipgloss.NewStyle().
+			Border(lipgloss.NormalBorder(), false, false, false, true).
+			BorderForeground(lipgloss.Color("#475569")).
+			PaddingLeft(1).
+			Foreground(lipgloss.Color("#CBD5E1")).
+			Width(width).
+			Render(b.text)
+
+	case blkUser:
+		head := styleOK.Render("❯ You")
+		body := wrap.Foreground(lipgloss.Color("#F8FAFC")).Render(b.text)
+		return head + "\n" + body
+
+	case blkThinking:
+		if m.hideThinking {
+			return styleThinkRail.Render(fmt.Sprintf("▸ 💭 Thinking (%d chars — press Ctrl+T to expand)", len([]rune(b.text))))
+		}
+		body := lipgloss.NewStyle().
+			Border(lipgloss.NormalBorder(), false, false, false, true).
+			BorderForeground(lipgloss.Color("#475569")).
+			PaddingLeft(1).
+			Foreground(lipgloss.Color("#94A3B8")).
+			Italic(true).
+			Width(max(16, width-2)).
+			Render(strings.TrimSpace(b.text))
+		return styleThinkRail.Render("╭─ 💭 Thinking") + "\n" + body + "\n" + styleThinkRail.Render("╰─")
+
+	case blkTools:
+		statusTag := "running..."
+		if b.done {
+			statusTag = fmtDuration(b.duration)
+		}
+		var rows []string
+		rows = append(rows, styleInfo.Render(fmt.Sprintf("⚙ Tool Calls (step %d · %d parallel · %s)", b.step, len(b.tools), statusTag)))
+		for i, item := range b.tools {
+			branch := "├─"
+			if i == len(b.tools)-1 {
+				branch = "╰─"
+			}
+			args := compactArgs(item.Args, max(24, width-36))
+			if !b.done {
+				icon := styleToolName.Render("▶")
+				if item.Blocked {
+					icon = styleWarn.Render("⊘")
+				}
+				rows = append(rows, fmt.Sprintf("  %s %s %s %s", styleDim.Render(branch), icon, styleToolName.Render(item.Name), styleToolArgs.Render(args)))
+				continue
+			}
+			switch {
+			case item.Blocked:
+				rows = append(rows, fmt.Sprintf("  %s %s %s %s", styleDim.Render(branch), styleWarn.Render("⊘"), styleToolName.Render(item.Name), styleWarn.Render("blocked (repeated call)")))
+			case item.IsError:
+				rows = append(rows, fmt.Sprintf("  %s %s %s %s", styleDim.Render(branch), styleErr.Render("✗"), styleToolName.Render(item.Name), styleErr.Render(compactArgs(item.Output, max(24, width-30)))))
+			default:
+				rows = append(rows, fmt.Sprintf("  %s %s %s %s %s",
+					styleDim.Render(branch),
+					styleOK.Render("✓"),
+					styleToolName.Render(item.Name),
+					styleToolArgs.Render(args),
+					styleDim.Render("["+summarizeToolOutput(item.Output)+"]"),
+				))
+			}
+		}
+		return strings.Join(rows, "\n")
+
+	case blkAssistant:
+		head := styleAsstHead.Render("◆ Assistant")
+		body := wrap.Render(b.text)
+		return head + "\n" + body
+
+	case blkFooter:
+		return styleFoot.Render(b.text)
+
+	case blkAlert:
+		titleStyle := styleWarn
+		if b.isError {
+			titleStyle = styleErr
+		}
+		return fmt.Sprintf("%s %s", titleStyle.Render(b.title+":"), wrap.Render(b.text))
+	}
+	return b.text
+}
+
+func formatTurnFooterText(p provider.Provider, res agent.TurnResult) string {
+	u := res.Usage
+	parts := []string{
+		fmt.Sprintf("%s · %s", p.Name(), p.Model()),
+		fmt.Sprintf("%d step(s)", res.Steps),
+		fmt.Sprintf("in %s (cache %.0f%%)", fmtTokens(u.TotalInput()), u.CacheHitRatio()*100),
+		fmt.Sprintf("out %s (think %s)", fmtTokens(u.Output), fmtTokens(u.Reasoning)),
+		fmt.Sprintf("budget %s/%s", fmtTokens(int(res.Stats.WeightedUsed)), fmtTokens(int(res.Stats.BudgetLimit))),
+		fmtDuration(res.Duration),
+	}
+	if res.StoppedByGuard {
+		parts = append(parts, "guard_stop")
+	}
+	return "─ " + strings.Join(parts, " │ ")
+}
+
+func tickElapsedCmd() tea.Cmd {
+	return tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg {
+		return tuiTickElapsed(t)
+	})
+}
+
+func runBubbleTeaTUI(cfg tuiConfig, bridge *tuiBridge) error {
+	model := newTUIModel(cfg)
+	prog := tea.NewProgram(
+		model,
+		tea.WithAltScreen(),
+		tea.WithMouseCellMotion(),
+	)
+	bridge.attach(prog)
+	_, err := prog.Run()
+	return err
+}

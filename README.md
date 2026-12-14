@@ -38,17 +38,20 @@ go build -o ./bin/pagent ./cmd/cli
 go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 ```
 
-### 3. 启动交互式 CLI（接入 OpenAI Responses + Skills + MCP）
+### 3. 启动交互式 Bubble Tea TUI（接入 OpenAI Responses + Skills + MCP）
 ```bash
+# 交互终端默认启动全屏 Bubble Tea TUI（支持流式思考/正文、工具卡片、鼠标/PgUp/PgDn 滚屏、Ctrl+T 折叠思考、Esc 中断单轮）
 ./bin/pagent \
   -provider responses \
   -root . \
   -skills skills \
   -mcp mcp.example.json \
   -session .artifacts/demo.jsonl
+
+# 如需关闭全屏 TUI 回退到行式终端 REPL，可加 -tui=false
 ```
 
-### 4. 单次非交互实测示例
+### 4. 单次非交互实测示例（完整保留 `-p` 一次性命令）
 ```bash
 ./bin/pagent -provider responses -root . -skills skills -mcp mcp.example.json \
   -p "请按 kb-audit 技能审计知识库文档，并调用 demo MCP 工具计算 uncached=2000, cache_read=6000, output=500 的加权预算"
