@@ -20,6 +20,7 @@
 ## 下一步待办（Next Up）
 
 ### ✅ P0：高危操作人工确认（HITL — Human-in-the-Loop）【已完成】
+
 - [x] **工具权限分级**：在 `internal/tool` 中为 `ToolDef` 增加 `RiskLevel`（`RiskReadOnly` / `RiskSideEffect` / `RiskDangerous`，未标注默认 Fail-Closed 视为 `RiskSideEffect`），只读工具自动放行，`write_file`、`exec` 与 MCP 工具走审批门禁。
 - [x] **可插拔审批钩子（Approval Gate）**：在 `internal/agent/approval.go` 实现 `Approver` 与 `ApprovalGate`（支持 `AllowOnce` / `AllowSession` / `Deny` + 拒绝理由回传），`exec` 按安全单命令前缀（如 `exec:go test`）细粒度放行且拦截 Shell 拼接/重定向/高危绕过；拒绝或取消均保证 `CallID` 强配对不触发 HTTP 400。
 - [x] **并行调用串行审批队列**：单步并行高危调用按序串行确认（展示 `Approval 1/N`），审批通过项统一进入 `ExecuteParallel` 并发执行并按原序合流。
@@ -27,13 +28,22 @@
 - [ ] **服务端强制参数绑定 & 间接 Prompt 注入隔离**（后续扩展）：梳理外部数据驱动工具调用时的边界测试。
 
 ### 🎨 P1：TUI Markdown 富文本渲染（Glamour）
-- [ ] 引入 `github.com/charmbracelet/glamour`，在流式输出期间保持零延迟原文增量，单轮完成（`tuiTurnDone`）后原地将 `Assistant` 块渲染为带语法高亮、表格对齐和标题层级的终端 Markdown（并随窗口 `WindowSizeMsg` 自适应宽度）。
 
-### 🌐 P2：浏览器操作能力（对接 Chrome MCP 或内置 Chrome CDP）
-- [ ] **方案 A — 接入 Chrome DevTools MCP Server（零代码复用 `internal/mcp`）**：在 `mcp.json` 中配置 `chrome-devtools-mcp`（如 `npx -y chrome-devtools-mcp@latest`），配合 `allowed_tools` 白名单精选核心工具（`navigate_page` / `take_snapshot` / `click` / `fill` / `list_network_requests` / `take_screenshot`），避免 20+ 工具撑爆上下文。
-- [ ] **方案 B — 内置极简 Go Chrome 工具（`chromedp` / CDP）**：在 `internal/tool/` 实现无 Node.js 依赖的最小浏览器工具集（`browser_open`、`browser_snapshot`、`browser_click`、`browser_type`、`browser_eval`），支持附着本机 `--remote-debugging-port=9222`；超大 DOM/快照自动走 `OutputGuard` + `ArtifactStore` 防爆窗，写操作（点击提交/填表）接入 HITL 审批。
+- [ ] 引入 `github.com/charmbracelet/glamour`，在流式输出期间保持零延迟原文增量，单轮完成（`tuiTurnDone`）后原地将 `Assistant` 块渲染为带语法高亮、表格对齐和标题层级的终端 Markdown（并随窗口 `WindowSizeMsg` 自适应宽度）。
+- [ ] **思考档位控制（Thinking Budget）**：在 `TurnRequest` 加 `ThinkingLevel`（`off / auto / low / medium / high`），各 provider 映射到各家原生参数：
+  - Anthropic：`ThinkingConfig{Type: "enabled", BudgetTokens: N}`
+  - OpenAI Responses：`Reasoning{Effort: "low|medium|high"}`
+  - Gemini：`ThinkingConfig{ThinkingBudget: N}`
+  - OpenAI Chat：无原生支持，忽略
+  - CLI 加 `-thinking <level>` flag，TUI 加 `/thinking [off|auto|low|medium|high]` 命令。
+
+### ✅ P2：浏览器操作能力【方案 A 已完成，内置 CDP 暂缓】
+
+- [x] **方案 A — 接入 Chrome DevTools MCP Server**：`mcp.chrome.json` 配置 `chrome-devtools-mcp`（`--isolated`，`allowed_tools` 精选 18 个核心工具），截图经 `CallToolRich` 解码为图片附件回传模型，浏览器工具全量走 HITL 审批门禁，stdio 子进程以进程组方式回收。
+- ~~方案 B — 内置极简 Go Chrome 工具（chromedp / CDP）~~：暂缓，不做。
 
 ### 📊 P3：缓存统计、可观测性与自动化评测（Phase 3）
+
 - [ ] **缓存统计与 Prefix Cache 诊断面板**：
   - 按 Step / 按 Turn / 按 Provider 统计 `CacheRead`、`CacheWrite`、`UncachedInput`、缓存命中率趋势与节省的预估费用（支持 `/usage` 展开分步缓存明细与 TUI 实时缓存曲线/状态条）。
   - 缓存失效告警：当连续两步同一 Provider 的 `CacheRead` 突降（如系统提示词漂移、工具顺序变化或历史被意外修改）时自动标红提示原因。
@@ -41,9 +51,19 @@
 - [ ] 在 `eval/` 下沉淀 30–50 条真实 Bad Case 黄金测试集，实现过程轨迹（Trajectory）+ 最终结果双层回归评测脚本。
 
 ### 🧠 P4：独立上下文 Sub-Agent 工具（Phase 4）
+
 - [ ] 将复杂检索/代码审查封装为独立上下文的 `sub_agent` 工具，隔离大量中间检索噪音，仅把结构化结论回传给主会话。
+- [ ] `/sessions` 命令：列出已有 JSONL 会话，支持交互选取续跑。
+
+### 💾 P4.5：持久化改进（2026-12-15 评审新增）
+
+- [ ] **快照机制（snapshot event）**：`Compact()` 后追加 `snapshot` 事件，完整序列化当前 compacted history，下次启动直接从快照开始，回放成本从 O(全部历史) 降为 O(当前 history)。
+- [ ] **keepRecent 提升**：默认值从 4 提到 8～10，覆盖两个完整 turn，减少对 LLM summary 质量的依赖。
+- [ ] **`/recompact` 命令**：summary 是单点失败；允许从 JSONL 原始事件重建完整历史后用更好的 prompt 重新摘要一次。
+- [ ] **JSONL 轮转归档**：snapshot 写入后把旧事件归档到 `<session>.<n>.jsonl`，主文件只保留 snapshot 起的新数据，避免长期会话文件无限增长。
 
 ### 🧬 P5：Agent RSI — Harness 递归自我改进闭环（参考 `docs/RSI_NOTES.md`）
+
 - [ ] **版本化 Harness 表面**：把可进化的 `SystemPrompt`、`skills/*/SKILL.md`、工具描述与护栏配置收口为可 diff / 可回滚的版本化目录。
 - [ ] **GUARD 双层验收器**：任务前拆解原子 `Task Checklist`，任务后执行「确定性沙箱校验（测试/退出码）+ 语义逐项打分」与防退化门控，覆盖无标准答案任务。
 - [ ] **RRSI 正则化演化环路**：在 Proposal 端约束改动简洁与可复用、在 Selection 端引入留出泛化集（Hold-out）抗噪校验，防止为了刷分写死特化补丁。

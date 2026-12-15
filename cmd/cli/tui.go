@@ -102,9 +102,17 @@ const (
 	stateThinking   tuiRunState = "THINKING"
 	stateStreaming  tuiRunState = "STREAMING"
 	stateApproval   tuiRunState = "APPROVAL"
-	stateTools      tuiRunState = "TOOLS"
-	stateCompacting tuiRunState = "COMPACTING"
+	stateTools       tuiRunState = "TOOLS"
+	stateCompacting  tuiRunState = "COMPACTING"
+	stateModelPicker tuiRunState = "MODELPICK"
 )
+
+// modelPickerItem 是 /model 选择列表中的一条 provider+model 预设。
+type modelPickerItem struct {
+	spec  string // provider.NewFromSpec 可解析的规范串，如 "claude:claude-sonnet-4-5"
+	proto string // 列表展示用协议名
+	model string // 列表展示用模型名
+}
 
 type blockKind string
 
@@ -166,6 +174,9 @@ type tuiModel struct {
 	pendingApproval *tuiApprovalReqMsg
 	denyReasonMode  bool
 	reasonInput     textinput.Model
+
+	modelPickerItems  []modelPickerItem
+	modelPickerCursor int
 
 	// imeCursor 与 imeCursorWriter 共享实时输入框光标坐标（1-based），
 	// 用于在 Bubble Tea v1 standardRenderer.flush() 把终端硬件光标重置到屏幕左下角后，
@@ -382,6 +393,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		if m.pendingApproval != nil {
 			return m.handleApprovalKey(msg)
+		}
+		if m.state == stateModelPicker {
+			return m.handleModelPickerKey(msg)
 		}
 		switch msg.Type {
 		case tea.KeyCtrlC:
@@ -956,11 +970,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 		})
 	case "/model":
 		if len(fields) < 2 {
-			m.blocks = append(m.blocks, chatBlock{
-				kind: blkInfo,
-				text: fmt.Sprintf("Current: %s (%s)\nUsage: /model <responses|chat|claude|gemini>[:model]",
-					m.cfg.sess.Provider().Name(), m.cfg.sess.Provider().Model()),
-			})
+			m.openModelPicker()
 			return nil, false
 		}
 		nextP, err := provider.NewFromSpec(m.cfg.rootCtx, fields[1], m.cfg.envCfg)
@@ -1168,6 +1178,8 @@ func (m tuiModel) renderHeader() string {
 		stateBadge = badgeTools.Render(m.spinner.View() + " TOOLS")
 	case stateCompacting:
 		stateBadge = badgeBusy.Render(m.spinner.View() + " COMPACTING")
+	case stateModelPicker:
+		stateBadge = badgeApproval.Render("⚙ PICK MODEL")
 	}
 
 	left := fmt.Sprintf("%s  %s  %s  %s",
@@ -1185,9 +1197,112 @@ func (m tuiModel) renderHeader() string {
 	return tuiHeaderBox.Width(max(20, m.width-2)).Render(line)
 }
 
+// openModelPicker 构建 provider+model 预设列表并进入选择状态（当前模型排在首位并预选中）。
+func (m *tuiModel) openModelPicker() {
+	cur := m.cfg.sess.Provider()
+	items := []modelPickerItem{
+		{spec: "responses", proto: "responses", model: firstNonEmptyStr(m.cfg.envCfg.OpenAIResponsesModel, "gpt-4.1")},
+		{spec: "chat", proto: "chat", model: firstNonEmptyStr(m.cfg.envCfg.OpenAIChatModel, "deepseek-chat")},
+		{spec: "claude", proto: "claude", model: firstNonEmptyStr(m.cfg.envCfg.AnthropicModel, "claude-sonnet-4-5")},
+		{spec: "gemini", proto: "gemini", model: firstNonEmptyStr(m.cfg.envCfg.GeminiModel, "gemini-2.5-flash")},
+	}
+	cursor := 0
+	for i, it := range items {
+		if it.proto == cur.Name() {
+			cursor = i
+			items[i].model = cur.Model()
+		}
+	}
+	m.modelPickerItems = items
+	m.modelPickerCursor = cursor
+	m.state = stateModelPicker
+	m.statusText = "Pick provider & model (↑/↓ select · Enter switch · Esc cancel)"
+	m.input.Blur()
+	m.resizeLayout()
+}
+
+// closeModelPicker 退出选择状态并恢复输入框焦点。
+func (m *tuiModel) closeModelPicker() {
+	m.state = stateIdle
+	m.modelPickerItems = nil
+	m.statusText = ""
+	m.input.Focus()
+	m.resizeLayout()
+}
+
+// handleModelPickerKey 处理模型选择列表激活时的按键交互。
+func (m tuiModel) handleModelPickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.Type {
+	case tea.KeyCtrlC, tea.KeyEsc:
+		m.closeModelPicker()
+		return m, nil
+	case tea.KeyUp:
+		if m.modelPickerCursor > 0 {
+			m.modelPickerCursor--
+		}
+		return m, nil
+	case tea.KeyDown:
+		if m.modelPickerCursor < len(m.modelPickerItems)-1 {
+			m.modelPickerCursor++
+		}
+		return m, nil
+	case tea.KeyEnter:
+		if len(m.modelPickerItems) == 0 {
+			m.closeModelPicker()
+			return m, nil
+		}
+		picked := m.modelPickerItems[m.modelPickerCursor]
+		nextP, err := provider.NewFromSpec(m.cfg.rootCtx, picked.spec, m.cfg.envCfg)
+		if err != nil {
+			m.closeModelPicker()
+			m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Switch Failed", text: err.Error(), isError: true})
+			m.syncViewport(true)
+			return m, nil
+		}
+		_ = m.cfg.sess.SwitchProvider(nextP)
+		m.closeModelPicker()
+		m.blocks = append(m.blocks, chatBlock{
+			kind: blkInfo,
+			text: fmt.Sprintf("✓ Switched to %s (%s) — canonical history (%d msgs) preserved.",
+				nextP.Name(), nextP.Model(), len(m.cfg.sess.History())),
+		})
+		m.syncViewport(true)
+		return m, nil
+	case tea.KeyPgUp, tea.KeyCtrlU:
+		m.viewport.HalfPageUp()
+		return m, nil
+	case tea.KeyPgDown, tea.KeyCtrlD:
+		m.viewport.HalfPageDown()
+		return m, nil
+	}
+	return m, nil
+}
+
+// renderModelPicker 渲染底部 provider+model 选择列表。
+func (m tuiModel) renderModelPicker() string {
+	cur := m.cfg.sess.Provider()
+	var lines []string
+	lines = append(lines, styleBrand.Render("Switch Provider & Model")+"  "+styleDim.Render(
+		fmt.Sprintf("current: %s (%s)", cur.Name(), cur.Model())))
+	for i, it := range m.modelPickerItems {
+		marker := "  "
+		style := lipgloss.NewStyle()
+		if i == m.modelPickerCursor {
+			marker = "▸ "
+			style = styleInfo.Bold(true)
+		}
+		lines = append(lines, fmt.Sprintf("%s%s%-11s %s", marker, style.Render(""), it.proto, style.Render(it.model)))
+	}
+	lines = append(lines, styleDim.Render("↑/↓ select · Enter switch · Esc cancel"))
+	return tuiApprovalBox.Width(max(20, m.width-2)).Render(strings.Join(lines, "\n"))
+}
+
 func (m tuiModel) renderBottomPanel() string {
 	if m.pendingApproval != nil {
 		return m.renderApprovalCard()
+	}
+	if m.state == stateModelPicker {
+		return m.renderModelPicker()
 	}
 	return m.renderInput()
 }
