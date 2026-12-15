@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
@@ -121,8 +122,8 @@ func BridgeServers(
 				Description: desc,
 				InputSchema: mt.InputSchema,
 				RiskLevel:   tool.RiskSideEffect,
-				Handler: func(callCtx context.Context, args json.RawMessage) (string, error) {
-					return mcpClient.CallTool(callCtx, remoteToolName, args)
+				RichHandler: func(callCtx context.Context, args json.RawMessage) (string, []provider.Attachment, error) {
+					return mcpClient.CallToolRich(callCtx, remoteToolName, args)
 				},
 			}
 			if err := reg.RegisterWithGuard(def, artifacts, guardCfg); err != nil {

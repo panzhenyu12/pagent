@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,7 +15,13 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
+
+	"github.com/panzhenyu12/pagent/internal/provider"
 )
+
+// maxMCPImageBytes 限制单张 MCP 图片（如浏览器截图）回传给模型的最大字节数，超出则只保留文字说明。
+const maxMCPImageBytes = 5 << 20
 
 const protocolVersion = "2024-11-05"
 
@@ -131,6 +138,8 @@ func Dial(ctx context.Context, name string, cfg ServerConfig) (*Client, error) {
 func (c *Client) startStdio(cfg ServerConfig) error {
 	// 不把单次 Dial 的 ctx 绑定到子进程生命周期，由 Close() 显式回收子进程
 	cmd := exec.Command(cfg.Command, cfg.Args...)
+	// 独立进程组：npx/sh 包装的 Server 会再拉起 node、Chrome 等孙进程，Close 时需整组回收，防止残留浏览器进程
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if len(cfg.Env) > 0 {
 		cmd.Env = append(os.Environ(), flattenEnv(cfg.Env)...)
 	}
@@ -198,12 +207,19 @@ func (c *Client) ListTools(ctx context.Context) ([]ToolInfo, error) {
 	return all, nil
 }
 
-// CallTool 调用远端或子进程 MCP 工具，将返回的 content[] 展平为文本结果。
+// CallTool 调用远端或子进程 MCP 工具，将返回的 content[] 展平为文本结果（丢弃图片等二进制内容）。
 func (c *Client) CallTool(ctx context.Context, toolName string, rawArgs json.RawMessage) (string, error) {
+	text, _, err := c.CallToolRich(ctx, toolName, rawArgs)
+	return text, err
+}
+
+// CallToolRich 调用 MCP 工具并同时返回文本与图片内容（如 chrome-devtools 的 take_screenshot），
+// 图片以多模态附件形式回传给模型。
+func (c *Client) CallToolRich(ctx context.Context, toolName string, rawArgs json.RawMessage) (string, []provider.Attachment, error) {
 	argsObj := map[string]any{}
 	if trimmed := bytes.TrimSpace(rawArgs); len(trimmed) > 0 {
 		if err := json.Unmarshal(trimmed, &argsObj); err != nil {
-			return "", fmt.Errorf("invalid tool arguments: %w", err)
+			return "", nil, fmt.Errorf("invalid tool arguments: %w", err)
 		}
 	}
 
@@ -212,23 +228,51 @@ func (c *Client) CallTool(ctx context.Context, toolName string, rawArgs json.Raw
 		"arguments": argsObj,
 	})
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
+	return parseToolCallResult(toolName, raw)
+}
 
+// parseToolCallResult 解析 tools/call 的 content[]：text 拼接为正文，image 解码为附件（超限或损坏则降级为文字说明）。
+func parseToolCallResult(toolName string, raw json.RawMessage) (string, []provider.Attachment, error) {
 	var resp struct {
 		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			Data     string `json:"data"`
+			MIMEType string `json:"mimeType"`
 		} `json:"content"`
 		IsError bool `json:"isError"`
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil {
-		return string(raw), nil
+		return string(raw), nil, nil
 	}
 
 	var parts []string
+	var atts []provider.Attachment
 	for _, item := range resp.Content {
-		if item.Text != "" {
+		switch {
+		case item.Type == "image" && item.Data != "":
+			data, decErr := base64.StdEncoding.DecodeString(item.Data)
+			switch {
+			case decErr != nil:
+				parts = append(parts, "[image omitted: invalid base64]")
+			case len(data) > maxMCPImageBytes:
+				parts = append(parts, fmt.Sprintf("[image omitted: %d bytes exceeds %d byte limit]", len(data), maxMCPImageBytes))
+			default:
+				mime := item.MIMEType
+				if mime == "" {
+					mime = "image/png"
+				}
+				atts = append(atts, provider.Attachment{
+					Kind:     "image",
+					MIMEType: mime,
+					Filename: fmt.Sprintf("%s_%d.%s", toolName, len(atts)+1, strings.TrimPrefix(mime, "image/")),
+					Data:     data,
+				})
+				parts = append(parts, fmt.Sprintf("[image attached: %s, %d bytes]", mime, len(data)))
+			}
+		case item.Text != "":
 			parts = append(parts, item.Text)
 		}
 	}
@@ -237,9 +281,9 @@ func (c *Client) CallTool(ctx context.Context, toolName string, rawArgs json.Raw
 		text = string(raw)
 	}
 	if resp.IsError {
-		return "", fmt.Errorf("mcp tool %q returned error: %s", toolName, text)
+		return "", nil, fmt.Errorf("mcp tool %q returned error: %s", toolName, text)
 	}
-	return text, nil
+	return text, atts, nil
 }
 
 // Close 关闭底层传输与子进程。
@@ -253,6 +297,7 @@ func (c *Client) Close() error {
 	}
 	if c.cmd != nil {
 		if c.cmd.Process != nil {
+			_ = syscall.Kill(-c.cmd.Process.Pid, syscall.SIGKILL)
 			_ = c.cmd.Process.Kill()
 		}
 		_ = c.cmd.Wait()

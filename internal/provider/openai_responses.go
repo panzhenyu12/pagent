@@ -59,6 +59,9 @@ func NewOpenAIResponsesProvider(cfg OpenAIResponsesConfig) (*OpenAIResponsesProv
 func (p *OpenAIResponsesProvider) Name() string  { return "openai_responses" }
 func (p *OpenAIResponsesProvider) Model() string { return p.model }
 
+// SupportsWebSearch 表示 Responses 协议支持服务端 web_search 工具。
+func (p *OpenAIResponsesProvider) SupportsWebSearch() bool { return true }
+
 // Complete 执行一次 Responses API 调用，并自动决策增量续接或无状态全量重放。
 // 当 req.OnDelta 非空时自动走官方 SDK 原生流式接口，实时回调 reasoning summary（思考）与 output_text 增量。
 // 若中转网关拒绝 previous_response_id，自动降级为无状态全量重放并记住该能力（自愈，不中断任务）。
@@ -171,6 +174,9 @@ func (p *OpenAIResponsesProvider) runResponsesStream(ctx context.Context, params
 		return TurnResponse{}, err
 	}
 	parsed.Thinking = thinkingBuf.String()
+	if src := formatSources(parsed.Citations); src != "" {
+		req.OnDelta(StreamDelta{Kind: DeltaText, Text: src})
+	}
 	return parsed, nil
 }
 
@@ -298,6 +304,14 @@ func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnReque
 			tools = append(tools, tu)
 		}
 		params.Tools = tools
+	}
+	if req.WebSearch {
+		// SDK v1 只内置 web_search_preview 常量；正式版类型名为 "web_search"（网关实测 preview 版不稳定）
+		params.Tools = append(params.Tools, responses.ToolUnionParam{
+			OfWebSearchPreview: &responses.WebSearchToolParam{Type: responses.WebSearchToolType("web_search")},
+		})
+	}
+	if len(params.Tools) > 0 {
 		if req.DisableToolUse {
 			params.ToolChoice = responses.ResponseNewParamsToolChoiceUnion{
 				OfToolChoiceMode: param.NewOpt(responses.ToolChoiceOptionsNone),
@@ -339,7 +353,9 @@ func parseOpenAIResponsesResponse(model, systemPrompt string, r *responses.Respo
 
 	var textParts []string
 	var calls []ToolCall
+	var cites citationCollector
 
+	// web_search_call 是服务端已执行完毕的原生搜索项，不转成本地 ToolCall，只从 url_citation 注解收集来源。
 	for _, item := range r.Output {
 		switch item.Type {
 		case "message":
@@ -347,6 +363,11 @@ func parseOpenAIResponsesResponse(model, systemPrompt string, r *responses.Respo
 			for _, c := range msg.Content {
 				if c.Type == "output_text" && c.Text != "" {
 					textParts = append(textParts, c.Text)
+				}
+				for _, a := range c.Annotations {
+					if a.Type == "url_citation" {
+						cites.add(a.URL, a.Title)
+					}
 				}
 			}
 		case "function_call":
@@ -375,7 +396,8 @@ func parseOpenAIResponsesResponse(model, systemPrompt string, r *responses.Respo
 	}
 
 	return TurnResponse{
-		Text:      strings.Join(textParts, "\n"),
+		Text:      strings.Join(textParts, "\n") + formatSources(cites.cites),
+		Citations: cites.cites,
 		ToolCalls: calls,
 		Usage: NormalizedUsage{
 			UncachedInput: uncached,

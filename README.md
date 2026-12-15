@@ -57,8 +57,16 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
   -p "请按 kb-audit 技能审计知识库文档，并调用 demo MCP 工具计算 uncached=2000, cache_read=6000, output=500 的加权预算"
 ```
 
-### 5. CLI 内置命令
+### 5. 联网搜索与浏览器
+- **原生联网搜索（默认开启，无需额外 API Key）**：在 OpenAI Responses（`web_search`）与 Anthropic（`web_search_20250305`）上直接声明厂商服务端搜索工具，由模型自主决定是否搜索，结果以 `Sources:` 引用列表追加在回答末尾。Chat Completions（如 deepseek）与 Gemini 不支持，会静默忽略。用 `-web-search=false` 或 `/search off` 关闭。
+- **Chrome 浏览器（MCP）**：`mcp.chrome.json` 通过 `npx chrome-devtools-mcp` 启动独立配置的 Chrome（`--isolated`），并用 `allowed_tools` 精选 18 个核心工具（打开页面 / 快照 / 截图 / 点击 / 填表 / 执行脚本 / 网络与控制台）。截图会作为图片附件回传给模型；所有浏览器工具都走审批门禁。
+```bash
+./bin/pagent -provider claude -mcp mcp.chrome.json
+```
+
+### 6. CLI 内置命令
 - `/model <spec>`：会话中途热切换模型，例如 `/model responses`、`/model chat`、`/model claude`、`/model gemini`
+- `/search [on|off]`：查看或切换原生联网搜索
 - `/skills`：查看已发现的渐进式披露 Skill 列表
 - `/tools`：查看按 Prefix Cache 顺序注册的全部本地 + MCP 工具
 - `/usage`：查看会话累计 Token、缓存命中率与加权预算
@@ -85,5 +93,6 @@ pagent/
 ├── skills/                          # 示例 Skills（kb-audit / go-review）
 ├── docs/                            # 架构蓝图与示例 Markdown 知识库（docs/kb/）
 ├── mcp.example.json                 # MCP 配置文件示例
+├── mcp.chrome.json                  # Chrome DevTools MCP 配置（精选浏览器工具白名单）
 └── .env.example
 ```

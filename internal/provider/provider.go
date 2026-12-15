@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"strings"
 )
 
 // Role 表示规范对话历史（Canonical History）中的消息角色。
@@ -239,9 +241,13 @@ type TurnRequest struct {
 	// 相比直接摘掉 Tools：① 请求前缀（system + tools）不变，Prefix Cache 不失效；
 	// ② 模型仍能看到工具 schema，不会因「历史里有工具调用、声明里却没有」而把原生工具调用标记（如 DeepSeek DSML）当正文吐出。
 	DisableToolUse bool
-	MaxTokens      int               // 可选单次输出上限；<=0 时由 Provider 使用安全默认值
-	JSONSchema     *JSONSchemaSpec   // 可选：启用协议级结构化 JSON 输出（如 AI 安全审查官、结构化评估器）
-	OnDelta        func(StreamDelta) // 可选流式回调；非空时各适配器优先走官方 SDK 原生流式接口
+	// WebSearch 为 true 时，在支持的协议上额外声明厂商原生（服务端执行）联网搜索工具：
+	// OpenAI Responses 的 web_search、Anthropic 的 web_search_20250305。搜索由模型自主决定是否调用，
+	// 在厂商服务端完成，不产生需要本地执行/审批的 ToolCall；不支持的协议（Chat Completions、Gemini）静默忽略。
+	WebSearch  bool
+	MaxTokens  int               // 可选单次输出上限；<=0 时由 Provider 使用安全默认值
+	JSONSchema *JSONSchemaSpec   // 可选：启用协议级结构化 JSON 输出（如 AI 安全审查官、结构化评估器）
+	OnDelta    func(StreamDelta) // 可选流式回调；非空时各适配器优先走官方 SDK 原生流式接口
 }
 
 // dropTruncatedToolCalls 处理「输出被 max_tokens 截断」时的工具调用，防止 Agent 以残缺参数执行工具：
@@ -272,10 +278,67 @@ func dropTruncatedToolCalls(calls []ToolCall, truncated bool) ([]ToolCall, StopR
 	return nil, StopMaxTokens, true
 }
 
+// Citation 是原生联网搜索返回的引用来源。
+type Citation struct {
+	URL   string
+	Title string
+}
+
+// WebSearchCapable 由支持原生联网搜索的 Provider 实现，供 CLI 展示能力与提示。
+type WebSearchCapable interface {
+	SupportsWebSearch() bool
+}
+
+// SupportsWebSearch 判断 Provider 是否支持原生联网搜索。
+func SupportsWebSearch(p Provider) bool {
+	ws, ok := p.(WebSearchCapable)
+	return ok && ws.SupportsWebSearch()
+}
+
+// formatSources 将去重后的引用来源格式化为追加在正文末尾的 Markdown 列表（无引用时返回空串）。
+// 来源写入正文（而非仅存于元数据）使其进入 Canonical History：跨协议切换后模型依然能看到并继续打开这些 URL。
+func formatSources(cites []Citation) string {
+	if len(cites) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\nSources:")
+	for _, c := range cites {
+		title := strings.TrimSpace(c.Title)
+		if title == "" {
+			title = c.URL
+		}
+		fmt.Fprintf(&b, "\n- [%s](%s)", title, c.URL)
+	}
+	return b.String()
+}
+
+// citationCollector 按首次出现顺序收集去重的引用来源。
+type citationCollector struct {
+	seen  map[string]bool
+	cites []Citation
+}
+
+func (c *citationCollector) add(url, title string) {
+	url = strings.TrimSpace(url)
+	if url == "" {
+		return
+	}
+	if c.seen == nil {
+		c.seen = make(map[string]bool)
+	}
+	if c.seen[url] {
+		return
+	}
+	c.seen[url] = true
+	c.cites = append(c.cites, Citation{URL: url, Title: title})
+}
+
 // TurnResponse 是 Provider 归一化后的统一单步响应。
 type TurnResponse struct {
 	Text         string
-	Thinking     string // 可选：模型本步产生的思考摘要/推理文本（仅用于观测，不写入对话正文）
+	Citations    []Citation // 原生联网搜索的引用来源（已以 Sources 列表形式追加到 Text 末尾）
+	Thinking     string     // 可选：模型本步产生的思考摘要/推理文本（仅用于观测，不写入对话正文）
 	ToolCalls    []ToolCall
 	Usage        NormalizedUsage
 	StopReason   StopReason

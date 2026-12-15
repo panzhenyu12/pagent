@@ -336,7 +336,7 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	if n := len(cfg.sess.History()); n > 0 {
 		welcome += fmt.Sprintf("\n↺ Resumed %d canonical message(s) from %s.", n, cfg.sessionPath)
 	}
-	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /skills · /tools · /approvals · /usage · /history · /compact · /clear · /reset · /help · /exit"
+	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /search [on|off] · /skills · /tools · /approvals · /usage · /history · /compact · /clear · /reset · /help · /exit"
 	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: welcome})
 	return m
 }
@@ -911,6 +911,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 				"Slash Commands:",
 				"  /model <spec>      Hot-switch provider (responses, chat, claude, gemini, responses:gpt-6.3-astra)",
 				"  /mode <mode>       Switch approval mode: ask | auto | yolo (accept all) | readonly (plan)",
+				"  /search [on|off]   Toggle provider-native web search (responses / claude only)",
 				"  /skills            Show discovered progressive-disclosure skills",
 				"  /tools             Show registered local + MCP tools with risk level in Prefix-Cache order",
 				"  /approvals [clear] Inspect or revoke AllowSession approval rules",
@@ -924,6 +925,16 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 				"Approval Card: [Y]/Enter allow once · [A] allow session · [N] deny · [R] deny with reason · Esc cancel turn",
 			}, "\n"),
 		})
+	case "/search":
+		if len(fields) >= 2 {
+			on, err := parseOnOff(fields[1])
+			if err != nil {
+				m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Invalid Value", text: err.Error(), isError: true})
+				return nil, false
+			}
+			m.cfg.sess.SetWebSearch(on)
+		}
+		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: webSearchStatus(m.cfg.sess)})
 	case "/mode":
 		if len(fields) < 2 {
 			m.blocks = append(m.blocks, chatBlock{
@@ -1165,8 +1176,8 @@ func (m tuiModel) renderHeader() string {
 		renderModeBadge(m.cfg.sess.ApprovalMode()),
 		stateBadge,
 	)
-	right := styleDim.Render(fmt.Sprintf("skills:%d · mcp:%d · msgs:%d",
-		len(m.cfg.skills), m.cfg.mcpCount, len(m.cfg.sess.History())))
+	right := styleDim.Render(fmt.Sprintf("%sskills:%d · mcp:%d · msgs:%d",
+		webSearchBadge(m.cfg.sess), len(m.cfg.skills), m.cfg.mcpCount, len(m.cfg.sess.History())))
 
 	innerW := max(20, m.width-4)
 	gap := max(2, innerW-lipgloss.Width(left)-lipgloss.Width(right))
@@ -1425,4 +1436,12 @@ func runBubbleTeaTUI(cfg tuiConfig, bridge *tuiBridge) error {
 	bridge.attach(prog)
 	_, err := prog.Run()
 	return err
+}
+
+// webSearchBadge 在顶栏右侧提示原生联网搜索是否实际生效。
+func webSearchBadge(sess *agent.Session) string {
+	if sess.WebSearchEnabled() && provider.SupportsWebSearch(sess.Provider()) {
+		return "🌐 web · "
+	}
+	return ""
 }

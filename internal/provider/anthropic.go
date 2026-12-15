@@ -59,6 +59,12 @@ func NewAnthropicProvider(cfg AnthropicConfig) (*AnthropicProvider, error) {
 func (p *AnthropicProvider) Name() string  { return "anthropic" }
 func (p *AnthropicProvider) Model() string { return p.model }
 
+// SupportsWebSearch 表示 Anthropic Messages 协议支持服务端 web_search_20250305。
+func (p *AnthropicProvider) SupportsWebSearch() bool { return true }
+
+// anthropicWebSearchMaxUses 限制单次请求内服务端搜索次数，控制费用与延迟。
+const anthropicWebSearchMaxUses = 5
+
 // Complete 将规范 TurnRequest 翻译为 Claude Messages 请求并归一化响应。
 // 当 req.OnDelta 非空时自动切换为官方 SDK 原生 SSE 流式接口，实时回调 thinking_delta 与 text_delta。
 func (p *AnthropicProvider) Complete(ctx context.Context, req TurnRequest) (TurnResponse, error) {
@@ -116,6 +122,9 @@ func (p *AnthropicProvider) completeStreaming(ctx context.Context, params anthro
 		return TurnResponse{}, err
 	}
 	parsed.Thinking = thinkingBuf.String()
+	if src := formatSources(parsed.Citations); src != "" {
+		req.OnDelta(StreamDelta{Kind: DeltaText, Text: src})
+	}
 	return parsed, nil
 }
 
@@ -240,6 +249,14 @@ func buildAnthropicParams(model string, req TurnRequest) (anthropic.MessageNewPa
 			tools = append(tools, anthropic.ToolUnionParam{OfTool: tp})
 		}
 		params.Tools = tools
+	}
+	if req.WebSearch {
+		// 服务端工具追加在函数工具之后，保持既有前缀稳定
+		params.Tools = append(params.Tools, anthropic.ToolUnionParam{
+			OfWebSearchTool20250305: &anthropic.WebSearchTool20250305Param{MaxUses: param.NewOpt(int64(anthropicWebSearchMaxUses))},
+		})
+	}
+	if len(params.Tools) > 0 {
 		if req.DisableToolUse {
 			none := anthropic.NewToolChoiceNoneParam()
 			params.ToolChoice = anthropic.ToolChoiceUnionParam{OfNone: &none}
@@ -268,13 +285,21 @@ func parseAnthropicResponse(model, systemPrompt string, msg *anthropic.Message) 
 
 	var textParts []string
 	var calls []ToolCall
+	var cites citationCollector
 
+	// server_tool_use / web_search_tool_result 是服务端已执行完毕的原生搜索块，
+	// 不转成本地 ToolCall（无需执行与配对），只从 text 块的 citations 中收集来源。
 	for _, block := range msg.Content {
 		switch block.Type {
 		case "text":
 			tb := block.AsText()
 			if tb.Text != "" {
 				textParts = append(textParts, tb.Text)
+			}
+			for _, c := range tb.Citations {
+				if c.Type == "web_search_result_location" {
+					cites.add(c.URL, c.Title)
+				}
 			}
 		case "tool_use":
 			tu := block.AsToolUse()
@@ -290,20 +315,24 @@ func parseAnthropicResponse(model, systemPrompt string, msg *anthropic.Message) 
 		}
 	}
 
-	calls, stopReason, decided := dropTruncatedToolCalls(calls, msg.StopReason == anthropic.StopReasonMaxTokens)
+	// pause_turn：服务端工具循环达到迭代上限被暂停，按截断处理交由上层自动续写
+	truncated := msg.StopReason == anthropic.StopReasonMaxTokens || msg.StopReason == anthropic.StopReasonPauseTurn
+	calls, stopReason, decided := dropTruncatedToolCalls(calls, truncated)
 	if !decided {
 		stopReason = StopOther
 		switch msg.StopReason {
 		case anthropic.StopReasonEndTurn:
 			stopReason = StopEndTurn
-		case anthropic.StopReasonMaxTokens:
+		case anthropic.StopReasonMaxTokens, anthropic.StopReasonPauseTurn:
 			stopReason = StopMaxTokens
 		}
 	}
 
 	// Anthropic 账单规则：InputTokens 不含缓存读写，必须与 CacheRead / CacheWrite 独立相加
 	return TurnResponse{
-		Text:      strings.Join(textParts, "\n"),
+		// Anthropic 会在引用处把一段话拆成多个 text 块，直接拼接才能还原原文（与流式 text_delta 一致）
+		Text:      strings.Join(textParts, "") + formatSources(cites.cites),
+		Citations: cites.cites,
 		ToolCalls: calls,
 		Usage: NormalizedUsage{
 			UncachedInput: int(msg.Usage.InputTokens),

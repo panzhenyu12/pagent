@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
@@ -54,8 +55,10 @@ type SessionConfig struct {
 	MaxOutputTokens int
 	// MaxContinuations 是输出被 max_tokens 截断后每次提问最多自动续写的次数（0 取默认值 2，<0 关闭续写）。
 	MaxContinuations int
-	OnEvent          func(TurnEvent)
-	OnDelta          func(provider.StreamDelta) // 可选：实时接收模型思考与正文流式增量
+	// WebSearch 启用厂商原生联网搜索（仅 OpenAI Responses / Anthropic 生效，其余协议忽略）；可运行中通过 SetWebSearch 切换。
+	WebSearch bool
+	OnEvent   func(TurnEvent)
+	OnDelta   func(provider.StreamDelta) // 可选：实时接收模型思考与正文流式增量
 }
 
 // Session 代表外层人机多轮会话，持久持有规范历史、ArtifactStore、JSONL 账本以及当前活跃 Provider。
@@ -82,6 +85,7 @@ type Session struct {
 	lastInputTokens  int
 	maxOutputTokens  int
 	maxContinuations int
+	webSearch        atomic.Bool
 }
 
 // NewSession 创建或从 JSONL 恢复一个会话。
@@ -111,6 +115,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		onDelta:       cfg.OnDelta,
 	}
 	s.maxOutputTokens = cfg.MaxOutputTokens
+	s.webSearch.Store(cfg.WebSearch)
 	switch {
 	case cfg.MaxContinuations == 0:
 		s.maxContinuations = DefaultMaxContinuations
@@ -244,6 +249,16 @@ func (s *Session) ApprovalMode() ApprovalMode {
 		return ModeAsk
 	}
 	return s.approvalGate.Mode()
+}
+
+// WebSearchEnabled 返回是否开启了原生联网搜索开关（是否实际生效取决于当前 Provider 是否支持）。
+func (s *Session) WebSearchEnabled() bool {
+	return s.webSearch.Load()
+}
+
+// SetWebSearch 运行中切换原生联网搜索开关。
+func (s *Session) SetWebSearch(on bool) {
+	s.webSearch.Store(on)
 }
 
 // SetApprovalMode 运行中动态切换当前会话的审批模式（ask | auto | yolo | readonly）。

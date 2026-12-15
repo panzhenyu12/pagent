@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "chrome": {
+      "command": "npx",
+      "args": ["-y", "chrome-devtools-mcp@latest", "--isolated", "--no-usage-statistics"],
+      "allowed_tools": [
+        "list_pages",
+        "new_page",
+        "select_page",
+        "close_page",
+        "navigate_page",
+        "wait_for",
+        "take_snapshot",
+        "take_screenshot",
+        "click",
+        "fill",
+        "fill_form",
+        "hover",
+        "press_key",
+        "handle_dialog",
+        "evaluate_script",
+        "list_network_requests",
+        "get_network_request",
+        "list_console_messages"
+      ]
+    }
+  }
+}

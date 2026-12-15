@@ -25,7 +25,8 @@ Working principles:
 1. Prefer checking INDEX.md or using rg_search first, then read exact line ranges with read_file instead of guessing.
 2. If a tool output is truncated with an artifact_id, use read_artifact(artifact_id, start_line, end_line) to inspect only the lines you need.
 3. Use write_file and exec carefully inside the workspace root when the task calls for creating/editing files or running commands.
-4. Answer concisely and cite concrete file paths and line numbers when answering from documentation or code.`
+4. Answer concisely and cite concrete file paths and line numbers when answering from documentation or code.
+5. If a web search tool is available, use it for recent events, release versions, or external documentation, and cite the source URLs. If browser tools (mcp__chrome__*) are available, use them to open pages, inspect rendered content, or interact with web apps: call list_pages first to get a pageId, prefer take_snapshot over screenshots for reading page text, and use element uids from the latest snapshot for click/fill.`
 
 func main() {
 	var (
@@ -39,6 +40,7 @@ func main() {
 		budget       = flag.Float64("budget", 1_000_000, "max weighted token budget per turn")
 		maxRepeat    = flag.Int("max-repeat", 4, "max identical tool calls per turn before LoopGuard blocks")
 		maxTokens    = flag.Int("max-tokens", 0, "max output tokens per model call (0 = provider default, e.g. 8192 for claude)")
+		webSearch    = flag.Bool("web-search", true, "enable the provider's native server-side web search (OpenAI Responses / Anthropic only; toggle with /search)")
 		maxContinue  = flag.Int("max-continue", agent.DefaultMaxContinuations, "auto-continue attempts when a reply is cut off by max tokens (0 = disable)")
 		autoCompact  = flag.Int("auto-compact", 0, "auto-compact context threshold in tokens (0 = manual /compact only)")
 		oneShot      = flag.String("p", "", "run a single prompt non-interactively and exit")
@@ -191,6 +193,7 @@ func main() {
 		Compaction: agent.CompactionConfig{
 			MaxContextTokens: *autoCompact,
 		},
+		WebSearch:        *webSearch,
 		OnEvent:          onEvent,
 		MaxOutputTokens:  *maxTokens,
 		MaxContinuations: continuationsFlag(*maxContinue),
@@ -289,7 +292,17 @@ func handleCommand(
 		ui.PrintInfo("bye!")
 		return true
 	case "/help":
-		ui.PrintInfo("Commands: /model <spec> | /mode <ask|auto|yolo|readonly> | /skills | /tools | /approvals [clear] | /usage | /history | /compact | /reset | /exit")
+		ui.PrintInfo("Commands: /model <spec> | /mode <ask|auto|yolo|readonly> | /search [on|off] | /skills | /tools | /approvals [clear] | /usage | /history | /compact | /reset | /exit")
+	case "/search":
+		if len(fields) >= 2 {
+			on, err := parseOnOff(fields[1])
+			if err != nil {
+				ui.PrintError(err)
+				return false
+			}
+			sess.SetWebSearch(on)
+		}
+		ui.PrintInfo(webSearchStatus(sess))
 	case "/mode":
 		if len(fields) < 2 {
 			ui.PrintInfo(fmt.Sprintf("current approval mode: %s (options: ask | auto | yolo | readonly)", sess.ApprovalMode()))
@@ -360,4 +373,28 @@ func continuationsFlag(n int) int {
 		return -1
 	}
 	return n
+}
+
+// parseOnOff 解析 /search 等开关命令参数。
+func parseOnOff(v string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "on", "true", "1", "yes":
+		return true, nil
+	case "off", "false", "0", "no":
+		return false, nil
+	}
+	return false, fmt.Errorf("expected on|off, got %q", v)
+}
+
+// webSearchStatus 描述原生联网搜索开关及当前 Provider 是否支持。
+func webSearchStatus(sess *agent.Session) string {
+	p := sess.Provider()
+	switch {
+	case !sess.WebSearchEnabled():
+		return "web search: off (use /search on)"
+	case provider.SupportsWebSearch(p):
+		return fmt.Sprintf("web search: on — native server-side search via %s (%s)", p.Name(), p.Model())
+	default:
+		return fmt.Sprintf("web search: on, but %s has no native search — switch with /model responses or /model claude", p.Name())
+	}
 }

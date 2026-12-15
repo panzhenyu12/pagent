@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -49,7 +50,7 @@ func TestBridge_StdioDemoServerAndAllowlist(t *testing.T) {
 	if !ok {
 		t.Fatalf("mcp__demo__calc_budget not found in registry")
 	}
-	out, err := def.Handler(ctx, json.RawMessage(`{"uncached_input":1000,"cache_read":3000,"output":200}`))
+	out, _, err := def.RichHandler(ctx, json.RawMessage(`{"uncached_input":1000,"cache_read":3000,"output":200}`))
 	if err != nil {
 		t.Fatalf("call calc_budget failed: %v", err)
 	}
@@ -136,13 +137,13 @@ func TestBridge_StreamableHTTPAndErrorPropagation(t *testing.T) {
 	}
 
 	echoDef, _ := reg.Get("mcp__remote__echo")
-	out, err := echoDef.Handler(ctx, json.RawMessage(`{}`))
+	out, _, err := echoDef.RichHandler(ctx, json.RawMessage(`{}`))
 	if err != nil || out != "hello from http mcp" {
 		t.Fatalf("unexpected echo result: out=%q err=%v", out, err)
 	}
 
 	failDef, _ := reg.Get("mcp__remote__fail")
-	if _, err := failDef.Handler(ctx, json.RawMessage(`{}`)); err == nil || !strings.Contains(err.Error(), "upstream failure") {
+	if _, _, err := failDef.RichHandler(ctx, json.RawMessage(`{}`)); err == nil || !strings.Contains(err.Error(), "upstream failure") {
 		t.Fatalf("expected isError propagated as Go error, got %v", err)
 	}
 }
@@ -156,5 +157,29 @@ func TestParseSSEResponse_HandlesLargePayloadOver64KB(t *testing.T) {
 	}
 	if !strings.Contains(string(res), bigText[:64]) || len(res) < 150*1024 {
 		t.Fatalf("unexpected decoded payload length: %d", len(res))
+	}
+}
+
+// 回归：MCP 图片内容（如 chrome-devtools take_screenshot）解码为多模态附件，超限/损坏降级为文字说明。
+func TestParseToolCallResult_ImagesBecomeAttachments(t *testing.T) {
+	png := []byte("\x89PNG\r\n\x1a\nfake")
+	raw := json.RawMessage(`{"content":[
+		{"type":"text","text":"Took a screenshot"},
+		{"type":"image","data":"` + base64.StdEncoding.EncodeToString(png) + `","mimeType":"image/png"},
+		{"type":"image","data":"!!!not-base64","mimeType":"image/png"}
+	]}`)
+	text, atts, err := parseToolCallResult("take_screenshot", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(atts) != 1 || atts[0].MIMEType != "image/png" || atts[0].Kind != "image" || string(atts[0].Data) != string(png) {
+		t.Fatalf("unexpected attachments: %+v", atts)
+	}
+	if !strings.Contains(text, "Took a screenshot") || !strings.Contains(text, "[image attached: image/png") || !strings.Contains(text, "invalid base64") {
+		t.Fatalf("unexpected text: %s", text)
+	}
+
+	if _, _, err := parseToolCallResult("x", json.RawMessage(`{"isError":true,"content":[{"type":"text","text":"boom"}]}`)); err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("expected isError to surface, got %v", err)
 	}
 }

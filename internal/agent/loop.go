@@ -351,6 +351,8 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, l
 
 	req.OnDelta = s.onDelta
 	req.MaxTokens = s.maxOutputTokens
+	// 原生联网搜索：收尾总结（DisableToolUse）时不再搜索，避免熔断后继续产生搜索费用
+	req.WebSearch = s.webSearch.Load() && !req.DisableToolUse
 	resp, err := s.provider.Complete(ctx, req)
 	if err != nil {
 		return provider.TurnResponse{}, err

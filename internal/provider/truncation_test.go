@@ -136,3 +136,103 @@ func mustUnmarshal(t *testing.T, raw string, v any) {
 		t.Fatalf("unmarshal fixture: %v", err)
 	}
 }
+
+// 回归：WebSearch 开关在 Responses / Anthropic 上追加原生搜索工具（排在函数工具之后保护前缀缓存），
+// 在 Chat / Gemini 上静默忽略；收尾 DisableToolUse 时 tool_choice=none 仍生效。
+func TestWebSearch_NativeToolDeclared(t *testing.T) {
+	req := TurnRequest{Tools: sampleTools(), Messages: []Message{NewUserMessage("最新 Go 版本？")}, WebSearch: true}
+
+	resp, err := buildOpenAIResponsesParams("gpt-6.3-astra", false, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(resp.Tools)
+	if !strings.HasSuffix(string(b), `{"type":"web_search"}]`) {
+		t.Fatalf("responses: web_search must be appended last, got %s", b)
+	}
+
+	anth, err := buildAnthropicParams("claude-sonnet-5-5", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ = json.Marshal(anth.Tools)
+	if !strings.Contains(string(b), `"type":"web_search_20250305"`) || !strings.Contains(string(b), `"max_uses":5`) {
+		t.Fatalf("anthropic: missing web_search_20250305, got %s", b)
+	}
+
+	// 无函数工具时也能单独声明搜索
+	only, err := buildAnthropicParams("claude-sonnet-5-5", TurnRequest{Messages: req.Messages, WebSearch: true})
+	if err != nil || len(only.Tools) != 1 {
+		t.Fatalf("anthropic: expected search-only tools, got %d (%v)", len(only.Tools), err)
+	}
+
+	chat, err := buildOpenAIChatParams("deepseek-flash", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(chat); strings.Contains(string(b), "web_search") {
+		t.Fatalf("chat must ignore WebSearch: %s", b)
+	}
+}
+
+// 回归：原生搜索的服务端块不转成本地 ToolCall，引用来源去重后以 Sources 列表追加到正文。
+func TestWebSearch_CitationsParsedNotToolCalls(t *testing.T) {
+	t.Run("anthropic", func(t *testing.T) {
+		var msg anthropic.Message
+		mustUnmarshal(t, `{"id":"m1","type":"message","role":"assistant","model":"m","stop_reason":"end_turn",
+			"content":[
+				{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"go release"}},
+				{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","url":"https://go.dev/doc/devel/release","title":"Release History","encrypted_content":"x"}]},
+				{"type":"text","text":"最新稳定版是 ","citations":null},
+				{"type":"text","text":"Go 1.27.5","citations":[{"type":"web_search_result_location","url":"https://go.dev/doc/devel/release","title":"Release History","encrypted_index":"e","cited_text":"go1.27.5"}]},
+				{"type":"text","text":"。","citations":[{"type":"web_search_result_location","url":"https://go.dev/doc/devel/release","title":"Release History","encrypted_index":"e","cited_text":"dup"}]}
+			],
+			"usage":{"input_tokens":10,"output_tokens":5,"server_tool_use":{"web_search_requests":1}}}`, &msg)
+		resp, err := parseAnthropicResponse("m", "", &msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(resp.ToolCalls) != 0 || resp.StopReason != StopEndTurn {
+			t.Fatalf("server tool blocks must not become ToolCalls: %+v stop=%s", resp.ToolCalls, resp.StopReason)
+		}
+		want := "最新稳定版是 Go 1.27.5。\n\nSources:\n- [Release History](https://go.dev/doc/devel/release)"
+		if resp.Text != want || len(resp.Citations) != 1 {
+			t.Fatalf("got text=%q cites=%+v", resp.Text, resp.Citations)
+		}
+	})
+
+	t.Run("anthropic_pause_turn", func(t *testing.T) {
+		var msg anthropic.Message
+		mustUnmarshal(t, `{"id":"m2","type":"message","role":"assistant","model":"m","stop_reason":"pause_turn",
+			"content":[{"type":"server_tool_use","id":"srvtoolu_2","name":"web_search","input":{"query":"q"}}],
+			"usage":{"input_tokens":1,"output_tokens":1}}`, &msg)
+		resp, err := parseAnthropicResponse("m", "", &msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StopReason != StopMaxTokens || len(resp.ToolCalls) != 0 {
+			t.Fatalf("pause_turn must map to StopMaxTokens for auto-continue, got %s", resp.StopReason)
+		}
+	})
+
+	t.Run("openai_responses", func(t *testing.T) {
+		var r responses.Response
+		mustUnmarshal(t, `{"id":"r1","object":"response","model":"m","status":"completed",
+			"output":[
+				{"type":"web_search_call","id":"ws_1","status":"completed","action":{"type":"search","query":"go release"}},
+				{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Go 1.27.5 is latest.",
+					"annotations":[{"type":"url_citation","url":"https://go.dev/doc/devel/release","title":"Release History","start_index":0,"end_index":9}]}]}
+			],
+			"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}`, &r)
+		resp, err := parseOpenAIResponsesResponse("m", "", &r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(resp.ToolCalls) != 0 || resp.StopReason != StopEndTurn {
+			t.Fatalf("web_search_call must not become ToolCall: %+v", resp.ToolCalls)
+		}
+		if !strings.HasSuffix(resp.Text, "Sources:\n- [Release History](https://go.dev/doc/devel/release)") {
+			t.Fatalf("missing sources: %q", resp.Text)
+		}
+	})
+}
