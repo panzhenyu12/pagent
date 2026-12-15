@@ -131,6 +131,7 @@ type chatBlock struct {
 	kind      blockKind
 	title     string
 	text      string
+	rawMd     string // 原始 Markdown 文本（仅 blkAssistant 在 glamourize 前保存），供 resize 时重渲使用
 	step      int
 	tools     []agent.ToolEventItem
 	done      bool
@@ -1184,24 +1185,27 @@ func (m *tuiModel) renderMarkdown(text string) string {
 }
 
 // glamourizeBlocks 把 fromIdx 起所有已完成未渲染的 blkAssistant block 原地替换为 glamour 渲染结果。
+// 渲染前先把原始 Markdown 存入 rawMd，供窗口缩放时重渲使用。
 func (m *tuiModel) glamourizeBlocks(fromIdx int) {
 	for i := fromIdx; i < len(m.blocks); i++ {
 		b := &m.blocks[i]
 		if b.kind == blkAssistant && b.done && !b.glamoured && strings.TrimSpace(b.text) != "" {
-			b.text = m.renderMarkdown(b.text)
+			b.rawMd = b.text // 保存原始 Markdown，text 即将被覆盖
+			b.text = m.renderMarkdown(b.rawMd)
 			b.glamoured = true
 		}
 	}
 }
 
-// reglamourizeAll 在窗口宽度变化时清掉所有 glamoured block 的标记并重新渲染。
+// reglamourizeAll 在窗口宽度变化时从原始 rawMd 重新渲染所有已 glamour 的 block，避免对已含 ANSI 码的 text 二次渲染。
 func (m *tuiModel) reglamourizeAll() {
 	for i := range m.blocks {
-		if m.blocks[i].glamoured {
-			m.blocks[i].glamoured = false
+		b := &m.blocks[i]
+		if b.glamoured && strings.TrimSpace(b.rawMd) != "" {
+			b.text = m.renderMarkdown(b.rawMd)
+			// glamoured 保持 true，不清标记
 		}
 	}
-	m.glamourizeBlocks(0)
 }
 
 func (m *tuiModel) appendStreamBlock(kind blockKind, chunk string) {
