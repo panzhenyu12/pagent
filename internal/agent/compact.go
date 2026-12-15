@@ -26,7 +26,7 @@ Be dense, factual, and omit conversational filler.`
 type CompactionConfig struct {
 	MaxContextTokens   int     // 模型的上下文预算参考值（<=0 表示关闭自动压缩，仍可手动调用 Compact）
 	TriggerRatio       float64 // 触发自动压缩的比例（默认 0.75）
-	KeepRecentMessages int     // 压缩时尽量保留最近多少条完整消息（默认 4）
+	KeepRecentMessages int     // 压缩时尽量保留最近多少条完整消息（默认 8，覆盖两个完整 turn）
 }
 
 // DefaultCompactionConfig 返回默认压缩配置（默认关闭自动触发，由调用方按模型窗口显式开启；手动 /compact 始终可用）。
@@ -34,7 +34,7 @@ func DefaultCompactionConfig() CompactionConfig {
 	return CompactionConfig{
 		MaxContextTokens:   0,
 		TriggerRatio:       0.75,
-		KeepRecentMessages: 4,
+		KeepRecentMessages: 8,
 	}
 }
 
@@ -43,7 +43,7 @@ func (c CompactionConfig) withDefaults() CompactionConfig {
 		c.TriggerRatio = 0.75
 	}
 	if c.KeepRecentMessages <= 0 {
-		c.KeepRecentMessages = 4
+		c.KeepRecentMessages = 8
 	}
 	return c
 }
@@ -103,7 +103,7 @@ func CompactHistory(ctx context.Context, p provider.Provider, history []provider
 		return CompactionResult{}, fmt.Errorf("provider is nil")
 	}
 	if keepRecent <= 0 {
-		keepRecent = 4
+		keepRecent = 8
 	}
 	splitIdx := findSafeSplitIndex(history, keepRecent)
 	if splitIdx <= 0 {

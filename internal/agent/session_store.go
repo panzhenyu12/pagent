@@ -25,6 +25,10 @@ const (
 	EventUsage      EventType = "usage"
 	EventCompaction EventType = "compaction"
 	EventReset      EventType = "reset"
+	// EventSnapshot 在 Compact() 成功后追加，完整序列化当前压缩后的 history。
+	// LoadEvents 加载时直接定位到文件中最后一条 EventSnapshot，从它开始回放，
+	// 跳过之前所有旧事件，使启动成本从 O(全部历史) 降为 O(当前 history + snapshot 后的新事件)。
+	EventSnapshot EventType = "snapshot"
 )
 
 // SessionEvent 是写入 JSONL 的单行事件信封。
@@ -39,6 +43,8 @@ type SessionEvent struct {
 	Usage        *provider.NormalizedUsage `json:"usage,omitempty"`
 	DroppedCount int                       `json:"dropped_count,omitempty"`
 	Summary      string                    `json:"summary,omitempty"`
+	// Snapshot 仅在 EventSnapshot 事件中非空，存储完整压缩后的 Canonical History。
+	Snapshot []provider.Message `json:"snapshot,omitempty"`
 }
 
 // SessionStore 管理单个会话的追加写 JSONL 持久化文件。
@@ -153,7 +159,60 @@ func (s *SessionStore) LoadEvents() ([]SessionEvent, error) {
 }
 
 // LoadSessionEvents 读取指定路径的 JSONL 会话事件列表。
+// 若文件中存在 EventSnapshot 事件，只返回最后一条 snapshot 及其之后的事件，
+// 跳过之前所有旧 message/usage/compaction，使回放成本从 O(全部历史) 降为 O(当前 history)。
 func LoadSessionEvents(path string) ([]SessionEvent, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("open session log %q: %w", path, err)
+	}
+	defer f.Close()
+
+	var allEvents []SessionEvent
+	scanner := bufio.NewScanner(f)
+	// 放宽单行上限到 16MB，snapshot 行可能较大（含完整 history 序列化）
+	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
+
+	lineNo := 0
+	var lastBadLineErr error
+	for scanner.Scan() {
+		lineNo++
+		raw := strings.TrimSpace(scanner.Text())
+		if raw == "" {
+			continue
+		}
+		if lastBadLineErr != nil {
+			return nil, lastBadLineErr
+		}
+		var ev SessionEvent
+		if err := json.Unmarshal([]byte(raw), &ev); err != nil {
+			lastBadLineErr = fmt.Errorf("corrupt session event at line %d: %w", lineNo, err)
+			continue
+		}
+		allEvents = append(allEvents, ev)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("scan session log: %w", err)
+	}
+
+	// 找最后一条 snapshot 事件，从它开始截取（跳过之前所有旧事件）
+	snapshotIdx := -1
+	for i := len(allEvents) - 1; i >= 0; i-- {
+		if allEvents[i].Type == EventSnapshot {
+			snapshotIdx = i
+			break
+		}
+	}
+	if snapshotIdx >= 0 {
+		return allEvents[snapshotIdx:], nil
+	}
+	return allEvents, nil
+}
+// loadAllSessionEvents 读取全部事件，不做 snapshot 截取，供测试和 /recompact 使用。
+func loadAllSessionEvents(path string) ([]SessionEvent, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -165,9 +224,7 @@ func LoadSessionEvents(path string) ([]SessionEvent, error) {
 
 	var events []SessionEvent
 	scanner := bufio.NewScanner(f)
-	// 放宽单行上限到 4MB，防止较大 tool_result 触发默认 64KB 限制
-	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
-
+	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	lineNo := 0
 	var lastBadLineErr error
 	for scanner.Scan() {
@@ -176,7 +233,6 @@ func LoadSessionEvents(path string) ([]SessionEvent, error) {
 		if raw == "" {
 			continue
 		}
-		// 若上一行损坏但后面还有有效行，说明文件中间已损坏，直接报错
 		if lastBadLineErr != nil {
 			return nil, lastBadLineErr
 		}
@@ -190,7 +246,6 @@ func LoadSessionEvents(path string) ([]SessionEvent, error) {
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("scan session log: %w", err)
 	}
-	// 若只有最后一行半截残缺（lastBadLineErr != nil），容忍忽略，保留前面所有完整事件
 	return events, nil
 }
 
@@ -239,6 +294,12 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 			history = healDanglingToolCalls(history)
 			if ev.DroppedCount > 0 && ev.DroppedCount <= len(history) {
 				history = buildCompactedHistory(ev.Summary, history[ev.DroppedCount:])
+			}
+		case EventSnapshot:
+			// snapshot 直接替换 history（usage 从快照后的事件重新累计，快照前的已包含在内）
+			if len(ev.Snapshot) > 0 {
+				history = make([]provider.Message, len(ev.Snapshot))
+				copy(history, ev.Snapshot)
 			}
 		case EventReset:
 			history = nil

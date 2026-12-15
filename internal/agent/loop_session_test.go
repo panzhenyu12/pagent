@@ -516,21 +516,27 @@ func TestCompaction_ManualPersistAndAutoTrigger(t *testing.T) {
 	}
 
 	// 验证 JSONL 文件里原始消息事件全部保留，且重放后恢复成完全一致的 6 条压缩后历史
-	events, err := LoadSessionEvents(logPath)
+	// 用 loadAllSessionEvents 绕过 snapshot 截取，验证完整文件内容
+	events, err := loadAllSessionEvents(logPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var msgEvents, compactEvents int
+	var msgEvents, compactEvents, snapshotEvents int
 	for _, ev := range events {
-		if ev.Type == EventMessage {
+		switch ev.Type {
+		case EventMessage:
 			msgEvents++
-		}
-		if ev.Type == EventCompaction {
+		case EventCompaction:
 			compactEvents++
+		case EventSnapshot:
+			snapshotEvents++
 		}
 	}
 	if msgEvents != 8 || compactEvents != 1 {
 		t.Fatalf("expected 8 raw message events + 1 compaction event in JSONL, got msg=%d compact=%d", msgEvents, compactEvents)
+	}
+	if snapshotEvents != 1 {
+		t.Fatalf("expected 1 snapshot event after compaction, got %d", snapshotEvents)
 	}
 	_, replayedHistory, _ := ReplaySessionEvents(events)
 	if len(replayedHistory) != 6 {

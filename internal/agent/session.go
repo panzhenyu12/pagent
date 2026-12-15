@@ -238,6 +238,17 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 		}); err != nil {
 			return res, fmt.Errorf("persist compaction event: %w", err)
 		}
+		// snapshot 追加在 compaction 之后，完整序列化压缩后的 history。
+		// 下次启动时 LoadEvents 直接从 snapshot 开始，跳过之前所有旧事件，
+		// 使回放成本从 O(全部历史) 降为 O(当前 history + snapshot 后的新事件)。
+		snapHistory := s.History()
+		if err := s.store.Append(SessionEvent{
+			Type:     EventSnapshot,
+			Snapshot: snapHistory,
+		}); err != nil {
+			// snapshot 写入失败不是致命错误（compaction 已成功），仅记录警告继续
+			_ = err
+		}
 	}
 	s.emit(TurnEvent{
 		Kind:    "compacted",

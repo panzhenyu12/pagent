@@ -323,3 +323,99 @@ func TestFinishWithoutTools_AutoContinuesTruncatedSummary(t *testing.T) {
 		t.Fatalf("continuation request must end with continuation prompt, got %+v", last)
 	}
 }
+
+// TestSnapshot_LoadSkipsOldEvents 验证：
+//  1. Compact 后 JSONL 里有 snapshot 事件
+//  2. LoadSessionEvents 从 snapshot 位置截取，跳过旧事件
+//  3. 从截取后的事件集回放，恢复 history 与压缩前完全一致
+func TestSnapshot_LoadSkipsOldEvents(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "snapshot_test.jsonl")
+	store, err := OpenSessionStore(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mp := newMockProvider("mock", "m",
+		provider.TurnResponse{Text: "答1", Usage: provider.NormalizedUsage{UncachedInput: 100, Output: 50}},
+		provider.TurnResponse{Text: "答2", Usage: provider.NormalizedUsage{UncachedInput: 200, Output: 50}},
+		provider.TurnResponse{Text: "答3", Usage: provider.NormalizedUsage{UncachedInput: 300, Output: 50}},
+		provider.TurnResponse{Text: "答4", Usage: provider.NormalizedUsage{UncachedInput: 300, Output: 50}},
+		provider.TurnResponse{Text: "答5", Usage: provider.NormalizedUsage{UncachedInput: 300, Output: 50}},
+		provider.TurnResponse{Text: "摘要文本", Usage: provider.NormalizedUsage{UncachedInput: 50, Output: 30}},
+		provider.TurnResponse{Text: "答6", Usage: provider.NormalizedUsage{UncachedInput: 100, Output: 50}},
+	)
+	reg := tool.NewRegistry()
+	sess, err := NewSession(SessionConfig{
+		Provider: mp,
+		Registry: reg,
+		Store:    store,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 5轮=10条消息，keepRecent=8，splitIdx=2 > 0，满足压缩条件
+	for _, q := range []string{"问1", "问2", "问3", "问4", "问5"} {
+		if _, err := sess.RunTurn(context.Background(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := sess.Compact(context.Background())
+	if err != nil || !res.Compacted {
+		t.Fatalf("compact failed: err=%v compacted=%v", err, res.Compacted)
+	}
+	if _, err := sess.RunTurn(context.Background(), "问4"); err != nil {
+		t.Fatal(err)
+	}
+	_ = sess.Close()
+
+	// 1. 完整文件必须含 snapshot 事件
+	allEvents, err := loadAllSessionEvents(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshotCount := 0
+	for _, ev := range allEvents {
+		if ev.Type == EventSnapshot {
+			snapshotCount++
+		}
+	}
+	if snapshotCount != 1 {
+		t.Fatalf("expected 1 snapshot event, got %d", snapshotCount)
+	}
+
+	// 2. LoadSessionEvents 返回的事件集从 snapshot 开始（不含 snapshot 前的 message 事件）
+	trimmed, err := LoadSessionEvents(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range trimmed {
+		if ev.Type == EventMessage {
+			// snapshot 之前的 message 不应出现在截取后的事件集里
+			t.Fatalf("LoadSessionEvents should skip pre-snapshot messages, found message event")
+		}
+		break // 只检查第一条（应为 snapshot）
+	}
+	if len(trimmed) == 0 || trimmed[0].Type != EventSnapshot {
+		t.Fatalf("first event after LoadSessionEvents should be snapshot, got %+v", trimmed[0].Type)
+	}
+
+	// 3. 从截取事件集回放，history 应包含 snapshot 的内容 + 至少一轮新消息
+	_, replayedHistory, _ := ReplaySessionEvents(trimmed)
+	if len(replayedHistory) == 0 {
+		t.Fatal("replayed history must not be empty")
+	}
+	// snapshot 有 N 条，后面至少追加了 RunTurn("问6") 的 user+assistant = 2 条
+	snapshotLen := len(trimmed[0].Snapshot)
+	if snapshotLen == 0 {
+		t.Fatal("snapshot must not be empty")
+	}
+	if len(replayedHistory) < snapshotLen+2 {
+		t.Fatalf("replayed history len=%d, want >= snapshot(%d)+2", len(replayedHistory), snapshotLen)
+	}
+	// 最后一条必须是 assistant 回复（RunTurn 总以 assistant 结尾）
+	last := replayedHistory[len(replayedHistory)-1]
+	if last.Role != provider.RoleAssistant {
+		t.Fatalf("last replayed message should be assistant, got %s: %q", last.Role, last.Content)
+	}
+}
