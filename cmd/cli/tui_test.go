@@ -1,13 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/term"
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
@@ -157,5 +162,152 @@ func TestSplitDroppedAttachment(t *testing.T) {
 		if gotPath != tc.wantPath || gotPrompt != tc.wantPrompt {
 			t.Fatalf("splitDroppedAttachment(%q) = (%q, %q), want (%q, %q)", tc.in, gotPath, gotPrompt, tc.wantPath, tc.wantPrompt)
 		}
+	}
+}
+
+func TestIMECursorCoordsAndWriter(t *testing.T) {
+	reg := tool.NewRegistry()
+	sess, err := agent.NewSession(agent.SessionConfig{
+		Provider: stubProvider{name: "openai_responses", model: "gpt-6.3-astra"},
+		Registry: reg,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m := newTUIModel(tuiConfig{
+		rootCtx: context.Background(),
+		sess:    sess,
+		reg:     reg,
+		rootDir: ".",
+	})
+
+	// 1. 窗口初始化：32 行高 -> header(3) + viewport(25) + input top border(1) + content(1) = row 30
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 32})
+	m = updated.(tuiModel)
+	_ = m.View()
+
+	col, row, ok := m.imeCursor.Get()
+	if !ok || col != 5 || row != 30 {
+		t.Fatalf("empty input cursor = (%d, %d, %v), want (5, 30, true)", col, row, ok)
+	}
+
+	// 2. 输入中文宽字符 "你好"（显示宽度 4）-> col = 5 + 4 = 9
+	m.input.SetValue("你好")
+	m.input.CursorEnd()
+	_ = m.View()
+	col, row, ok = m.imeCursor.Get()
+	if !ok || col != 9 || row != 30 {
+		t.Fatalf("CJK input cursor = (%d, %d, %v), want (9, 30, true)", col, row, ok)
+	}
+
+	// 3. 左移 1 个字符到 "你|好" -> col = 5 + 2 = 7
+	m.input.SetCursor(1)
+	_ = m.View()
+	col, row, ok = m.imeCursor.Get()
+	if !ok || col != 7 || row != 30 {
+		t.Fatalf("mid-CJK input cursor = (%d, %d, %v), want (7, 30, true)", col, row, ok)
+	}
+
+	// 4. 超长中文文本不得把输入框撑折成多行，且光标列保持在输入框内
+	m.input.SetValue(strings.Repeat("你好世界", 40))
+	m.input.CursorEnd()
+	if h := lipgloss.Height(m.renderInput()); h != 3 {
+		t.Fatalf("expected input box height to remain 3 for long CJK input, got %d", h)
+	}
+	_ = m.View()
+	col, row, ok = m.imeCursor.Get()
+	if !ok || row != 30 || col < 5 || col > m.width-2 {
+		t.Fatalf("overflow CJK cursor = (%d, %d, %v), want row=30 col in [5,%d]", col, row, ok, m.width-2)
+	}
+
+	// 5. imeCursorWriter 必须替换 Bubble Tea flush() 末尾的底部 CUP，且返回原始 len(p)
+	var buf bytes.Buffer
+	state := &imeCursorState{}
+	state.Set(9, 30, true)
+	w := &imeCursorWriter{out: &buf, state: state}
+
+	frame := []byte(ansi.CursorHomePosition + "line1\r\nline2" + ansi.CursorPosition(0, 32))
+	n, err := w.Write(frame)
+	if err != nil {
+		t.Fatalf("Write(frame) error: %v", err)
+	}
+	if n != len(frame) {
+		t.Fatalf("Write(frame) returned n=%d, want len(frame)=%d", n, len(frame))
+	}
+	wantFrame := ansi.CursorHomePosition + "line1\r\nline2" + ansi.CursorPosition(9, 30)
+	if buf.String() != wantFrame {
+		t.Fatalf("rewritten frame = %q, want %q", buf.String(), wantFrame)
+	}
+
+	// 6. 非渲染帧的控制序列（enter/exit alt-screen、单条 CursorHomePosition）原样透传
+	buf.Reset()
+	for _, ctrl := range []string{ansi.SetAltScreenSaveCursorMode, ansi.CursorHomePosition, ansi.ResetAltScreenSaveCursorMode} {
+		n, err := w.Write([]byte(ctrl))
+		if err != nil || n != len(ctrl) {
+			t.Fatalf("Write(%q) = (%d, %v)", ctrl, n, err)
+		}
+	}
+	wantCtrl := ansi.SetAltScreenSaveCursorMode + ansi.CursorHomePosition + ansi.ResetAltScreenSaveCursorMode
+	if buf.String() != wantCtrl {
+		t.Fatalf("control sequences = %q, want %q", buf.String(), wantCtrl)
+	}
+
+	// 7. 编译期 + 运行期验证 imeTTYWriter 满足 Bubble Tea 所需的 term.File 接口
+	var _ term.File = newIMETTYWriter(os.Stdout, state)
+}
+
+func TestIMECursorWriter_EndToEndWithBubbleTeaRenderer(t *testing.T) {
+	reg := tool.NewRegistry()
+	sess, err := agent.NewSession(agent.SessionConfig{
+		Provider: stubProvider{name: "openai_responses", model: "gpt-6.3-astra"},
+		Registry: reg,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m := newTUIModel(tuiConfig{
+		rootCtx: context.Background(),
+		sess:    sess,
+		reg:     reg,
+		rootDir: ".",
+	})
+
+	var out bytes.Buffer
+	imeOut := &imeCursorWriter{out: &out, state: m.imeCursor}
+	prog := tea.NewProgram(
+		m,
+		tea.WithInput(nil),
+		tea.WithOutput(imeOut),
+		tea.WithAltScreen(),
+		tea.WithoutSignals(),
+	)
+
+	done := make(chan error, 1)
+	go func() {
+		_, runErr := prog.Run()
+		done <- runErr
+	}()
+
+	// 发送窗口尺寸与中文字符，等待真实 standardRenderer.flush() 渲染后退出
+	prog.Send(tea.WindowSizeMsg{Width: 100, Height: 32})
+	time.Sleep(60 * time.Millisecond)
+	prog.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("你好")})
+	time.Sleep(80 * time.Millisecond)
+	prog.Send(tea.QuitMsg{})
+
+	if err := <-done; err != nil {
+		t.Fatalf("prog.Run() error: %v", err)
+	}
+
+	rendered := out.String()
+	wantCursor := ansi.CursorPosition(9, 30)
+	if !strings.Contains(rendered, wantCursor) {
+		t.Fatalf("expected Bubble Tea rendered output to contain IME cursor sequence %q", wantCursor)
+	}
+	bottomLeft := ansi.CursorPosition(0, 32)
+	if strings.Contains(rendered, bottomLeft) {
+		t.Fatalf("expected Bubble Tea bottom-left cursor reset %q to be stripped from alt-screen frames", bottomLeft)
 	}
 }

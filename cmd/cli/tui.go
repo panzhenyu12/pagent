@@ -1,17 +1,22 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
@@ -129,6 +134,100 @@ type tuiModel struct {
 
 	cmdHistory []string
 	historyPos int
+
+	// imeCursor 与 imeCursorWriter 共享实时输入框光标坐标（1-based），
+	// 用于在 Bubble Tea v1 standardRenderer.flush() 把终端硬件光标重置到屏幕左下角后，
+	// 重新把真实终端光标放回输入框内，确保中文 IME 预编辑文本和候选词弹窗准确跟随输入位置。
+	imeCursor *imeCursorState
+}
+
+// imeCursorState 保存最新一帧计算出的 1-based 终端光标坐标。
+type imeCursorState struct {
+	mu     sync.RWMutex
+	col    int
+	row    int
+	active bool
+}
+
+func (s *imeCursorState) Set(col, row int, active bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.col = col
+	s.row = row
+	s.active = active
+	s.mu.Unlock()
+}
+
+func (s *imeCursorState) Get() (col, row int, active bool) {
+	if s == nil {
+		return 0, 0, false
+	}
+	s.mu.RLock()
+	col, row, active = s.col, s.row, s.active
+	s.mu.RUnlock()
+	return col, row, active
+}
+
+// imeCursorWriter 包装 Bubble Tea 的渲染输出：
+// Bubble Tea v1 的 standardRenderer.flush() 在 alt-screen 模式下每帧末尾都会无条件追加
+// ansi.CursorPosition(0, len(newLines))，把真实终端光标移动到最后一行第 1 列（状态栏左下角），
+// 从而覆盖 View() 内任何光标定位序列并导致 IME 候选框/拼音落在底部状态栏。
+// 本包装器在整帧写入终端前，将末尾的 CUP 序列替换为输入框内的精确光标坐标。
+type imeCursorWriter struct {
+	out   io.Writer
+	state *imeCursorState
+}
+
+func (w *imeCursorWriter) Write(p []byte) (int, error) {
+	if w.state != nil && bytes.HasPrefix(p, []byte(ansi.CursorHomePosition)) && len(p) > len(ansi.CursorHomePosition) {
+		if col, row, ok := w.state.Get(); ok {
+			body := trimTrailingCUP(p)
+			seq := ansi.CursorPosition(col, row)
+			out := make([]byte, 0, len(body)+len(seq))
+			out = append(out, body...)
+			out = append(out, seq...)
+			if _, err := w.out.Write(out); err != nil {
+				return 0, err
+			}
+			return len(p), nil
+		}
+	}
+	return w.out.Write(p)
+}
+
+// trimTrailingCUP 若 p 以 ANSI CUP 序列（ESC [ <digits/;>* H）结尾则将其裁掉，避免光标先跳到底部再跳回。
+func trimTrailingCUP(p []byte) []byte {
+	if len(p) < 3 || p[len(p)-1] != 'H' {
+		return p
+	}
+	i := len(p) - 2
+	for i >= 0 && ((p[i] >= '0' && p[i] <= '9') || p[i] == ';') {
+		i--
+	}
+	if i >= 1 && p[i] == '[' && p[i-1] == '\x1b' {
+		return p[:i-1]
+	}
+	return p
+}
+
+// imeTTYWriter 嵌入 *os.File 以保持 term.File（Fd/Read/Close）接口能力，
+// 确保 Bubble Tea 的 TTY 检测、SIGWINCH 窗口尺寸查询与终端状态恢复不受影响。
+type imeTTYWriter struct {
+	*os.File
+	ime *imeCursorWriter
+}
+
+func newIMETTYWriter(f *os.File, state *imeCursorState) *imeTTYWriter {
+	return &imeTTYWriter{
+		File: f,
+		ime:  &imeCursorWriter{out: f, state: state},
+	}
+}
+
+func (w *imeTTYWriter) Write(p []byte) (int, error) {
+	return w.ime.Write(p)
 }
 
 var (
@@ -161,6 +260,8 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	ti.CharLimit = 8192
 	ti.Prompt = "❯ "
 	ti.PromptStyle = styleCaret
+	// 使用静态光标避免空闲时每 530ms 触发一次整行重绘，防止中文 IME 选词期间预编辑文本抖动。
+	_ = ti.Cursor.SetMode(cursor.CursorStatic)
 
 	sp := spinner.New()
 	sp.Spinner = spinner.Dot
@@ -173,6 +274,7 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 		state:      stateIdle,
 		activeIdx:  -1,
 		historyPos: -1,
+		imeCursor:  &imeCursorState{},
 	}
 
 	welcome := fmt.Sprintf("Session %s ready (root: %s · skills: %d · mcp tools: %d).",
@@ -186,7 +288,7 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 }
 
 func (m tuiModel) Init() tea.Cmd {
-	return tea.Batch(textinput.Blink, m.spinner.Tick)
+	return m.spinner.Tick
 }
 
 func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -396,19 +498,67 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m tuiModel) View() string {
 	if !m.ready {
+		m.imeCursor.Set(1, 1, false)
 		return "\n  Initializing pagent TUI..."
 	}
 
 	header := m.renderHeader()
+	vpView := m.viewport.View()
 	inputView := m.renderInput()
 	status := m.renderStatusBar()
 
-	return lipgloss.JoinVertical(lipgloss.Left,
+	view := lipgloss.JoinVertical(lipgloss.Left,
 		header,
-		m.viewport.View(),
+		vpView,
 		inputView,
 		status,
 	)
+
+	col, row := m.imeCursorCoords(header, vpView, view)
+	m.imeCursor.Set(col, row, true)
+	return view
+}
+
+// imeCursorCoords 计算输入框当前光标在终端屏幕中的 1-based (col, row) 坐标。
+func (m tuiModel) imeCursorCoords(header, vpView, fullView string) (col, row int) {
+	// CUP 坐标从 1 开始；输入框正文行位于 header + viewport + 输入框上边框(1) 之后。
+	row = lipgloss.Height(header) + lipgloss.Height(vpView) + 2
+	if totalLines := lipgloss.Height(fullView); m.height > 0 && totalLines > m.height {
+		row -= totalLines - m.height
+	}
+	if row < 1 {
+		row = 1
+	}
+	if m.height > 0 && row > m.height {
+		row = m.height
+	}
+
+	// 输入框左侧包含：左边框(1) + 左内边距(1) + Prompt 宽度；
+	// 1-based 列号 = 1 + 1 + 1 + PromptWidth + 可见前缀宽度。
+	value := []rune(m.input.Value())
+	pos := m.input.Position()
+	if pos < 0 {
+		pos = 0
+	}
+	if pos > len(value) {
+		pos = len(value)
+	}
+	prefix := value[:pos]
+	maxPrefixW := m.input.Width
+	if maxPrefixW <= 0 {
+		maxPrefixW = max(12, m.width-7)
+	}
+	for len(prefix) > 0 && lipgloss.Width(string(prefix)) > maxPrefixW {
+		prefix = prefix[1:]
+	}
+	col = 3 + lipgloss.Width(m.input.Prompt) + lipgloss.Width(string(prefix))
+	if col < 1 {
+		col = 1
+	}
+	if maxCol := m.width - 2; maxCol >= 1 && col > maxCol {
+		col = maxCol
+	}
+	return col, row
 }
 
 func (m *tuiModel) resizeLayout() {
@@ -426,11 +576,11 @@ func (m *tuiModel) resizeLayout() {
 		m.viewport.Width = vpWidth
 		m.viewport.Height = vpHeight
 	}
-	// The input box has two border columns and two padding columns.
-	// Keep textinput.Width equal to the actual inner width; being two cells
-	// narrower makes wide CJK/IME text wrap/clip before the visible border and
-	// makes the candidate/cursor position appear shifted.
-	m.input.Width = max(16, m.width-6)
+	// tuiInputBox 外宽为 m.width（Width(m.width-2) + 左右边框 2），内部扣除左右 Padding(0,1) 后
+	// 可用内容宽为 m.width-4。bubbles/textinput 渲染宽度 = Prompt(2) + input.Width + 尾部光标占位(1)，
+	// 因此将 input.Width 设为 innerContentWidth - PromptWidth - 1 (= m.width-7)，确保永不折行。
+	innerContentW := max(20, m.width-2) - 2
+	m.input.Width = max(12, innerContentW-lipgloss.Width(m.input.Prompt)-1)
 }
 
 // splitDroppedAttachment 解析终端拖入的文件路径（兼容单/双引号及 macOS 反斜杠空格转义），
@@ -916,8 +1066,10 @@ func tickElapsedCmd() tea.Cmd {
 
 func runBubbleTeaTUI(cfg tuiConfig, bridge *tuiBridge) error {
 	model := newTUIModel(cfg)
+	out := newIMETTYWriter(os.Stdout, model.imeCursor)
 	prog := tea.NewProgram(
 		model,
+		tea.WithOutput(out),
 		tea.WithAltScreen(),
 		tea.WithMouseCellMotion(),
 	)
