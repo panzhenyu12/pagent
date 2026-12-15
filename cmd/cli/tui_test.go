@@ -117,8 +117,9 @@ func TestBubbleTeaTUI_StateStreamingToolsAndThinkingToggle(t *testing.T) {
 	}
 
 	view := m.View()
+	plainView := ansi.Strip(view)
 	for _, want := range []string{"gpt-6.3-astra", "Planning lookup...", "read_file", "认证超时是 30s。", "IDLE"} {
-		if !strings.Contains(view, want) {
+		if !strings.Contains(plainView, want) {
 			t.Fatalf("expected View() to contain %q\nview:\n%s", want, view)
 		}
 	}

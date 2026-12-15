@@ -167,8 +167,11 @@ type tuiModel struct {
 	hideThinking bool
 
 	blocks     []chatBlock
-	activeIdx  int // 当前正在流式追加的 block 索引，-1 表示无
-	activeKind blockKind
+	activeIdx        int // 当前正在流式追加的 block 索引，-1 表示无
+	activeKind       blockKind
+	turnBlockStart   int // 本轮第一个流式 block 的索引（用于 glamourize），-1 表示本轮无流式
+	glamourWidth     int // 上次构建 glamourRenderer 时的宽度，宽度变化时重建
+	glamourRenderer  *glamour.TermRenderer // 按宽度缓存的 renderer，nil 表示尚未初始化
 
 	cmdHistory []string
 	historyPos int
@@ -339,7 +342,8 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 		reasonInput: ri,
 		spinner:     sp,
 		state:       stateIdle,
-		activeIdx:   -1,
+		activeIdx:        -1,
+		turnBlockStart:   -1,
 		historyPos:  -1,
 		imeCursor:   &imeCursorState{},
 	}
@@ -366,6 +370,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		m.resizeLayout()
+		// 窗口宽度变化时清掉缓存 renderer 并重新 glamourize 所有已渲染 block
+		m.glamourRenderer = nil
+		m.reglamourizeAll()
 		m.syncViewport(true)
 		return m, nil
 
@@ -532,9 +539,18 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.input.Focus()
 		m.state = stateIdle
 		m.statusText = ""
-		turnBlockStart := m.activeIdx // 本轮流式 block 起始位置（-1 表示无流式）
+		// 使用本轮第一个流式 block 的索引（由 appendStreamBlock 记录），而非最后一个
+		glamourFrom := m.turnBlockStart
 		m.activeIdx = -1
 		m.activeKind = ""
+		m.turnBlockStart = -1
+
+		// 把本轮所有未完成的流式 blkAssistant block 标记为 done
+		for i := 0; i < len(m.blocks); i++ {
+			if m.blocks[i].kind == blkAssistant && !m.blocks[i].done && !m.blocks[i].glamoured {
+				m.blocks[i].done = true
+			}
+		}
 		m.resizeLayout()
 
 		if msg.err != nil {
@@ -559,9 +575,8 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			})
 		}
 		// 把本轮所有已完成的 blkAssistant block 渲染为 glamour Markdown
-		glamourFrom := 0
-		if turnBlockStart >= 0 {
-			glamourFrom = turnBlockStart
+		if glamourFrom < 0 {
+			glamourFrom = 0
 		}
 		m.glamourizeBlocks(glamourFrom)
 		m.syncViewport(true)
@@ -1146,25 +1161,29 @@ func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
 }
 
 // renderMarkdown 在 turn 完成后把 Markdown 文本渲染为终端富文本。
-// 宽度从当前 viewport 读取；glamour 渲染失败时原样返回原文（降级安全）。
+// 使用 WithStandardStyle(DarkStyle) 而非 WithAutoStyle，避免 OSC 11 终端颜色查询（默认 5s 超时会阻塞输入）。
+// 按宽度缓存 renderer：宽度不变时复用，避免每次重建；渲染失败降级为原文。
 func (m *tuiModel) renderMarkdown(text string) string {
 	width := max(40, m.viewport.Width-4)
-	r, err := glamour.NewTermRenderer(
-		glamour.WithAutoStyle(),
-		glamour.WithWordWrap(width),
-	)
-	if err != nil {
-		return text
+	if m.glamourRenderer == nil || m.glamourWidth != width {
+		r, err := glamour.NewTermRenderer(
+			glamour.WithStandardStyle("dark"),
+			glamour.WithWordWrap(width),
+		)
+		if err != nil {
+			return text
+		}
+		m.glamourRenderer = r
+		m.glamourWidth = width
 	}
-	out, err := r.Render(text)
+	out, err := m.glamourRenderer.Render(text)
 	if err != nil {
 		return text
 	}
 	return strings.TrimRight(out, "\n")
 }
 
-// glamourizeBlocks 把本轮所有已完成的 blkAssistant block 原地替换为 glamour 渲染结果。
-// 仅处理 done=true 且尚未渲染过（glamoured=false）的 block，流式阶段原文不受影响。
+// glamourizeBlocks 把 fromIdx 起所有已完成未渲染的 blkAssistant block 原地替换为 glamour 渲染结果。
 func (m *tuiModel) glamourizeBlocks(fromIdx int) {
 	for i := fromIdx; i < len(m.blocks); i++ {
 		b := &m.blocks[i]
@@ -1175,6 +1194,16 @@ func (m *tuiModel) glamourizeBlocks(fromIdx int) {
 	}
 }
 
+// reglamourizeAll 在窗口宽度变化时清掉所有 glamoured block 的标记并重新渲染。
+func (m *tuiModel) reglamourizeAll() {
+	for i := range m.blocks {
+		if m.blocks[i].glamoured {
+			m.blocks[i].glamoured = false
+		}
+	}
+	m.glamourizeBlocks(0)
+}
+
 func (m *tuiModel) appendStreamBlock(kind blockKind, chunk string) {
 	if m.activeIdx >= 0 && m.activeKind == kind && m.activeIdx < len(m.blocks) {
 		m.blocks[m.activeIdx].text += chunk
@@ -1183,6 +1212,10 @@ func (m *tuiModel) appendStreamBlock(kind blockKind, chunk string) {
 	m.blocks = append(m.blocks, chatBlock{kind: kind, text: chunk})
 	m.activeIdx = len(m.blocks) - 1
 	m.activeKind = kind
+	// 记录本轮第一个流式 block 的起始位置，供 tuiTurnDone 时 glamourize 使用
+	if m.turnBlockStart < 0 {
+		m.turnBlockStart = m.activeIdx
+	}
 }
 
 func (m *tuiModel) lastBlockHasAssistantText() bool {
