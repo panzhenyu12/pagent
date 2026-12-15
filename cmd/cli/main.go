@@ -66,15 +66,10 @@ func main() {
 	envCfg := provider.ReadEnvConfig()
 
 	// MCP 配置解析优先级：-mcp 显式参数 > PAGENT_MCP_CONFIG（本地 .env / ~/.config/pagent/.env）。
-	// 若均未提供且工作目录存在 ./mcp.json，则回退自动加载，免去每次都要传 -mcp 的负担。
+	// 注意：不做工作目录自动探测 — CWD 下的 mcp.json 若非本人所有会引发任意命令执行风险。
 	mcpPath := strings.TrimSpace(*mcpConfig)
 	if mcpPath == "" {
 		mcpPath = strings.TrimSpace(os.Getenv("PAGENT_MCP_CONFIG"))
-	}
-	if mcpPath == "" {
-		if st, err := os.Stat(filepath.Join(".", "mcp.json")); err == nil && !st.IsDir() {
-			mcpPath = filepath.Join(".", "mcp.json")
-		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
