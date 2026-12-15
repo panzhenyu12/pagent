@@ -25,7 +25,7 @@ type LoopGuardConfig struct {
 func DefaultLoopGuardConfig() LoopGuardConfig {
 	return LoopGuardConfig{
 		MaxSteps:          50,
-		MaxWeightedBudget: 1_000_000,
+		MaxWeightedBudget: 5_000_000,
 		ReserveRatio:      0.15,
 		MaxRepeatCalls:    2,
 		Weights:           provider.DefaultUsageWeights(),

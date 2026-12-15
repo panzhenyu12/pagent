@@ -37,7 +37,7 @@ func main() {
 		sessionPath  = flag.String("session", "", "optional JSONL file path for append-only session persistence & resume")
 		envPath      = flag.String("env", ".env", "path to .env file")
 		maxSteps     = flag.Int("max-steps", 50, "max model steps per user turn")
-		budget       = flag.Float64("budget", 1_000_000, "max weighted token budget per turn")
+		budget       = flag.Float64("budget", 5_000_000, "max weighted token budget per turn")
 		maxRepeat    = flag.Int("max-repeat", 4, "max identical tool calls per turn before LoopGuard blocks")
 		maxTokens    = flag.Int("max-tokens", 0, "max output tokens per model call (0 = provider default, e.g. 8192 for claude)")
 		webSearch    = flag.Bool("web-search", true, "enable the provider's native server-side web search (OpenAI Responses / Anthropic only; toggle with /search)")
@@ -64,6 +64,18 @@ func main() {
 		_ = provider.LoadEnvFile(filepath.Join(home, ".config", "pagent", ".env"))
 	}
 	envCfg := provider.ReadEnvConfig()
+
+	// MCP 配置解析优先级：-mcp 显式参数 > PAGENT_MCP_CONFIG（本地 .env / ~/.config/pagent/.env）。
+	// 若均未提供且工作目录存在 ./mcp.json，则回退自动加载，免去每次都要传 -mcp 的负担。
+	mcpPath := strings.TrimSpace(*mcpConfig)
+	if mcpPath == "" {
+		mcpPath = strings.TrimSpace(os.Getenv("PAGENT_MCP_CONFIG"))
+	}
+	if mcpPath == "" {
+		if st, err := os.Stat(filepath.Join(".", "mcp.json")); err == nil && !st.IsDir() {
+			mcpPath = filepath.Join(".", "mcp.json")
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -110,12 +122,12 @@ func main() {
 	// 2. 启动期桥接 MCP 工具（按 Server/Tool 稳定排序一次性注册，自动享有 OutputGuard/LoopGuard）
 	var mcpMgr *mcp.Manager
 	var mcpToolNames []string
-	if strings.TrimSpace(*mcpConfig) != "" {
+	if mcpPath != "" {
 		dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		mcpMgr, mcpToolNames, err = mcp.LoadAndBridge(dialCtx, *mcpConfig, reg, artifacts, guardCfg)
+		mcpMgr, mcpToolNames, err = mcp.LoadAndBridge(dialCtx, mcpPath, reg, artifacts, guardCfg)
 		cancel()
 		if err != nil {
-			ui.PrintError(fmt.Errorf("load mcp %q failed: %w", *mcpConfig, err))
+			ui.PrintError(fmt.Errorf("load mcp %q failed: %w", mcpPath, err))
 			os.Exit(1)
 		}
 		defer mcpMgr.Close()
