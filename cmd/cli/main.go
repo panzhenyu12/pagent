@@ -41,6 +41,7 @@ func main() {
 		maxRepeat    = flag.Int("max-repeat", 4, "max identical tool calls per turn before LoopGuard blocks")
 		maxTokens    = flag.Int("max-tokens", 0, "max output tokens per model call (0 = provider default, e.g. 8192 for claude)")
 		webSearch    = flag.Bool("web-search", true, "enable the provider's native server-side web search (OpenAI Responses / Anthropic only; toggle with /search)")
+		thinking     = flag.String("thinking", "", "extended thinking level: off | auto | low | medium | high (default auto — provider decides)")
 		maxContinue  = flag.Int("max-continue", agent.DefaultMaxContinuations, "auto-continue attempts when a reply is cut off by max tokens (0 = disable)")
 		autoCompact  = flag.Int("auto-compact", 0, "auto-compact context threshold in tokens (0 = manual /compact only)")
 		oneShot      = flag.String("p", "", "run a single prompt non-interactively and exit")
@@ -194,6 +195,7 @@ func main() {
 			MaxContextTokens: *autoCompact,
 		},
 		WebSearch:        *webSearch,
+		ThinkingLevel:    parseThinkingLevel(*thinking),
 		OnEvent:          onEvent,
 		MaxOutputTokens:  *maxTokens,
 		MaxContinuations: continuationsFlag(*maxContinue),
@@ -388,6 +390,22 @@ func parseOnOff(v string) (bool, error) {
 
 // webSearchStatus 描述原生联网搜索开关及当前 Provider 是否支持。
 // firstNonEmptyStr 返回第一个非空字符串，供 tui.go 中构建 model picker 预设列表使用。
+// parseThinkingLevel 把 CLI 字符串映射为 provider.ThinkingLevel（非法值静默降级为 auto）。
+func parseThinkingLevel(s string) provider.ThinkingLevel {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "off":
+		return provider.ThinkingOff
+	case "low":
+		return provider.ThinkingLow
+	case "medium":
+		return provider.ThinkingMedium
+	case "high":
+		return provider.ThinkingHigh
+	default:
+		return provider.ThinkingAuto
+	}
+}
+
 func firstNonEmptyStr(vals ...string) string {
 	for _, v := range vals {
 		if strings.TrimSpace(v) != "" {

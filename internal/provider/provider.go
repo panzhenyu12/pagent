@@ -232,22 +232,36 @@ type JSONSchemaSpec struct {
 	Strict bool            // 是否启用严格 Schema 校验
 }
 
+// ThinkingLevel 控制模型扩展思考（Extended Thinking / Reasoning）的开启档位。
+// 各 provider 映射规则：
+//   - Anthropic      : off → 不加 ThinkingConfig；其余 → ThinkingConfig{Type:"enabled", BudgetTokens: N}
+//   - OpenAI Responses: off → Reasoning{Effort:""}；low/auto → "low"；medium → "medium"；high → "high"
+//   - Gemini          : off → ThinkingConfig{ThinkingBudget:-1}；low→512；medium→8192；high→24576；auto→0（模型自决）
+//   - OpenAI Chat     : 无原生支持，忽略
+type ThinkingLevel string
+
+const (
+	ThinkingOff    ThinkingLevel = "off"    // 关闭扩展思考
+	ThinkingAuto   ThinkingLevel = "auto"   // 由模型自主决定思考量（provider 默认行为）
+	ThinkingLow    ThinkingLevel = "low"    // 低预算（快速/省钱）
+	ThinkingMedium ThinkingLevel = "medium" // 中等预算
+	ThinkingHigh   ThinkingLevel = "high"   // 高预算（深度推理）
+)
+
 // TurnRequest 是 Agent 内层循环发往任意 Provider 的统一请求。
 type TurnRequest struct {
 	SystemPrompt string     // 顶层系统提示词
 	Messages     []Message  // 完整的规范对话历史（不可在 Provider 内原地修改）
 	Tools        []ToolSpec // 有序工具声明切片；为空时表示不声明任何工具
 	// DisableToolUse 为 true 时保留 Tools 声明但强制 tool_choice=none（用于熔断收尾 / 输出续写）。
-	// 相比直接摘掉 Tools：① 请求前缀（system + tools）不变，Prefix Cache 不失效；
-	// ② 模型仍能看到工具 schema，不会因「历史里有工具调用、声明里却没有」而把原生工具调用标记（如 DeepSeek DSML）当正文吐出。
 	DisableToolUse bool
-	// WebSearch 为 true 时，在支持的协议上额外声明厂商原生（服务端执行）联网搜索工具：
-	// OpenAI Responses 的 web_search、Anthropic 的 web_search_20250305。搜索由模型自主决定是否调用，
-	// 在厂商服务端完成，不产生需要本地执行/审批的 ToolCall；不支持的协议（Chat Completions、Gemini）静默忽略。
+	// WebSearch 为 true 时，在支持的协议上额外声明厂商原生（服务端执行）联网搜索工具。
 	WebSearch  bool
 	MaxTokens  int               // 可选单次输出上限；<=0 时由 Provider 使用安全默认值
-	JSONSchema *JSONSchemaSpec   // 可选：启用协议级结构化 JSON 输出（如 AI 安全审查官、结构化评估器）
-	OnDelta    func(StreamDelta) // 可选流式回调；非空时各适配器优先走官方 SDK 原生流式接口
+	JSONSchema *JSONSchemaSpec   // 可选：启用协议级结构化 JSON 输出
+	OnDelta    func(StreamDelta) // 可选流式回调
+	// ThinkingLevel 控制扩展思考档位；零值（""）等同于 ThinkingAuto，各 provider 保持现有默认行为。
+	ThinkingLevel ThinkingLevel
 }
 
 // dropTruncatedToolCalls 处理「输出被 max_tokens 截断」时的工具调用，防止 Agent 以残缺参数执行工具：

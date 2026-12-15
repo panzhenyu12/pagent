@@ -100,10 +100,19 @@ func (p *OpenAIResponsesProvider) Complete(ctx context.Context, req TurnRequest)
 }
 
 func (p *OpenAIResponsesProvider) completeStreaming(ctx context.Context, params responses.ResponseNewParams, req TurnRequest) (TurnResponse, error) {
-	// 启用思考摘要流式返回（若下游模型不支持，自动降级重试）
-	params.Reasoning = shared.ReasoningParam{
-		Summary: shared.ReasoningSummaryAuto,
+	// 启用思考摘要流式返回，并按 ThinkingLevel 设置 Effort（若下游模型不支持，自动降级重试）
+	reasoningParam := shared.ReasoningParam{Summary: shared.ReasoningSummaryAuto}
+	switch req.ThinkingLevel {
+	case ThinkingLow:
+		reasoningParam.Effort = shared.ReasoningEffortLow
+	case ThinkingMedium:
+		reasoningParam.Effort = shared.ReasoningEffortMedium
+	case ThinkingHigh:
+		reasoningParam.Effort = shared.ReasoningEffortHigh
+	case ThinkingOff:
+		reasoningParam = shared.ReasoningParam{} // 关闭 reasoning summary
 	}
+	params.Reasoning = reasoningParam
 	resp, err := p.runResponsesStream(ctx, params, req)
 	if err != nil && !param.IsOmitted(params.PreviousResponseID) && strings.Contains(err.Error(), "previous_response_id") {
 		p.enableChaining.Store(false)

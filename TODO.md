@@ -27,15 +27,10 @@
 - [x] **Bubble Tea TUI 审批弹窗与 CLI 多模式策略**：在 `cmd/cli/tui.go` 实现内嵌审批卡片（支持 `[Y]/Enter` 允许一次、`[A]` 本会话放行、`[N]` 拒绝、`[R]` 附中文理由拒绝、`Esc` 取消本轮）与 `/approvals [clear]`；支持 4 档热切换审批模式（`ask` / `auto` / `yolo` / `readonly`，可通过 `-mode`、`/mode` 或 `Shift+Tab` 切换，顶栏实时展示徽章），其中 `auto` 由无工具独立 AI 安全审查官配合四协议原生 Structured JSON Output（`TurnRequest.JSONSchema`，含中转网关自动降级与硬红线兜底）完成自动判别与升级人工。
 - [ ] **服务端强制参数绑定 & 间接 Prompt 注入隔离**（后续扩展）：梳理外部数据驱动工具调用时的边界测试。
 
-### 🎨 P1：TUI Markdown 富文本渲染（Glamour）
+### ✅ P1：TUI Markdown 富文本渲染（Glamour）+ 思考档位控制【已完成】
 
-- [ ] 引入 `github.com/charmbracelet/glamour`，在流式输出期间保持零延迟原文增量，单轮完成（`tuiTurnDone`）后原地将 `Assistant` 块渲染为带语法高亮、表格对齐和标题层级的终端 Markdown（并随窗口 `WindowSizeMsg` 自适应宽度）。
-- [ ] **思考档位控制（Thinking Budget）**：在 `TurnRequest` 加 `ThinkingLevel`（`off / auto / low / medium / high`），各 provider 映射到各家原生参数：
-  - Anthropic：`ThinkingConfig{Type: "enabled", BudgetTokens: N}`
-  - OpenAI Responses：`Reasoning{Effort: "low|medium|high"}`
-  - Gemini：`ThinkingConfig{ThinkingBudget: N}`
-  - OpenAI Chat：无原生支持，忽略
-  - CLI 加 `-thinking <level>` flag，TUI 加 `/thinking [off|auto|low|medium|high]` 命令。
+- [x] 引入 `github.com/charmbracelet/glamour`，流式输出期间保持零延迟原文增量，单轮完成（`tuiTurnDone`）后原地将本轮所有已完成 `blkAssistant` block 渲染为终端 Markdown（glamoured 标记防止二次渲染，渲染失败降级为原文）。
+- [x] **思考档位控制（Thinking Budget）**：`TurnRequest.ThinkingLevel`（`off / auto / low / medium / high`）四家映射 — Anthropic `ThinkingConfigParamUnion{OfEnabled/OfDisabled}`（BudgetTokens 1024/8192/16000，自动抬高 MaxTokens）、OpenAI Responses `Reasoning.Effort`（low/medium/high）、Gemini `ThinkingConfig.ThinkingBudget`（-1/512/8192/24576）、OpenAI Chat 忽略；CLI `-thinking <level>` flag，TUI `/thinking [off|auto|low|medium|high]` 命令与会话级 getter/setter。
 
 ### ✅ P2：浏览器操作能力【方案 A 已完成，内置 CDP 暂缓】
 

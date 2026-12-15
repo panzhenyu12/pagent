@@ -53,6 +53,8 @@ type SessionConfig struct {
 	Compaction   CompactionConfig
 	// MaxOutputTokens 是单次模型调用的输出上限（<=0 时使用各 Provider 默认值，如 Anthropic 8192）。
 	MaxOutputTokens int
+	// ThinkingLevel 控制扩展思考档位（off/auto/low/medium/high）；零值等同于 auto。
+	ThinkingLevel provider.ThinkingLevel
 	// MaxContinuations 是输出被 max_tokens 截断后每次提问最多自动续写的次数（0 取默认值 2，<0 关闭续写）。
 	MaxContinuations int
 	// WebSearch 启用厂商原生联网搜索（仅 OpenAI Responses / Anthropic 生效，其余协议忽略）；可运行中通过 SetWebSearch 切换。
@@ -84,6 +86,7 @@ type Session struct {
 	totalUsage       provider.NormalizedUsage
 	lastInputTokens  int
 	maxOutputTokens  int
+	thinkingLevel    provider.ThinkingLevel
 	maxContinuations int
 	webSearch        atomic.Bool
 }
@@ -115,6 +118,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		onDelta:       cfg.OnDelta,
 	}
 	s.maxOutputTokens = cfg.MaxOutputTokens
+	s.thinkingLevel = cfg.ThinkingLevel
 	s.webSearch.Store(cfg.WebSearch)
 	switch {
 	case cfg.MaxContinuations == 0:
@@ -259,6 +263,20 @@ func (s *Session) WebSearchEnabled() bool {
 // SetWebSearch 运行中切换原生联网搜索开关。
 func (s *Session) SetWebSearch(on bool) {
 	s.webSearch.Store(on)
+}
+
+// ThinkingLevel 返回当前扩展思考档位。
+func (s *Session) ThinkingLevel() provider.ThinkingLevel {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.thinkingLevel
+}
+
+// SetThinkingLevel 运行中切换扩展思考档位。
+func (s *Session) SetThinkingLevel(level provider.ThinkingLevel) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.thinkingLevel = level
 }
 
 // SetApprovalMode 运行中动态切换当前会话的审批模式（ask | auto | yolo | readonly）。

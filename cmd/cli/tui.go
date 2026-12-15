@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/panzhenyu12/pagent/internal/agent"
@@ -127,14 +128,15 @@ const (
 )
 
 type chatBlock struct {
-	kind     blockKind
-	title    string
-	text     string
-	step     int
-	tools    []agent.ToolEventItem
-	done     bool
-	duration time.Duration
-	isError  bool
+	kind      blockKind
+	title     string
+	text      string
+	step      int
+	tools     []agent.ToolEventItem
+	done      bool
+	duration  time.Duration
+	isError   bool
+	glamoured bool // true 表示 text 已经过 glamour 渲染，不再二次处理
 }
 
 type tuiConfig struct {
@@ -347,7 +349,7 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	if n := len(cfg.sess.History()); n > 0 {
 		welcome += fmt.Sprintf("\n↺ Resumed %d canonical message(s) from %s.", n, cfg.sessionPath)
 	}
-	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /search [on|off] · /skills · /tools · /approvals · /usage · /history · /compact · /clear · /reset · /help · /exit"
+	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /search [on|off] · /thinking [off|auto|low|medium|high] · /skills · /tools · /approvals · /usage · /history · /compact · /clear · /reset · /help · /exit"
 	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: welcome})
 	return m
 }
@@ -530,6 +532,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.input.Focus()
 		m.state = stateIdle
 		m.statusText = ""
+		turnBlockStart := m.activeIdx // 本轮流式 block 起始位置（-1 表示无流式）
 		m.activeIdx = -1
 		m.activeKind = ""
 		m.resizeLayout()
@@ -547,6 +550,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.blocks = append(m.blocks, chatBlock{
 					kind: blkAssistant,
 					text: msg.res.Answer,
+					done: true,
 				})
 			}
 			m.blocks = append(m.blocks, chatBlock{
@@ -554,6 +558,12 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				text: formatTurnFooterText(m.cfg.sess.Provider(), msg.res),
 			})
 		}
+		// 把本轮所有已完成的 blkAssistant block 渲染为 glamour Markdown
+		glamourFrom := 0
+		if turnBlockStart >= 0 {
+			glamourFrom = turnBlockStart
+		}
+		m.glamourizeBlocks(glamourFrom)
 		m.syncViewport(true)
 		return m, nil
 
@@ -949,6 +959,16 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 			m.cfg.sess.SetWebSearch(on)
 		}
 		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: webSearchStatus(m.cfg.sess)})
+	case "/thinking":
+		if len(fields) >= 2 {
+			level := parseThinkingLevel(fields[1])
+			m.cfg.sess.SetThinkingLevel(level)
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: fmt.Sprintf("🧠 Thinking level set to %q", level)})
+		} else {
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: fmt.Sprintf(
+				"Current thinking level: %q\nUsage: /thinking <off|auto|low|medium|high>",
+				m.cfg.sess.ThinkingLevel())})
+		}
 	case "/mode":
 		if len(fields) < 2 {
 			m.blocks = append(m.blocks, chatBlock{
@@ -1122,6 +1142,36 @@ func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
 			kind: blkInfo,
 			text: "↪ " + ev.Message,
 		})
+	}
+}
+
+// renderMarkdown 在 turn 完成后把 Markdown 文本渲染为终端富文本。
+// 宽度从当前 viewport 读取；glamour 渲染失败时原样返回原文（降级安全）。
+func (m *tuiModel) renderMarkdown(text string) string {
+	width := max(40, m.viewport.Width-4)
+	r, err := glamour.NewTermRenderer(
+		glamour.WithAutoStyle(),
+		glamour.WithWordWrap(width),
+	)
+	if err != nil {
+		return text
+	}
+	out, err := r.Render(text)
+	if err != nil {
+		return text
+	}
+	return strings.TrimRight(out, "\n")
+}
+
+// glamourizeBlocks 把本轮所有已完成的 blkAssistant block 原地替换为 glamour 渲染结果。
+// 仅处理 done=true 且尚未渲染过（glamoured=false）的 block，流式阶段原文不受影响。
+func (m *tuiModel) glamourizeBlocks(fromIdx int) {
+	for i := fromIdx; i < len(m.blocks); i++ {
+		b := &m.blocks[i]
+		if b.kind == blkAssistant && b.done && !b.glamoured && strings.TrimSpace(b.text) != "" {
+			b.text = m.renderMarkdown(b.text)
+			b.glamoured = true
+		}
 	}
 }
 
@@ -1472,6 +1522,10 @@ func (m tuiModel) renderBlock(b chatBlock, width int) string {
 
 	case blkAssistant:
 		head := styleAsstHead.Render("◆ Assistant")
+		if b.glamoured {
+			// glamour 已完成排版与换行，二次 wrap 会破坏 ANSI 富文本布局
+			return head + "\n" + b.text
+		}
 		body := wrap.Render(b.text)
 		return head + "\n" + body
 

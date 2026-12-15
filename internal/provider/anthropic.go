@@ -275,6 +275,35 @@ func buildAnthropicParams(model string, req TurnRequest) (anthropic.MessageNewPa
 		}
 	}
 
+	// 扩展思考档位映射：off=不设置；其余档位启用 ThinkingConfig 并按档位分配 BudgetTokens。
+	// 启用思考时 MaxTokens 必须 > BudgetTokens，这里保证输出空间至少留 1024 token。
+	switch req.ThinkingLevel {
+	case ThinkingLow:
+		budget := int64(1024)
+		if maxTokens <= budget+1024 {
+			maxTokens = budget + 1024
+		}
+		params.MaxTokens = maxTokens
+		params.Thinking = anthropic.ThinkingConfigParamUnion{OfEnabled: &anthropic.ThinkingConfigEnabledParam{BudgetTokens: budget}}
+	case ThinkingMedium:
+		budget := int64(8192)
+		if maxTokens <= budget+1024 {
+			maxTokens = budget + 1024
+		}
+		params.MaxTokens = maxTokens
+		params.Thinking = anthropic.ThinkingConfigParamUnion{OfEnabled: &anthropic.ThinkingConfigEnabledParam{BudgetTokens: budget}}
+	case ThinkingHigh:
+		budget := int64(16000)
+		if maxTokens <= budget+1024 {
+			maxTokens = budget + 1024
+		}
+		params.MaxTokens = maxTokens
+		params.Thinking = anthropic.ThinkingConfigParamUnion{OfEnabled: &anthropic.ThinkingConfigEnabledParam{BudgetTokens: budget}}
+	case ThinkingOff:
+		params.Thinking = anthropic.ThinkingConfigParamUnion{OfDisabled: &anthropic.ThinkingConfigDisabledParam{}}
+	// ThinkingAuto / ""：保持默认（不设置，由模型决定）
+	}
+
 	return params, nil
 }
 

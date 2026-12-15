@@ -300,6 +300,22 @@ func buildGeminiRequest(req TurnRequest) ([]*genai.Content, *genai.GenerateConte
 		}
 	}
 
+	// 扩展思考档位映射：-1 = 关闭；0 = 模型自决（auto）；>0 = 指定 budget token 数。
+	switch req.ThinkingLevel {
+	case ThinkingOff:
+		budget := int32(-1)
+		cfg.ThinkingConfig = &genai.ThinkingConfig{ThinkingBudget: &budget}
+	case ThinkingLow:
+		budget := int32(512)
+		cfg.ThinkingConfig = &genai.ThinkingConfig{ThinkingBudget: &budget}
+	case ThinkingMedium:
+		budget := int32(8192)
+		cfg.ThinkingConfig = &genai.ThinkingConfig{ThinkingBudget: &budget}
+	case ThinkingHigh:
+		budget := int32(24576)
+		cfg.ThinkingConfig = &genai.ThinkingConfig{ThinkingBudget: &budget}
+	}
+
 	return contents, cfg, nil
 }
 

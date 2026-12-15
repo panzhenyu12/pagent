@@ -236,3 +236,90 @@ func TestWebSearch_CitationsParsedNotToolCalls(t *testing.T) {
 		}
 	})
 }
+
+// 回归：ThinkingLevel 应在 Anthropic / Gemini 两个支持思考档位的协议上落到原生 wire 参数；
+// off 档位 Anthropic 显式禁用、Gemini 用 -1 关闭；auto（零值）保持不设置。
+func TestThinkingLevel_MapsToNativeParams(t *testing.T) {
+	base := TurnRequest{
+		SystemPrompt: "sys",
+		Messages:     []Message{NewUserMessage("hi")},
+	}
+
+	t.Run("anthropic_enabled_budget", func(t *testing.T) {
+		req := base
+		req.ThinkingLevel = ThinkingMedium
+		p, err := buildAnthropicParams("claude-sonnet-4-5", req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Thinking.OfEnabled == nil {
+			t.Fatal("ThinkingLevel=medium must enable ThinkingConfig on anthropic")
+		}
+		if p.Thinking.OfEnabled.BudgetTokens != 8192 {
+			t.Fatalf("budget = %d, want 8192", p.Thinking.OfEnabled.BudgetTokens)
+		}
+		if p.MaxTokens <= p.Thinking.OfEnabled.BudgetTokens {
+			t.Fatalf("MaxTokens %d must exceed BudgetTokens %d", p.MaxTokens, p.Thinking.OfEnabled.BudgetTokens)
+		}
+	})
+
+	t.Run("anthropic_off_disabled", func(t *testing.T) {
+		req := base
+		req.ThinkingLevel = ThinkingOff
+		p, err := buildAnthropicParams("claude-sonnet-4-5", req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Thinking.OfDisabled == nil {
+			t.Fatal("ThinkingLevel=off must set ThinkingConfigDisabled on anthropic")
+		}
+	})
+
+	t.Run("anthropic_auto_omitted", func(t *testing.T) {
+		req := base
+		req.ThinkingLevel = ThinkingAuto
+		p, err := buildAnthropicParams("claude-sonnet-4-5", req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Thinking.OfEnabled != nil || p.Thinking.OfDisabled != nil {
+			t.Fatal("ThinkingLevel=auto must leave Thinking unset on anthropic")
+		}
+	})
+
+	t.Run("gemini_budget_levels", func(t *testing.T) {
+		cases := []struct {
+			level  ThinkingLevel
+			budget int32
+		}{
+			{ThinkingOff, -1},
+			{ThinkingLow, 512},
+			{ThinkingMedium, 8192},
+			{ThinkingHigh, 24576},
+		}
+		for _, c := range cases {
+			req := base
+			req.ThinkingLevel = c.level
+			_, cfg, err := buildGeminiRequest(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.ThinkingConfig == nil || cfg.ThinkingConfig.ThinkingBudget == nil ||
+				*cfg.ThinkingConfig.ThinkingBudget != c.budget {
+				t.Fatalf("level=%s: want budget %d, got %+v", c.level, c.budget, cfg.ThinkingConfig)
+			}
+		}
+	})
+
+	t.Run("gemini_auto_omitted", func(t *testing.T) {
+		req := base
+		req.ThinkingLevel = ThinkingAuto
+		_, cfg, err := buildGeminiRequest(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ThinkingConfig != nil {
+			t.Fatal("ThinkingLevel=auto must leave ThinkingConfig nil on gemini")
+		}
+	})
+}
