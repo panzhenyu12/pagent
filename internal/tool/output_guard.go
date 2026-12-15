@@ -285,6 +285,7 @@ func NewReadArtifactTool(store *ArtifactStore) ToolDef {
 	return ToolDef{
 		Name:        "read_artifact",
 		Description: "Read a specific line range from a previously truncated tool output artifact.",
+		RiskLevel:   RiskReadOnly,
 		InputSchema: schema,
 		Handler: func(ctx context.Context, args json.RawMessage) (string, error) {
 			var in struct {

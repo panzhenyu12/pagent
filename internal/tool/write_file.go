@@ -14,6 +14,7 @@ func NewWriteFileTool(rootDir string) ToolDef {
 	return ToolDef{
 		Name:        "write_file",
 		Description: "Write or append content to a workspace file, creating parent directories.",
+		RiskLevel:   RiskSideEffect,
 		InputSchema: json.RawMessage(`{
 			"type": "object",
 			"properties": {

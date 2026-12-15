@@ -19,6 +19,7 @@ func NewReadFileTool(rootDir string) ToolDef {
 	return ToolDef{
 		Name:        "read_file",
 		Description: "Read a 1-based line range from a workspace file (default 120 lines, max 200).",
+		RiskLevel:   RiskReadOnly,
 		InputSchema: json.RawMessage(`{
 			"type": "object",
 			"properties": {

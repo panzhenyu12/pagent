@@ -61,6 +61,7 @@ func NewExecTool(rootDir string) ToolDef {
 	return ToolDef{
 		Name:        "exec",
 		Description: "Run a shell command inside the workspace and return exit_code plus combined output.",
+		RiskLevel:   RiskDangerous,
 		InputSchema: json.RawMessage(`{
 			"type": "object",
 			"properties": {

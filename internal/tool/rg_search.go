@@ -16,6 +16,7 @@ func NewRGSearchTool(rootDir string) ToolDef {
 	return ToolDef{
 		Name:        "rg_search",
 		Description: "Search files under the workspace root with ripgrep; returns file:line:match.",
+		RiskLevel:   RiskReadOnly,
 		InputSchema: json.RawMessage(`{
 			"type": "object",
 			"properties": {

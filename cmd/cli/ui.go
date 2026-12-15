@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -153,8 +155,11 @@ func (u *TerminalUI) OnEvent(ev agent.TurnEvent) {
 		fmt.Fprintf(u.out, "\n%s\n", styleInfo.Render(fmt.Sprintf("⚙ Tool Calls (step %d · %d parallel)", ev.Step, len(ev.Tools))))
 		for _, tc := range ev.Tools {
 			icon := styleToolName.Render("  ├─ ▶")
-			if tc.Blocked {
+			switch {
+			case tc.Blocked:
 				icon = styleWarn.Render("  ├─ ⊘")
+			case tc.Denied:
+				icon = styleErr.Render("  ├─ ✕")
 			}
 			fmt.Fprintf(u.out, "%s %s %s\n", icon, styleToolName.Render(tc.Name), styleToolArgs.Render(compactArgs(tc.Args, 76)))
 		}
@@ -174,6 +179,12 @@ func (u *TerminalUI) OnEvent(ev agent.TurnEvent) {
 					styleWarn.Render("⊘"),
 					styleToolName.Render(item.Name),
 					styleWarn.Render("blocked (repeated call guard)"))
+			case item.Denied:
+				fmt.Fprintf(u.out, "  %s %s %s %s\n",
+					styleDim.Render(branch),
+					styleErr.Render("✕"),
+					styleToolName.Render(item.Name),
+					styleErr.Render("denied by user"))
 			case item.IsError:
 				fmt.Fprintf(u.out, "  %s %s %s %s\n",
 					styleDim.Render(branch),
@@ -311,7 +322,7 @@ func (u *TerminalUI) PrintSkills(skills []skill.Skill) {
 	fmt.Fprintln(u.out, styleBox.Render(strings.Join(rows, "\n")))
 }
 
-// PrintTools 渲染工具注册表（保持 Prefix Cache 顺序）。
+// PrintTools 渲染工具注册表（保持 Prefix Cache 顺序，并展示风险级别）。
 func (u *TerminalUI) PrintTools(reg *tool.Registry) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -319,13 +330,73 @@ func (u *TerminalUI) PrintTools(reg *tool.Registry) {
 	rows = append(rows, styleKey.Render("Registered Tools (Prefix-Cache Stable Order)"))
 	for i, name := range reg.Names() {
 		def, _ := reg.Get(name)
-		rows = append(rows, fmt.Sprintf("  %s %s %s",
+		rows = append(rows, fmt.Sprintf("  %s %s %s %s",
 			styleDim.Render(fmt.Sprintf("[%d]", i)),
 			styleToolName.Render(fmt.Sprintf("%-26s", def.Name)),
+			styleDim.Render(fmt.Sprintf("[%-11s]", def.EffectiveRisk())),
 			styleDim.Render(def.Description),
 		))
 	}
 	fmt.Fprintln(u.out, styleBox.Render(strings.Join(rows, "\n")))
+}
+
+// PromptApproval 在非 Bubble Tea 的交互式 TTY 终端（如 -p 或 -tui=false）下执行同步人工审批。
+func (u *TerminalUI) PromptApproval(ctx context.Context, req agent.ApprovalRequest, in io.Reader) (agent.ApprovalResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return agent.ApprovalResponse{Decision: agent.ApprovalDeny}, err
+	}
+
+	u.mu.Lock()
+	u.stopSpinnerLocked()
+	u.closeStreamsLocked()
+
+	riskLabel := styleWarn.Render("⚠ SIDE EFFECT")
+	if req.Risk == tool.RiskDangerous {
+		riskLabel = styleErr.Render("🔥 DANGEROUS")
+	}
+	var lines []string
+	lines = append(lines, fmt.Sprintf("%s  Approval %d/%d  ·  %s", riskLabel, req.Index, req.Total, styleToolName.Render(req.ToolName)))
+	lines = append(lines, styleKey.Render(req.Summary))
+	if strings.TrimSpace(req.Preview) != "" {
+		lines = append(lines, styleDim.Render(req.Preview))
+	}
+	fmt.Fprintln(u.out, "\n"+styleBox.Render(strings.Join(lines, "\n")))
+	if req.CanAllowSession && req.ScopeKey != "" {
+		fmt.Fprintf(u.out, "%s ", styleKey.Render(fmt.Sprintf("Approve? [y] allow once / [a] allow session (%s) / [n] deny / [r] deny with reason: ", req.ScopeKey)))
+	} else {
+		fmt.Fprintf(u.out, "%s ", styleKey.Render("Approve? [y] allow once / [n] deny / [r] deny with reason: "))
+	}
+	u.mu.Unlock()
+
+	reader := bufio.NewReader(in)
+	line, err := reader.ReadString('\n')
+	if err != nil && len(line) == 0 {
+		if ctx.Err() != nil {
+			return agent.ApprovalResponse{Decision: agent.ApprovalDeny}, ctx.Err()
+		}
+		return agent.ApprovalResponse{Decision: agent.ApprovalDeny, Reason: "approval input closed"}, nil
+	}
+	choice := strings.ToLower(strings.TrimSpace(line))
+	switch choice {
+	case "y", "yes":
+		return agent.ApprovalResponse{Decision: agent.ApprovalAllowOnce}, nil
+	case "a", "always":
+		if req.CanAllowSession && req.ScopeKey != "" {
+			return agent.ApprovalResponse{Decision: agent.ApprovalAllowSession}, nil
+		}
+		return agent.ApprovalResponse{Decision: agent.ApprovalAllowOnce}, nil
+	case "r", "reason":
+		u.mu.Lock()
+		fmt.Fprintf(u.out, "%s ", styleKey.Render("Deny reason (sent to model): "))
+		u.mu.Unlock()
+		reasonLine, _ := reader.ReadString('\n')
+		return agent.ApprovalResponse{
+			Decision: agent.ApprovalDeny,
+			Reason:   strings.TrimSpace(reasonLine),
+		}, nil
+	default:
+		return agent.ApprovalResponse{Decision: agent.ApprovalDeny}, nil
+	}
 }
 
 // PrintUsage 渲染会话累计账单。

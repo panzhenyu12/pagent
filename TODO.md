@@ -19,12 +19,12 @@
 
 ## 下一步待办（Next Up）
 
-### 🔥 P0：高危操作人工确认（HITL — Human-in-the-Loop）【重点】
-- [ ] **工具权限分级**：在 `internal/tool` 中为 `ToolDef` 增加 `RiskLevel`（`ReadOnly` / `SideEffect` / `Dangerous`），如 `rg_search`、`read_file`、`read_artifact` 标记为 `ReadOnly` 自动放行，`write_file`、`exec` 与写类 MCP 工具标记为需审批。
-- [ ] **可插拔审批钩子（Approval Gate）**：在工具执行管线中接入 `Approver` 接口（支持 `AllowOnce` / `AllowSession` / `Deny`），拒绝时返回结构化 JSON `{"error":"user_denied","retryable":false,"hint":"..."}` 给模型自行调整策略，**不破坏 CallID 强配对**。
-- [ ] **并行调用串行审批队列**：当模型单步并行发起多个高危调用时，审批弹窗按顺序逐个确认（避免竞态抢焦点），审批通过的项再进入 `ExecuteParallel` 并发执行。
-- [ ] **Bubble Tea TUI 审批弹窗组件**：在 `cmd/cli/tui.go` 中实现内嵌确认卡片，清晰展示待执行的命令 / 目标文件路径 / 参数 diff 预览，支持快捷键 `[Y] 允许一次 / [A] 本会话放行同类 / [N] 拒绝`，同时在 `-p` 非交互模式提供 `-auto-approve` 或默认拒绝安全策略。
-- [ ] **服务端强制参数绑定 & 间接 Prompt 注入隔离**：梳理工具级安全边界测试。
+### ✅ P0：高危操作人工确认（HITL — Human-in-the-Loop）【已完成】
+- [x] **工具权限分级**：在 `internal/tool` 中为 `ToolDef` 增加 `RiskLevel`（`RiskReadOnly` / `RiskSideEffect` / `RiskDangerous`，未标注默认 Fail-Closed 视为 `RiskSideEffect`），只读工具自动放行，`write_file`、`exec` 与 MCP 工具走审批门禁。
+- [x] **可插拔审批钩子（Approval Gate）**：在 `internal/agent/approval.go` 实现 `Approver` 与 `ApprovalGate`（支持 `AllowOnce` / `AllowSession` / `Deny` + 拒绝理由回传），`exec` 按安全单命令前缀（如 `exec:go test`）细粒度放行且拦截 Shell 拼接/重定向/高危绕过；拒绝或取消均保证 `CallID` 强配对不触发 HTTP 400。
+- [x] **并行调用串行审批队列**：单步并行高危调用按序串行确认（展示 `Approval 1/N`），审批通过项统一进入 `ExecuteParallel` 并发执行并按原序合流。
+- [x] **Bubble Tea TUI 审批弹窗与 CLI 多模式策略**：在 `cmd/cli/tui.go` 实现内嵌审批卡片（支持 `[Y]/Enter` 允许一次、`[A]` 本会话放行、`[N]` 拒绝、`[R]` 附中文理由拒绝、`Esc` 取消本轮）与 `/approvals [clear]`；`-p` / 非 TTY 模式默认 Fail-Closed 拒绝，传 `-auto-approve` 可显式放行。
+- [ ] **服务端强制参数绑定 & 间接 Prompt 注入隔离**（后续扩展）：梳理外部数据驱动工具调用时的边界测试。
 
 ### 🎨 P1：TUI Markdown 富文本渲染（Glamour）
 - [ ] 引入 `github.com/charmbracelet/glamour`，在流式输出期间保持零延迟原文增量，单轮完成（`tuiTurnDone`）后原地将 `Assistant` 块渲染为带语法高亮、表格对齐和标题层级的终端 Markdown（并随窗口 `WindowSizeMsg` 自适应宽度）。

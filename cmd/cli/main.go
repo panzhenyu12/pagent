@@ -41,6 +41,7 @@ func main() {
 		autoCompact  = flag.Int("auto-compact", 0, "auto-compact context threshold in tokens (0 = manual /compact only)")
 		oneShot      = flag.String("p", "", "run a single prompt non-interactively and exit")
 		enableTUI    = flag.Bool("tui", true, "use full-screen Bubble Tea TUI for interactive TTY sessions (false = plain line REPL)")
+		autoApprove  = flag.Bool("auto-approve", false, "automatically approve side-effect and dangerous tools without prompting (use with care)")
 	)
 	flag.Parse()
 
@@ -147,12 +148,28 @@ func main() {
 		onDelta = bridge.onDelta
 	}
 
+	var approver agent.Approver
+	switch {
+	case *autoApprove:
+		approver = agent.AutoApprover{}
+	case useBubbleTea:
+		approver = agent.ApproverFunc(bridge.approve)
+	case isInteractiveTTY:
+		approver = agent.ApproverFunc(func(callCtx context.Context, req agent.ApprovalRequest) (agent.ApprovalResponse, error) {
+			return ui.PromptApproval(callCtx, req, os.Stdin)
+		})
+	default:
+		approver = agent.DenyAllApprover{}
+	}
+
 	sess, err := agent.NewSession(agent.SessionConfig{
 		SystemPrompt: systemPrompt,
 		Provider:     p,
 		Registry:     reg,
 		Artifacts:    artifacts,
 		Store:        store,
+		RootDir:      *rootDir,
+		Approver:     approver,
 		GuardConfig: agent.LoopGuardConfig{
 			MaxSteps:          *maxSteps,
 			MaxWeightedBudget: *budget,
@@ -258,7 +275,16 @@ func handleCommand(
 		ui.PrintInfo("bye!")
 		return true
 	case "/help":
-		ui.PrintInfo("Commands: /model <spec> | /skills | /tools | /usage | /history | /compact | /reset | /exit")
+		ui.PrintInfo("Commands: /model <spec> | /skills | /tools | /approvals [clear] | /usage | /history | /compact | /reset | /exit")
+	case "/approvals":
+		if len(fields) >= 2 && strings.ToLower(fields[1]) == "clear" {
+			sess.ResetApprovals()
+			ui.PrintSuccess("cleared session approval allowlist")
+		} else if allows := sess.SessionApprovals(); len(allows) == 0 {
+			ui.PrintInfo("session approval allowlist is empty")
+		} else {
+			ui.PrintInfo("session approvals: " + strings.Join(allows, ", "))
+		}
 	case "/skills":
 		ui.PrintSkills(skills)
 	case "/tools":

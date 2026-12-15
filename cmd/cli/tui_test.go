@@ -311,3 +311,130 @@ func TestIMECursorWriter_EndToEndWithBubbleTeaRenderer(t *testing.T) {
 		t.Fatalf("expected Bubble Tea bottom-left cursor reset %q to be stripped from alt-screen frames", bottomLeft)
 	}
 }
+
+func TestBubbleTeaTUI_HITLApprovalCardAndDenyReason(t *testing.T) {
+	reg := tool.NewRegistry()
+	if err := reg.Register(tool.NewExecTool(".")); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := agent.NewSession(agent.SessionConfig{
+		Provider: stubProvider{name: "openai_responses", model: "gpt-6.3-astra"},
+		Registry: reg,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m := newTUIModel(tuiConfig{
+		rootCtx: context.Background(),
+		sess:    sess,
+		reg:     reg,
+		rootDir: ".",
+	})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 32})
+	m = updated.(tuiModel)
+
+	// 1. 收到 exec 审批请求：状态切到 APPROVAL，卡片不超出终端高度
+	replyCh := make(chan agent.ApprovalResponse, 1)
+	updated, _ = m.Update(tuiApprovalReqMsg{
+		req: agent.ApprovalRequest{
+			Step:            1,
+			Index:           1,
+			Total:           2,
+			CallID:          "c1",
+			ToolName:        "exec",
+			Risk:            tool.RiskDangerous,
+			Summary:         "exec: go test ./...",
+			Preview:         "workdir : .\ncommand : go test ./...",
+			ScopeKey:        "exec:go test",
+			CanAllowSession: true,
+		},
+		replyCh: replyCh,
+	})
+	m = updated.(tuiModel)
+	if m.state != stateApproval || m.pendingApproval == nil {
+		t.Fatalf("expected stateApproval with pendingApproval, got state=%s pending=%v", m.state, m.pendingApproval)
+	}
+	cardView := m.View()
+	if !strings.Contains(cardView, "DANGEROUS") || !strings.Contains(cardView, "exec:go test") {
+		t.Fatalf("expected approval card to display risk and scope key, got:\n%s", cardView)
+	}
+	if h := lipgloss.Height(cardView); h > 32 {
+		t.Fatalf("expected approval card layout height <= 32, got %d", h)
+	}
+
+	// 2. 按 R 进入拒绝理由输入模式，输入中文并确认提交
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("r")})
+	m = updated.(tuiModel)
+	if !m.denyReasonMode {
+		t.Fatalf("expected denyReasonMode=true after pressing 'r'")
+	}
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("先看日志")})
+	m = updated.(tuiModel)
+	_ = m.View()
+	col, row, ok := m.imeCursor.Get()
+	// Reason Prompt "Reason ❯ " 宽 9 + 左边(3) + "先看日志"(8) = 20
+	if !ok || col != 20 || row < 1 || row > 32 {
+		t.Fatalf("expected IME cursor on reasonInput at col=20, got (%d, %d, %v)", col, row, ok)
+	}
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(tuiModel)
+	if m.pendingApproval != nil || m.denyReasonMode {
+		t.Fatalf("expected approval cleared after Enter")
+	}
+	select {
+	case resp := <-replyCh:
+		if resp.Decision != agent.ApprovalDeny || resp.Reason != "先看日志" {
+			t.Fatalf("unexpected approval response: %+v", resp)
+		}
+	default:
+		t.Fatalf("expected response on replyCh")
+	}
+
+	// 3. 当 CanAllowSession == false 时按 A 必须被忽略，按 Y 才允许单次执行
+	replyCh2 := make(chan agent.ApprovalResponse, 1)
+	updated, _ = m.Update(tuiApprovalReqMsg{
+		req: agent.ApprovalRequest{
+			Step:            1,
+			Index:           2,
+			Total:           2,
+			CallID:          "c2",
+			ToolName:        "exec",
+			Risk:            tool.RiskDangerous,
+			Summary:         "exec: go test ./... && rm -rf /",
+			CanAllowSession: false,
+		},
+		replyCh: replyCh2,
+	})
+	m = updated.(tuiModel)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	m = updated.(tuiModel)
+	if m.pendingApproval == nil {
+		t.Fatalf("expected 'a' to be ignored when CanAllowSession=false")
+	}
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
+	m = updated.(tuiModel)
+	select {
+	case resp := <-replyCh2:
+		if resp.Decision != agent.ApprovalAllowOnce {
+			t.Fatalf("expected ApprovalAllowOnce, got %+v", resp)
+		}
+	default:
+		t.Fatalf("expected response on replyCh2")
+	}
+
+	// 4. 审批期间按 Esc 取消整轮（触发 turnCancel 且清空弹窗）
+	canceled := false
+	m.turnCancel = func() { canceled = true }
+	updated, _ = m.Update(tuiApprovalReqMsg{
+		req:     agent.ApprovalRequest{Step: 2, Index: 1, Total: 1, CallID: "c3", ToolName: "exec", Risk: tool.RiskDangerous},
+		replyCh: make(chan agent.ApprovalResponse, 1),
+	})
+	m = updated.(tuiModel)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = updated.(tuiModel)
+	if !canceled || m.pendingApproval != nil {
+		t.Fatalf("expected Esc during approval to cancel turn and clear modal (canceled=%v pending=%v)", canceled, m.pendingApproval)
+	}
+}

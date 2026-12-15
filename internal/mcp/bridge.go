@@ -120,6 +120,7 @@ func BridgeServers(
 				Name:        fullName,
 				Description: desc,
 				InputSchema: mt.InputSchema,
+				RiskLevel:   tool.RiskSideEffect,
 				Handler: func(callCtx context.Context, args json.RawMessage) (string, error) {
 					return mcpClient.CallTool(callCtx, remoteToolName, args)
 				},

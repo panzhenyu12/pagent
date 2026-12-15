@@ -88,6 +88,7 @@ func NewReadAttachmentTool(rootDir string) ToolDef {
 	return ToolDef{
 		Name:        "read_attachment",
 		Description: "Read a bounded image, audio, or PDF attachment from the workspace so the model can inspect it directly.",
+		RiskLevel:   RiskReadOnly,
 		InputSchema: json.RawMessage(`{
 			"type": "object",
 			"properties": {

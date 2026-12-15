@@ -18,12 +18,13 @@ type ToolEventItem struct {
 	Args    string
 	IsError bool
 	Blocked bool
+	Denied  bool
 	Output  string
 }
 
 // TurnEvent 用于向 CLI / 调用方实时汇报 RunTurn 内部的步骤进展，保持内核与终端输出解耦。
 type TurnEvent struct {
-	Kind     string // "step_start", "step_done", "tool_calls", "tool_blocked", "tool_done", "guard_stop", "compacted", "final"
+	Kind     string // "step_start", "step_done", "tool_calls", "tool_blocked", "tool_denied", "tool_done", "guard_stop", "compacted", "final"
 	Step     int
 	Provider string
 	Model    string
@@ -41,6 +42,8 @@ type SessionConfig struct {
 	Registry     *tool.Registry
 	Artifacts    *tool.ArtifactStore
 	Store        *SessionStore // 可选：非空时自动开启 JSONL 持久化与断点续跑
+	RootDir      string        // 可选：用于审批预览（如判断 write_file 是新建还是覆盖已有文件）
+	Approver     Approver      // 可选：非空时启用 HITL 工具审批门禁
 	GuardConfig  LoopGuardConfig
 	ToolTimeout  time.Duration
 	Compaction   CompactionConfig
@@ -56,6 +59,7 @@ type Session struct {
 	registry        *tool.Registry
 	artifacts       *tool.ArtifactStore
 	store           *SessionStore
+	approvalGate    *ApprovalGate
 	guardCfg        LoopGuardConfig
 	toolTimeout     time.Duration
 	compactionCfg   CompactionConfig
@@ -86,6 +90,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		registry:      cfg.Registry,
 		artifacts:     cfg.Artifacts,
 		store:         cfg.Store,
+		approvalGate:  NewApprovalGate(cfg.Approver, cfg.RootDir),
 		guardCfg:      cfg.GuardConfig.withDefaults(),
 		toolTimeout:   cfg.ToolTimeout,
 		compactionCfg: cfg.Compaction.withDefaults(),
@@ -190,10 +195,26 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 	return res, nil
 }
 
-// Reset 清空当前活跃对话历史，并向 JSONL 追加 EventReset（原始记录仍保留在日志中，重启不会诈尸）。
+// SessionApprovals 返回本会话通过 AllowSession 记住的放行规则键列表。
+func (s *Session) SessionApprovals() []string {
+	if s.approvalGate == nil {
+		return nil
+	}
+	return s.approvalGate.SessionAllows()
+}
+
+// ResetApprovals 清空本会话记住的 AllowSession 放行规则。
+func (s *Session) ResetApprovals() {
+	if s.approvalGate != nil {
+		s.approvalGate.ResetSessionAllows()
+	}
+}
+
+// Reset 清空当前活跃对话历史与会话级审批白名单，并向 JSONL 追加 EventReset（重启不会诈尸）。
 func (s *Session) Reset() {
 	s.history = nil
 	s.lastInputTokens = 0
+	s.ResetApprovals()
 	if s.store != nil {
 		_ = s.store.Append(SessionEvent{Type: EventReset})
 	}

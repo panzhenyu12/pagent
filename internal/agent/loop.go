@@ -127,26 +127,52 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			return result, nil
 		}
 
-		// 分流：放行正常调用，拦截原地/乒乓重复调用并保留原 CallID 合成错误回包
+		// 1) 死循环护栏分流：放行正常调用，拦截原地/乒乓重复调用并保留原 CallID 合成错误回包
 		allowed, blocked := guard.PartitionCalls(resp.ToolCalls)
 		blockedSet := make(map[string]struct{}, len(blocked))
 		for _, b := range blocked {
 			blockedSet[b.CallID] = struct{}{}
 		}
+
+		// 2) HITL 人工审批门禁：对需要确认的工具串行弹窗审批；若等待审批期间被取消，先补齐
+		//    配对的 canceled ToolResult 写入历史，确保同一会话下一轮提问不会触发 HTTP 400。
+		approved, denied, approveErr := s.approvalGate.ApproveCalls(ctx, stepNo, s.registry, allowed)
+		if approveErr != nil {
+			canceledResults := make([]provider.ToolResult, 0, len(allowed))
+			for _, tc := range allowed {
+				canceledResults = append(canceledResults, provider.ToolResult{
+					CallID:   tc.ID,
+					ToolName: tc.Name,
+					Content:  formatToolError("canceled", "turn canceled while awaiting user approval", false, ""),
+					IsError:  true,
+				})
+			}
+			mergedCanceled := MergeResultsInOrder(resp.ToolCalls, canceledResults, blocked)
+			_ = s.appendMessage(provider.NewToolResultsMessage(mergedCanceled))
+			return result, fmt.Errorf("approval interrupted at step %d: %w", stepNo, approveErr)
+		}
+
+		deniedSet := make(map[string]struct{}, len(denied))
+		for _, d := range denied {
+			deniedSet[d.CallID] = struct{}{}
+		}
+
 		reqItems := make([]ToolEventItem, 0, len(resp.ToolCalls))
 		for _, tc := range resp.ToolCalls {
 			_, isBlocked := blockedSet[tc.ID]
+			_, isDenied := deniedSet[tc.ID]
 			reqItems = append(reqItems, ToolEventItem{
 				CallID:  tc.ID,
 				Name:    tc.Name,
 				Args:    string(tc.Arguments),
 				Blocked: isBlocked,
+				Denied:  isDenied,
 			})
 		}
 		s.emit(TurnEvent{
 			Kind:    "tool_calls",
 			Step:    stepNo,
-			Message: fmt.Sprintf("requested=%d allowed=%d blocked=%d", len(resp.ToolCalls), len(allowed), len(blocked)),
+			Message: fmt.Sprintf("requested=%d approved=%d denied=%d blocked=%d", len(resp.ToolCalls), len(approved), len(denied), len(blocked)),
 			Tools:   reqItems,
 		})
 		if len(blocked) > 0 {
@@ -156,11 +182,21 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 				Message: fmt.Sprintf("blocked %d repeated tool call(s)", len(blocked)),
 			})
 		}
+		if len(denied) > 0 {
+			s.emit(TurnEvent{
+				Kind:    "tool_denied",
+				Step:    stepNo,
+				Message: fmt.Sprintf("user denied %d tool call(s)", len(denied)),
+			})
+		}
 
-		// 无锁并发执行已放行的工具，并按原 ToolCalls 顺序与拦截结果拼齐
+		// 3) 无锁并发执行已放行的工具，并按原 ToolCalls 顺序与拦截/拒绝结果拼齐
 		toolStart := time.Now()
-		executed := ExecuteParallel(ctx, s.registry, allowed, s.toolTimeout)
-		merged := MergeResultsInOrder(resp.ToolCalls, executed, blocked)
+		executed := ExecuteParallel(ctx, s.registry, approved, s.toolTimeout)
+		rejected := make([]provider.ToolResult, 0, len(blocked)+len(denied))
+		rejected = append(rejected, blocked...)
+		rejected = append(rejected, denied...)
+		merged := MergeResultsInOrder(resp.ToolCalls, executed, rejected)
 		toolElapsed := time.Since(toolStart)
 
 		// 铁律：无论下面是否触发熔断，必须先将本轮 N 个配对的 ToolResult 写入历史，防止下一轮请求报 HTTP 400
@@ -170,6 +206,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		doneItems := make([]ToolEventItem, 0, len(merged))
 		for i, tr := range merged {
 			_, isBlocked := blockedSet[tr.CallID]
+			_, isDenied := deniedSet[tr.CallID]
 			args := ""
 			if i < len(resp.ToolCalls) {
 				args = string(resp.ToolCalls[i].Arguments)
@@ -180,6 +217,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 				Args:    args,
 				IsError: tr.IsError,
 				Blocked: isBlocked,
+				Denied:  isDenied,
 				Output:  tr.Content,
 			})
 		}

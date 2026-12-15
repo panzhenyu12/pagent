@@ -53,10 +53,37 @@ func (b *tuiBridge) onDelta(d provider.StreamDelta) {
 	}
 }
 
+// approve 将后台 RunTurn 的高危工具审批请求同步桥接到 Bubble Tea 主线程。
+// 使用带缓冲 replyCh + ctx.Done() 双路 select，确保用户在弹窗期间按 Esc / Ctrl+C 取消时绝不死锁。
+func (b *tuiBridge) approve(ctx context.Context, req agent.ApprovalRequest) (agent.ApprovalResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return agent.ApprovalResponse{Decision: agent.ApprovalDeny}, err
+	}
+	b.mu.RLock()
+	p := b.prog
+	b.mu.RUnlock()
+	if p == nil {
+		return agent.ApprovalResponse{Decision: agent.ApprovalDeny, Reason: "TUI is not attached"}, nil
+	}
+
+	replyCh := make(chan agent.ApprovalResponse, 1)
+	p.Send(tuiApprovalReqMsg{req: req, replyCh: replyCh})
+	select {
+	case resp := <-replyCh:
+		return resp, nil
+	case <-ctx.Done():
+		return agent.ApprovalResponse{Decision: agent.ApprovalDeny}, ctx.Err()
+	}
+}
+
 // Bubble Tea 消息类型
 type (
-	tuiEventMsg agent.TurnEvent
-	tuiDeltaMsg provider.StreamDelta
+	tuiEventMsg       agent.TurnEvent
+	tuiDeltaMsg       provider.StreamDelta
+	tuiApprovalReqMsg struct {
+		req     agent.ApprovalRequest
+		replyCh chan agent.ApprovalResponse
+	}
 	tuiTurnDone struct {
 		res agent.TurnResult
 		err error
@@ -74,6 +101,7 @@ const (
 	stateIdle       tuiRunState = "IDLE"
 	stateThinking   tuiRunState = "THINKING"
 	stateStreaming  tuiRunState = "STREAMING"
+	stateApproval   tuiRunState = "APPROVAL"
 	stateTools      tuiRunState = "TOOLS"
 	stateCompacting tuiRunState = "COMPACTING"
 )
@@ -134,6 +162,10 @@ type tuiModel struct {
 
 	cmdHistory []string
 	historyPos int
+
+	pendingApproval *tuiApprovalReqMsg
+	denyReasonMode  bool
+	reasonInput     textinput.Model
 
 	// imeCursor 与 imeCursorWriter 共享实时输入框光标坐标（1-based），
 	// 用于在 Bubble Tea v1 standardRenderer.flush() 把终端硬件光标重置到屏幕左下角后，
@@ -243,14 +275,23 @@ var (
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(lipgloss.Color("#475569")).
 			Padding(0, 1)
+	tuiApprovalBox = lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(lipgloss.Color("#F59E0B")).
+			Padding(0, 1)
+	tuiDangerApprovalBox = lipgloss.NewStyle().
+				Border(lipgloss.RoundedBorder()).
+				BorderForeground(lipgloss.Color("#F87171")).
+				Padding(0, 1)
 	tuiStatusBar = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#94A3B8")).
 			Padding(0, 1)
 
-	badgeIdle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#34D399")).Padding(0, 1)
-	badgeBusy  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#FBBF24")).Padding(0, 1)
-	badgeThink = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#C084FC")).Padding(0, 1)
-	badgeTools = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#38BDF8")).Padding(0, 1)
+	badgeIdle     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#34D399")).Padding(0, 1)
+	badgeBusy     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#FBBF24")).Padding(0, 1)
+	badgeThink    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#C084FC")).Padding(0, 1)
+	badgeApproval = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#FB923C")).Padding(0, 1)
+	badgeTools    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#38BDF8")).Padding(0, 1)
 )
 
 func newTUIModel(cfg tuiConfig) tuiModel {
@@ -263,18 +304,26 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	// 使用静态光标避免空闲时每 530ms 触发一次整行重绘，防止中文 IME 选词期间预编辑文本抖动。
 	_ = ti.Cursor.SetMode(cursor.CursorStatic)
 
+	ri := textinput.New()
+	ri.Placeholder = "Optional reason sent to model... (Enter confirm deny · Esc back)"
+	ri.CharLimit = 2048
+	ri.Prompt = "Reason ❯ "
+	ri.PromptStyle = styleWarn
+	_ = ri.Cursor.SetMode(cursor.CursorStatic)
+
 	sp := spinner.New()
 	sp.Spinner = spinner.Dot
 	sp.Style = styleSpin
 
 	m := tuiModel{
-		cfg:        cfg,
-		input:      ti,
-		spinner:    sp,
-		state:      stateIdle,
-		activeIdx:  -1,
-		historyPos: -1,
-		imeCursor:  &imeCursorState{},
+		cfg:         cfg,
+		input:       ti,
+		reasonInput: ri,
+		spinner:     sp,
+		state:       stateIdle,
+		activeIdx:   -1,
+		historyPos:  -1,
+		imeCursor:   &imeCursorState{},
 	}
 
 	welcome := fmt.Sprintf("Session %s ready (root: %s · skills: %d · mcp tools: %d).",
@@ -282,7 +331,7 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	if n := len(cfg.sess.History()); n > 0 {
 		welcome += fmt.Sprintf("\n↺ Resumed %d canonical message(s) from %s.", n, cfg.sessionPath)
 	}
-	welcome += "\nCommands: /model <spec> · /skills · /tools · /usage · /history · /compact · /clear · /reset · /help · /exit"
+	welcome += "\nCommands: /model <spec> · /skills · /tools · /approvals · /usage · /history · /compact · /clear · /reset · /help · /exit"
 	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: welcome})
 	return m
 }
@@ -313,7 +362,22 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case tuiApprovalReqMsg:
+		reqCopy := msg
+		m.pendingApproval = &reqCopy
+		m.denyReasonMode = false
+		m.reasonInput.SetValue("")
+		m.reasonInput.Blur()
+		m.state = stateApproval
+		m.statusText = fmt.Sprintf("Approval %d/%d · %s", msg.req.Index, msg.req.Total, msg.req.ToolName)
+		m.resizeLayout()
+		m.syncViewport(true)
+		return m, nil
+
 	case tea.KeyMsg:
+		if m.pendingApproval != nil {
+			return m.handleApprovalKey(msg)
+		}
 		switch msg.Type {
 		case tea.KeyCtrlC:
 			if m.state != stateIdle && m.turnCancel != nil {
@@ -431,10 +495,15 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tuiTurnDone:
 		m.turnCancel = nil
+		m.pendingApproval = nil
+		m.denyReasonMode = false
+		m.reasonInput.Blur()
+		m.input.Focus()
 		m.state = stateIdle
 		m.statusText = ""
 		m.activeIdx = -1
 		m.activeKind = ""
+		m.resizeLayout()
 
 		if msg.err != nil {
 			m.blocks = append(m.blocks, chatBlock{
@@ -504,25 +573,134 @@ func (m tuiModel) View() string {
 
 	header := m.renderHeader()
 	vpView := m.viewport.View()
-	inputView := m.renderInput()
+	bottomPanel := m.renderBottomPanel()
 	status := m.renderStatusBar()
 
 	view := lipgloss.JoinVertical(lipgloss.Left,
 		header,
 		vpView,
-		inputView,
+		bottomPanel,
 		status,
 	)
 
-	col, row := m.imeCursorCoords(header, vpView, view)
+	col, row := m.imeCursorCoords(header, vpView, bottomPanel, view)
 	m.imeCursor.Set(col, row, true)
 	return view
 }
 
-// imeCursorCoords 计算输入框当前光标在终端屏幕中的 1-based (col, row) 坐标。
-func (m tuiModel) imeCursorCoords(header, vpView, fullView string) (col, row int) {
-	// CUP 坐标从 1 开始；输入框正文行位于 header + viewport + 输入框上边框(1) 之后。
-	row = lipgloss.Height(header) + lipgloss.Height(vpView) + 2
+// handleApprovalKey 处理 HITL 审批卡片处于激活状态时的按键交互（支持 Y/A/N/R 拒绝理由与滚屏）。
+func (m tuiModel) handleApprovalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	req := m.pendingApproval.req
+
+	if m.denyReasonMode {
+		switch msg.Type {
+		case tea.KeyCtrlC:
+			m.cancelApprovalTurn()
+			return m, nil
+		case tea.KeyEsc:
+			m.denyReasonMode = false
+			m.reasonInput.Blur()
+			m.resizeLayout()
+			return m, nil
+		case tea.KeyEnter:
+			reason := strings.TrimSpace(m.reasonInput.Value())
+			m.resolveApproval(agent.ApprovalResponse{
+				Decision: agent.ApprovalDeny,
+				Reason:   reason,
+			})
+			return m, nil
+		}
+		var cmd tea.Cmd
+		m.reasonInput, cmd = m.reasonInput.Update(msg)
+		return m, cmd
+	}
+
+	switch msg.Type {
+	case tea.KeyCtrlC, tea.KeyEsc:
+		m.cancelApprovalTurn()
+		return m, nil
+	case tea.KeyPgUp, tea.KeyCtrlU:
+		m.viewport.HalfPageUp()
+		return m, nil
+	case tea.KeyPgDown, tea.KeyCtrlD:
+		m.viewport.HalfPageDown()
+		return m, nil
+	case tea.KeyCtrlT:
+		m.hideThinking = !m.hideThinking
+		m.syncViewport(false)
+		return m, nil
+	case tea.KeyEnter:
+		m.resolveApproval(agent.ApprovalResponse{Decision: agent.ApprovalAllowOnce})
+		return m, nil
+	}
+
+	if msg.Type == tea.KeyRunes && len(msg.Runes) == 1 {
+		switch strings.ToLower(string(msg.Runes)) {
+		case "y":
+			m.resolveApproval(agent.ApprovalResponse{Decision: agent.ApprovalAllowOnce})
+			return m, nil
+		case "a":
+			if req.CanAllowSession && req.ScopeKey != "" {
+				m.resolveApproval(agent.ApprovalResponse{Decision: agent.ApprovalAllowSession})
+				return m, nil
+			}
+		case "n":
+			m.resolveApproval(agent.ApprovalResponse{Decision: agent.ApprovalDeny})
+			return m, nil
+		case "r":
+			m.denyReasonMode = true
+			m.reasonInput.SetValue("")
+			m.reasonInput.Focus()
+			m.resizeLayout()
+			return m, nil
+		}
+	}
+	return m, nil
+}
+
+func (m *tuiModel) resolveApproval(resp agent.ApprovalResponse) {
+	if m.pendingApproval == nil {
+		return
+	}
+	pending := m.pendingApproval
+	m.pendingApproval = nil
+	m.denyReasonMode = false
+	m.reasonInput.SetValue("")
+	m.reasonInput.Blur()
+	m.state = stateTools
+	m.statusText = fmt.Sprintf("Step %d · %s (%s)", pending.req.Step, pending.req.ToolName, resp.Decision)
+	m.resizeLayout()
+
+	// 非阻塞写入缓冲大小为 1 的通道，唤醒后台 RunTurn。
+	select {
+	case pending.replyCh <- resp:
+	default:
+	}
+}
+
+func (m *tuiModel) cancelApprovalTurn() {
+	m.pendingApproval = nil
+	m.denyReasonMode = false
+	m.reasonInput.SetValue("")
+	m.reasonInput.Blur()
+	if m.turnCancel != nil {
+		m.turnCancel()
+	}
+	m.statusText = "canceling..."
+	m.resizeLayout()
+}
+
+// imeCursorCoords 计算当前活跃输入框光标在终端屏幕中的 1-based (col, row) 坐标。
+// 无论是底部主输入框还是审批卡片底部的拒绝理由输入框，均统一计算精确行/列以支持中文 IME。
+func (m tuiModel) imeCursorCoords(header, vpView, bottomPanel, fullView string) (col, row int) {
+	activeInput := m.input
+	if m.pendingApproval != nil && m.denyReasonMode {
+		activeInput = m.reasonInput
+	}
+
+	// CUP 坐标从 1 开始；当前输入框正文行始终位于 bottomPanel 下边框上方一行。
+	bottomH := max(3, lipgloss.Height(bottomPanel))
+	row = lipgloss.Height(header) + lipgloss.Height(vpView) + bottomH - 1
 	if totalLines := lipgloss.Height(fullView); m.height > 0 && totalLines > m.height {
 		row -= totalLines - m.height
 	}
@@ -535,8 +713,8 @@ func (m tuiModel) imeCursorCoords(header, vpView, fullView string) (col, row int
 
 	// 输入框左侧包含：左边框(1) + 左内边距(1) + Prompt 宽度；
 	// 1-based 列号 = 1 + 1 + 1 + PromptWidth + 可见前缀宽度。
-	value := []rune(m.input.Value())
-	pos := m.input.Position()
+	value := []rune(activeInput.Value())
+	pos := activeInput.Position()
 	if pos < 0 {
 		pos = 0
 	}
@@ -544,14 +722,14 @@ func (m tuiModel) imeCursorCoords(header, vpView, fullView string) (col, row int
 		pos = len(value)
 	}
 	prefix := value[:pos]
-	maxPrefixW := m.input.Width
+	maxPrefixW := activeInput.Width
 	if maxPrefixW <= 0 {
 		maxPrefixW = max(12, m.width-7)
 	}
 	for len(prefix) > 0 && lipgloss.Width(string(prefix)) > maxPrefixW {
 		prefix = prefix[1:]
 	}
-	col = 3 + lipgloss.Width(m.input.Prompt) + lipgloss.Width(string(prefix))
+	col = 3 + lipgloss.Width(activeInput.Prompt) + lipgloss.Width(string(prefix))
 	if col < 1 {
 		col = 1
 	}
@@ -565,8 +743,20 @@ func (m *tuiModel) resizeLayout() {
 	if m.width <= 0 || m.height <= 0 {
 		return
 	}
-	// Header(3) + Input(3) + Status(1) = 7 行固定 chrome
-	vpHeight := max(4, m.height-7)
+	// tuiInputBox 外宽为 m.width（Width(m.width-2) + 左右边框 2），内部扣除左右 Padding(0,1) 后
+	// 可用内容宽为 m.width-4。bubbles/textinput 渲染宽度 = Prompt + input.Width + 尾部光标占位(1)，
+	// 因此将 input.Width 设为 innerContentWidth - PromptWidth - 1，确保永不折行。
+	innerContentW := max(20, m.width-2) - 2
+	m.input.Width = max(12, innerContentW-lipgloss.Width(m.input.Prompt)-1)
+	m.reasonInput.Width = max(12, innerContentW-lipgloss.Width(m.reasonInput.Prompt)-1)
+
+	// 动态计算底部面板高度（正常输入框为 3 行；审批卡片展开时自动收缩 viewport，避免顶栏被裁切）。
+	bottomH := 3
+	if m.pendingApproval != nil {
+		bottomH = max(3, lipgloss.Height(m.renderApprovalCard()))
+	}
+	// Header(3) + Bottom(bottomH) + Status(1)
+	vpHeight := max(3, m.height-4-bottomH)
 	vpWidth := max(20, m.width)
 
 	if !m.ready {
@@ -576,11 +766,6 @@ func (m *tuiModel) resizeLayout() {
 		m.viewport.Width = vpWidth
 		m.viewport.Height = vpHeight
 	}
-	// tuiInputBox 外宽为 m.width（Width(m.width-2) + 左右边框 2），内部扣除左右 Padding(0,1) 后
-	// 可用内容宽为 m.width-4。bubbles/textinput 渲染宽度 = Prompt(2) + input.Width + 尾部光标占位(1)，
-	// 因此将 input.Width 设为 innerContentWidth - PromptWidth - 1 (= m.width-7)，确保永不折行。
-	innerContentW := max(20, m.width-2) - 2
-	m.input.Width = max(12, innerContentW-lipgloss.Width(m.input.Prompt)-1)
 }
 
 // splitDroppedAttachment 解析终端拖入的文件路径（兼容单/双引号及 macOS 反斜杠空格转义），
@@ -703,22 +888,24 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 		m.activeKind = ""
 	case "/reset":
 		m.cfg.sess.Reset()
-		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "✓ In-memory conversation history cleared."})
+		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "✓ Conversation history and session approval allowlist cleared."})
 	case "/help":
 		m.blocks = append(m.blocks, chatBlock{
 			kind: blkInfo,
 			text: strings.Join([]string{
 				"Slash Commands:",
-				"  /model <spec>  Hot-switch provider (responses, chat, claude, gemini, responses:gpt-6.3-astra)",
-				"  /skills        Show discovered progressive-disclosure skills",
-				"  /tools         Show registered local + MCP tools in Prefix-Cache order",
-				"  /usage         Show cumulative session token usage & cache hit ratio",
-				"  /history       Inspect canonical message history & ProviderMeta",
-				"  /compact       Summarize earlier turns to shrink context window",
-				"  /clear         Clear screen display only",
-				"  /reset         Clear session history",
-				"  /exit          Quit cleanly",
+				"  /model <spec>      Hot-switch provider (responses, chat, claude, gemini, responses:gpt-6.3-astra)",
+				"  /skills            Show discovered progressive-disclosure skills",
+				"  /tools             Show registered local + MCP tools with risk level in Prefix-Cache order",
+				"  /approvals [clear] Inspect or revoke AllowSession approval rules",
+				"  /usage             Show cumulative session token usage & cache hit ratio",
+				"  /history           Inspect canonical message history & ProviderMeta",
+				"  /compact           Summarize earlier turns to shrink context window",
+				"  /clear             Clear screen display only",
+				"  /reset             Clear session history & session approvals",
+				"  /exit              Quit cleanly",
 				"Keybindings: Enter send · Esc cancel turn · Ctrl+T toggle thinking · PgUp/PgDn or Mouse scroll · ↑/↓ prompt history",
+				"Approval Card: [Y]/Enter allow once · [A] allow session · [N] deny · [R] deny with reason · Esc cancel turn",
 			}, "\n"),
 		})
 	case "/model":
@@ -757,9 +944,21 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 		lines = append(lines, "Registered Tools (Prefix-Cache Stable Order):")
 		for i, name := range m.cfg.reg.Names() {
 			def, _ := m.cfg.reg.Get(name)
-			lines = append(lines, fmt.Sprintf("  [%d] %-26s %s", i, def.Name, def.Description))
+			lines = append(lines, fmt.Sprintf("  [%d] %-26s [%-11s] %s", i, def.Name, def.EffectiveRisk(), def.Description))
 		}
 		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: strings.Join(lines, "\n")})
+	case "/approvals":
+		if len(fields) >= 2 && strings.ToLower(fields[1]) == "clear" {
+			m.cfg.sess.ResetApprovals()
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "✓ Cleared session approval allowlist."})
+		} else if allows := m.cfg.sess.SessionApprovals(); len(allows) == 0 {
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "Session approval allowlist is empty. (Use [A] on a safe tool/command to allow for this session.)"})
+		} else {
+			m.blocks = append(m.blocks, chatBlock{
+				kind: blkInfo,
+				text: "Session Approvals (run '/approvals clear' to revoke):\n  • " + strings.Join(allows, "\n  • "),
+			})
+		}
 	case "/usage":
 		u := m.cfg.sess.TotalUsage()
 		w := provider.DefaultUsageWeights()
@@ -904,6 +1103,8 @@ func (m tuiModel) renderHeader() string {
 		stateBadge = badgeThink.Render(m.spinner.View() + " THINKING")
 	case stateStreaming:
 		stateBadge = badgeIdle.Render(m.spinner.View() + " STREAMING")
+	case stateApproval:
+		stateBadge = badgeApproval.Render("⚠ APPROVAL")
 	case stateTools:
 		stateBadge = badgeTools.Render(m.spinner.View() + " TOOLS")
 	case stateCompacting:
@@ -924,6 +1125,62 @@ func (m tuiModel) renderHeader() string {
 	return tuiHeaderBox.Width(max(20, m.width-2)).Render(line)
 }
 
+func (m tuiModel) renderBottomPanel() string {
+	if m.pendingApproval != nil {
+		return m.renderApprovalCard()
+	}
+	return m.renderInput()
+}
+
+func (m tuiModel) renderApprovalCard() string {
+	req := m.pendingApproval.req
+	box := tuiApprovalBox
+	riskBadge := badgeBusy.Render("⚠ SIDE EFFECT")
+	if req.Risk == tool.RiskDangerous {
+		box = tuiDangerApprovalBox
+		riskBadge = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#F87171")).Padding(0, 1).Render("🔥 DANGEROUS")
+	}
+
+	innerW := max(20, m.width-4)
+	headerLine := fmt.Sprintf("%s  %s  %s",
+		riskBadge,
+		styleToolName.Render(req.ToolName),
+		styleDim.Render(fmt.Sprintf("Approval %d/%d · Step %d", req.Index, req.Total, req.Step)),
+	)
+
+	var lines []string
+	lines = append(lines, headerLine)
+	lines = append(lines, styleKey.Render(truncateRunes(req.Summary, max(20, innerW-2))))
+
+	if strings.TrimSpace(req.Preview) != "" {
+		previewLines := strings.Split(req.Preview, "\n")
+		maxPreview := 6
+		if len(previewLines) > maxPreview {
+			previewLines = append(previewLines[:maxPreview], fmt.Sprintf("... (+%d more line(s))", len(previewLines)-maxPreview))
+		}
+		for _, pl := range previewLines {
+			lines = append(lines, styleDim.Render(truncateRunes(pl, max(20, innerW-2))))
+		}
+	}
+
+	if m.denyReasonMode {
+		lines = append(lines, styleWarn.Render("Enter denial guidance for the model (Enter send · Esc back):"))
+		lines = append(lines, m.reasonInput.View())
+	} else {
+		var actions []string
+		actions = append(actions, styleOK.Render("[Y]")+" allow once")
+		if req.CanAllowSession && req.ScopeKey != "" {
+			actions = append(actions, styleInfo.Render("[A]")+" session ("+req.ScopeKey+")")
+		}
+		actions = append(actions, styleErr.Render("[N]")+" deny")
+		actions = append(actions, styleWarn.Render("[R]")+" deny w/ reason")
+		actions = append(actions, styleDim.Render("[Esc] cancel turn"))
+		lines = append(lines, strings.Join(actions, "  ·  "))
+	}
+
+	return box.Width(max(20, m.width-2)).Render(strings.Join(lines, "\n"))
+}
+
 func (m tuiModel) renderInput() string {
 	box := tuiInputBox
 	if m.state != stateIdle {
@@ -938,7 +1195,13 @@ func (m tuiModel) renderStatusBar() string {
 		fmtTokens(u.TotalInput()), u.CacheHitRatio()*100, fmtTokens(u.Output), fmtTokens(u.Reasoning))
 
 	var left string
-	if m.state != stateIdle {
+	if m.pendingApproval != nil {
+		if m.denyReasonMode {
+			left = "Deny Reason: Enter submit to model · Esc back to choices · Ctrl+C cancel turn"
+		} else {
+			left = "HITL Approval: [Y]/Enter once · [A] session · [N] deny · [R] reason · PgUp/Dn scroll · Esc cancel"
+		}
+	} else if m.state != stateIdle {
 		elapsed := fmt.Sprintf("%.1fs", time.Since(m.opStartedAt).Seconds())
 		left = fmt.Sprintf("%s %s (%s) · Esc cancel", m.spinner.View(), m.statusText, elapsed)
 	} else {
@@ -1001,8 +1264,11 @@ func (m tuiModel) renderBlock(b chatBlock, width int) string {
 			args := compactArgs(item.Args, max(24, width-36))
 			if !b.done {
 				icon := styleToolName.Render("▶")
-				if item.Blocked {
+				switch {
+				case item.Blocked:
 					icon = styleWarn.Render("⊘")
+				case item.Denied:
+					icon = styleErr.Render("✕")
 				}
 				rows = append(rows, fmt.Sprintf("  %s %s %s %s", styleDim.Render(branch), icon, styleToolName.Render(item.Name), styleToolArgs.Render(args)))
 				continue
@@ -1010,6 +1276,8 @@ func (m tuiModel) renderBlock(b chatBlock, width int) string {
 			switch {
 			case item.Blocked:
 				rows = append(rows, fmt.Sprintf("  %s %s %s %s", styleDim.Render(branch), styleWarn.Render("⊘"), styleToolName.Render(item.Name), styleWarn.Render("blocked (repeated call)")))
+			case item.Denied:
+				rows = append(rows, fmt.Sprintf("  %s %s %s %s", styleDim.Render(branch), styleErr.Render("✕"), styleToolName.Render(item.Name), styleErr.Render("denied by user")))
 			case item.IsError:
 				rows = append(rows, fmt.Sprintf("  %s %s %s %s", styleDim.Render(branch), styleErr.Render("✗"), styleToolName.Render(item.Name), styleErr.Render(compactArgs(item.Output, max(24, width-30)))))
 			default:

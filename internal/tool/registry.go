@@ -15,13 +15,40 @@ type ToolFunc func(ctx context.Context, args json.RawMessage) (string, error)
 // RichHandler may return binary multimodal data separately from the compact tool text.
 type RichHandler func(ctx context.Context, args json.RawMessage) (string, []provider.Attachment, error)
 
+// RiskLevel 标识工具的副作用与危险级别，供 HITL 审批门禁决策（不会序列化给 LLM，不影响 Prefix Cache）。
+// 零值 RiskUnset 在 EffectiveRisk() 中默认按 Fail-Closed 策略视为 RiskSideEffect。
+type RiskLevel string
+
+const (
+	RiskUnset      RiskLevel = ""
+	RiskReadOnly   RiskLevel = "read_only"
+	RiskSideEffect RiskLevel = "side_effect"
+	RiskDangerous  RiskLevel = "dangerous"
+)
+
+// RequiresApproval 返回该风险级别是否需要经过人工审批门禁。
+func (r RiskLevel) RequiresApproval() bool {
+	return r != RiskReadOnly
+}
+
 // ToolDef 把「模型可见的声明」与「后端执行器」绑定为一体两面。
 type ToolDef struct {
 	Name        string
 	Description string
 	InputSchema json.RawMessage
+	RiskLevel   RiskLevel
 	Handler     ToolFunc
 	RichHandler RichHandler
+}
+
+// EffectiveRisk 返回生效的风险级别；未显式标注时按 Fail-Closed 原则视为 RiskSideEffect。
+func (d ToolDef) EffectiveRisk() RiskLevel {
+	switch d.RiskLevel {
+	case RiskReadOnly, RiskSideEffect, RiskDangerous:
+		return d.RiskLevel
+	default:
+		return RiskSideEffect
+	}
 }
 
 // Registry 管理所有已注册工具。
