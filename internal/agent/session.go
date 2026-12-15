@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
@@ -49,27 +50,38 @@ type SessionConfig struct {
 	GuardConfig  LoopGuardConfig
 	ToolTimeout  time.Duration
 	Compaction   CompactionConfig
-	OnEvent      func(TurnEvent)
-	OnDelta      func(provider.StreamDelta) // 可选：实时接收模型思考与正文流式增量
+	// MaxOutputTokens 是单次模型调用的输出上限（<=0 时使用各 Provider 默认值，如 Anthropic 8192）。
+	MaxOutputTokens int
+	// MaxContinuations 是输出被 max_tokens 截断后每次提问最多自动续写的次数（0 取默认值 2，<0 关闭续写）。
+	MaxContinuations int
+	OnEvent          func(TurnEvent)
+	OnDelta          func(provider.StreamDelta) // 可选：实时接收模型思考与正文流式增量
 }
 
 // Session 代表外层人机多轮会话，持久持有规范历史、ArtifactStore、JSONL 账本以及当前活跃 Provider。
+//
+// 并发模型（单写者 + 多读者）：同一时刻只允许一个 goroutine 执行 RunTurn / Compact / Reset / SwitchProvider，
+// 该写者 goroutine 内部可直接读取字段；但 history、totalUsage、provider 的每次写入都必须持有 mu 写锁，
+// 以便 TUI 渲染线程等外部读者通过 History() / TotalUsage() / Provider() 在回合进行中安全并发读取。
 type Session struct {
-	id              string
-	systemPrompt    string
-	provider        provider.Provider
-	registry        *tool.Registry
-	artifacts       *tool.ArtifactStore
-	store           *SessionStore
-	approvalGate    *ApprovalGate
-	guardCfg        LoopGuardConfig
-	toolTimeout     time.Duration
-	compactionCfg   CompactionConfig
-	onEvent         func(TurnEvent)
-	onDelta         func(provider.StreamDelta)
-	history         []provider.Message
-	totalUsage      provider.NormalizedUsage
-	lastInputTokens int
+	mu               sync.RWMutex
+	id               string
+	systemPrompt     string
+	provider         provider.Provider
+	registry         *tool.Registry
+	artifacts        *tool.ArtifactStore
+	store            *SessionStore
+	approvalGate     *ApprovalGate
+	guardCfg         LoopGuardConfig
+	toolTimeout      time.Duration
+	compactionCfg    CompactionConfig
+	onEvent          func(TurnEvent)
+	onDelta          func(provider.StreamDelta)
+	history          []provider.Message
+	totalUsage       provider.NormalizedUsage
+	lastInputTokens  int
+	maxOutputTokens  int
+	maxContinuations int
 }
 
 // NewSession 创建或从 JSONL 恢复一个会话。
@@ -98,6 +110,13 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		onEvent:       cfg.OnEvent,
 		onDelta:       cfg.OnDelta,
 	}
+	s.maxOutputTokens = cfg.MaxOutputTokens
+	switch {
+	case cfg.MaxContinuations == 0:
+		s.maxContinuations = DefaultMaxContinuations
+	case cfg.MaxContinuations > 0:
+		s.maxContinuations = cfg.MaxContinuations
+	}
 	reviewer := cfg.AutoReviewer
 	if reviewer == nil {
 		reviewer = NewProviderAutoReviewer(s.Provider)
@@ -121,8 +140,10 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 			if s.id == "" && restoredID != "" {
 				s.id = restoredID
 			}
+			s.mu.Lock()
 			s.history = history
 			s.totalUsage = usage
+			s.mu.Unlock()
 		}
 	}
 
@@ -150,6 +171,8 @@ func (s *Session) ID() string {
 
 // Provider 返回当前绑定的模型适配器。
 func (s *Session) Provider() provider.Provider {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	return s.provider
 }
 
@@ -159,12 +182,16 @@ func (s *Session) SwitchProvider(p provider.Provider) error {
 	if p == nil {
 		return fmt.Errorf("provider must not be nil")
 	}
+	s.mu.Lock()
 	s.provider = p
+	s.mu.Unlock()
 	return nil
 }
 
 // History 返回当前规范对话历史的浅拷贝副本，防止外部意外修改污染会话状态。
 func (s *Session) History() []provider.Message {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	cp := make([]provider.Message, len(s.history))
 	copy(cp, s.history)
 	return cp
@@ -172,12 +199,14 @@ func (s *Session) History() []provider.Message {
 
 // TotalUsage 返回本会话累计消耗的归一化 Token 账单。
 func (s *Session) TotalUsage() provider.NormalizedUsage {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	return s.totalUsage
 }
 
 // Compact 手动或由阈值触发执行上下文压缩，并将 compaction 事件追加到 JSONL 日志。
 func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
-	res, err := CompactHistory(ctx, s.provider, s.history, s.compactionCfg.KeepRecentMessages)
+	res, err := CompactHistory(ctx, s.provider, s.History(), s.compactionCfg.KeepRecentMessages)
 	if err != nil {
 		return CompactionResult{}, err
 	}
@@ -185,7 +214,9 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 		return res, nil
 	}
 
+	s.mu.Lock()
 	s.history = res.NewHistory
+	s.mu.Unlock()
 	s.lastInputTokens = 0 // 压缩后重置输入水位估计，等待下次真实响应刷新
 	if err := s.recordUsage(res.Usage); err != nil {
 		return res, err
@@ -239,7 +270,9 @@ func (s *Session) ResetApprovals() {
 
 // Reset 清空当前活跃对话历史与会话级审批白名单，并向 JSONL 追加 EventReset（重启不会诈尸）。
 func (s *Session) Reset() {
+	s.mu.Lock()
 	s.history = nil
+	s.mu.Unlock()
 	s.lastInputTokens = 0
 	s.ResetApprovals()
 	if s.store != nil {
@@ -264,7 +297,9 @@ func (s *Session) Close() error {
 }
 
 func (s *Session) appendMessage(msg provider.Message) error {
+	s.mu.Lock()
 	s.history = append(s.history, msg)
+	s.mu.Unlock()
 	if s.store != nil {
 		msgCopy := msg
 		if err := s.store.Append(SessionEvent{
@@ -278,7 +313,9 @@ func (s *Session) appendMessage(msg provider.Message) error {
 }
 
 func (s *Session) recordUsage(u provider.NormalizedUsage) error {
+	s.mu.Lock()
 	s.totalUsage = s.totalUsage.Add(u)
+	s.mu.Unlock()
 	if s.store != nil && u.TotalTokens() > 0 {
 		uCopy := u
 		if err := s.store.Append(SessionEvent{

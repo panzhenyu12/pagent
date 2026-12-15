@@ -221,6 +221,11 @@ func buildOpenAIChatParams(model string, req TurnRequest) (openai.ChatCompletion
 			tools = append(tools, openai.ChatCompletionToolParam{Function: fn})
 		}
 		params.Tools = tools
+		if req.DisableToolUse {
+			params.ToolChoice = openai.ChatCompletionToolChoiceOptionUnionParam{
+				OfAuto: param.NewOpt(string(openai.ChatCompletionToolChoiceOptionAutoNone)),
+			}
+		}
 	}
 
 	if req.JSONSchema != nil {
@@ -276,7 +281,10 @@ func parseOpenAIChatResponse(model, systemPrompt string, c *openai.ChatCompletio
 	uncached := max(0, int(c.Usage.PromptTokens)-cached)
 	reasoning := int(c.Usage.CompletionTokensDetails.ReasoningTokens)
 
-	stopReason := mapChatFinishReason(choice.FinishReason, len(calls) > 0)
+	calls, stopReason, decided := dropTruncatedToolCalls(calls, choice.FinishReason == "length")
+	if !decided {
+		stopReason = mapChatFinishReason(choice.FinishReason, false)
+	}
 
 	return TurnResponse{
 		Text:      choice.Message.Content,

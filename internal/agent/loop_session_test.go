@@ -44,9 +44,10 @@ func (m *mockProvider) Complete(ctx context.Context, req provider.TurnRequest) (
 
 	// 深拷贝 Messages 和 Tools，避免后续会话追加影响已记录的请求快照
 	reqCopy := provider.TurnRequest{
-		SystemPrompt: req.SystemPrompt,
-		MaxTokens:    req.MaxTokens,
-		JSONSchema:   req.JSONSchema,
+		SystemPrompt:   req.SystemPrompt,
+		MaxTokens:      req.MaxTokens,
+		JSONSchema:     req.JSONSchema,
+		DisableToolUse: req.DisableToolUse,
 	}
 	if len(req.Messages) > 0 {
 		reqCopy.Messages = make([]provider.Message, len(req.Messages))
@@ -271,19 +272,28 @@ func TestRunTurn_GuardTriggersFinishWithoutToolsWithIntactPairing(t *testing.T) 
 		t.Fatalf("expected 3 provider calls (2 tool steps + 1 finishWithoutTools), got %d", len(mp.requests))
 	}
 
-	// 关键断言 1：收尾调用彻底摘掉 Tools
+	// 关键断言 1：收尾调用保留工具声明（防止模型把原生工具调用标记当正文吐出）但强制 tool_choice=none，
+	// 且 SystemPrompt 与工具步完全一致（Prefix Cache 不失效）
 	finalReq := mp.requests[2]
-	if len(finalReq.Tools) != 0 {
-		t.Fatalf("finishWithoutTools must pass empty Tools, got %d", len(finalReq.Tools))
+	if !finalReq.DisableToolUse {
+		t.Fatalf("finishWithoutTools must set DisableToolUse")
 	}
-	if !strings.Contains(finalReq.SystemPrompt, "Tools have been disabled") {
-		t.Fatalf("finishWithoutTools should append notice to SystemPrompt, got %q", finalReq.SystemPrompt)
+	if len(finalReq.Tools) != len(mp.requests[0].Tools) || len(finalReq.Tools) == 0 {
+		t.Fatalf("finishWithoutTools must keep tool declarations, got %d want %d", len(finalReq.Tools), len(mp.requests[0].Tools))
+	}
+	if finalReq.SystemPrompt != mp.requests[0].SystemPrompt {
+		t.Fatalf("finishWithoutTools must not rewrite SystemPrompt (breaks prefix cache), got %q", finalReq.SystemPrompt)
 	}
 
-	// 关键断言 2：收尾调用前最后一条消息必须是配对完整的 RoleTool（c2 已有结果，绝无孤儿 tool_call）
-	lastBeforeFinal := finalReq.Messages[len(finalReq.Messages)-1]
-	if lastBeforeFinal.Role != provider.RoleTool || len(lastBeforeFinal.ToolResults) != 1 || lastBeforeFinal.ToolResults[0].CallID != "c2" {
-		t.Fatalf("expected paired RoleTool for c2 before finishWithoutTools, got %+v", lastBeforeFinal)
+	// 关键断言 2：收尾指令以 user 消息追加在配对完整的 RoleTool 之后（c2 已有结果，绝无孤儿 tool_call）
+	n := len(finalReq.Messages)
+	notice := finalReq.Messages[n-1]
+	if notice.Role != provider.RoleUser || !strings.Contains(notice.Content, "Tool use is now disabled") {
+		t.Fatalf("expected guard-stop notice as last user message, got %+v", notice)
+	}
+	lastTool := finalReq.Messages[n-2]
+	if lastTool.Role != provider.RoleTool || len(lastTool.ToolResults) != 1 || lastTool.ToolResults[0].CallID != "c2" {
+		t.Fatalf("expected paired RoleTool for c2 before finishWithoutTools, got %+v", lastTool)
 	}
 }
 

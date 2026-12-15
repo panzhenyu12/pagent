@@ -2,8 +2,11 @@ package agent
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,14 +56,61 @@ func OpenSessionStore(path string) (*SessionStore, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("create session dir: %w", err)
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("open session store %q: %w", path, err)
+	}
+	if err := repairTornTail(f); err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("repair session store %q: %w", path, err)
 	}
 	return &SessionStore{
 		path: path,
 		file: f,
 	}, nil
+}
+
+// repairTornTail 修复上次进程崩溃留下的「无换行结尾」尾行，保证后续 O_APPEND 写入总是从新行开始。
+// 否则新事件会被拼接到半截残行之后，形成一条位于文件中部的损坏行，导致下次 LoadSessionEvents 直接报错、会话无法续跑。
+//   - 尾行是完整 JSON（仅缺换行）：补一个 '\n' 保留该事件；
+//   - 尾行是半截 JSON：截断到最后一个 '\n' 之后丢弃残片（LoadSessionEvents 本就会忽略它）。
+func repairTornTail(f *os.File) error {
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	size := info.Size()
+	if size == 0 {
+		return nil
+	}
+
+	const chunkSize = 64 * 1024
+	var tail []byte
+	lineStart := int64(0) // 尾行起始偏移（最后一个 '\n' 之后）
+	for end := size; end > 0; {
+		start := max(0, end-chunkSize)
+		buf := make([]byte, end-start)
+		if _, err := f.ReadAt(buf, start); err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		if i := bytes.LastIndexByte(buf, '\n'); i >= 0 {
+			tail = append(buf[i+1:], tail...)
+			lineStart = start + int64(i) + 1
+			break
+		}
+		tail = append(buf, tail...)
+		end = start
+	}
+	if len(tail) == 0 {
+		return nil // 已以 '\n' 结尾
+	}
+
+	trimmed := bytes.TrimSpace(tail)
+	if len(trimmed) == 0 || json.Valid(trimmed) {
+		_, err := f.Write([]byte{'\n'})
+		return err
+	}
+	return f.Truncate(lineStart)
 }
 
 // Path 返回 JSONL 文件路径。
@@ -162,8 +212,11 @@ func (s *SessionStore) Close() error {
 // ReplaySessionEvents 将 JSONL 事件流重放为当前活跃的 Canonical History 与累计 Usage。
 // 内置两项断点续跑一致性保障：
 //  1. 正确处理 EventReset，避免 /reset 后重启历史诈尸或后续 EventCompaction 索引错位；
-//  2. 若进程在工具执行期间崩溃/SIGKILL 导致末尾悬挂未配对的 Assistant(ToolCalls)，
+//  2. 若进程在工具执行期间崩溃/SIGKILL 导致悬挂未配对的 Assistant(ToolCalls)，
 //     自动补齐一条 interrupted 错误 RoleTool，防止重启后下一轮调用直接触发上游 HTTP 400。
+//     自愈仅存在于内存、不回写日志，因此每次重放都必须在「同一位置」确定性地重新补齐：
+//     不仅检查末尾，还要在悬挂 ToolCalls 之后出现非 RoleTool 消息或 EventCompaction 时就地补齐，
+//     这样续跑后追加的新消息与 DroppedCount 索引在下一次重启时依然与运行时内存历史一致。
 func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []provider.Message, totalUsage provider.NormalizedUsage) {
 	for _, ev := range events {
 		switch ev.Type {
@@ -173,6 +226,9 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 			}
 		case EventMessage:
 			if ev.Message != nil {
+				if ev.Message.Role != provider.RoleTool {
+					history = healDanglingToolCalls(history)
+				}
 				history = append(history, *ev.Message)
 			}
 		case EventUsage:
@@ -180,6 +236,7 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 				totalUsage = totalUsage.Add(*ev.Usage)
 			}
 		case EventCompaction:
+			history = healDanglingToolCalls(history)
 			if ev.DroppedCount > 0 && ev.DroppedCount <= len(history) {
 				history = buildCompactedHistory(ev.Summary, history[ev.DroppedCount:])
 			}
@@ -188,22 +245,26 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 		}
 	}
 
-	// 崩溃自愈：检查末尾是否悬挂未配对的 ToolCalls
-	if len(history) > 0 {
-		last := history[len(history)-1]
-		if last.Role == provider.RoleAssistant && len(last.ToolCalls) > 0 {
-			healed := make([]provider.ToolResult, 0, len(last.ToolCalls))
-			for _, tc := range last.ToolCalls {
-				healed = append(healed, provider.ToolResult{
-					CallID:   tc.ID,
-					ToolName: tc.Name,
-					IsError:  true,
-					Content:  `{"error":"interrupted","retryable":true,"hint":"previous tool execution was interrupted before completion; retry if still needed"}`,
-				})
-			}
-			history = append(history, provider.NewToolResultsMessage(healed))
-		}
-	}
+	return sessionID, healDanglingToolCalls(history), totalUsage
+}
 
-	return sessionID, history, totalUsage
+// healDanglingToolCalls 若 history 末尾是未配对的 Assistant(ToolCalls)，为其补齐一条 interrupted 错误 RoleTool。
+func healDanglingToolCalls(history []provider.Message) []provider.Message {
+	if len(history) == 0 {
+		return history
+	}
+	last := history[len(history)-1]
+	if last.Role != provider.RoleAssistant || len(last.ToolCalls) == 0 {
+		return history
+	}
+	healed := make([]provider.ToolResult, 0, len(last.ToolCalls))
+	for _, tc := range last.ToolCalls {
+		healed = append(healed, provider.ToolResult{
+			CallID:   tc.ID,
+			ToolName: tc.Name,
+			IsError:  true,
+			Content:  `{"error":"interrupted","retryable":true,"hint":"previous tool execution was interrupted before completion; retry if still needed"}`,
+		})
+	}
+	return append(history, provider.NewToolResultsMessage(healed))
 }

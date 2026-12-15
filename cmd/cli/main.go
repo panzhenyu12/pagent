@@ -38,6 +38,8 @@ func main() {
 		maxSteps     = flag.Int("max-steps", 50, "max model steps per user turn")
 		budget       = flag.Float64("budget", 1_000_000, "max weighted token budget per turn")
 		maxRepeat    = flag.Int("max-repeat", 4, "max identical tool calls per turn before LoopGuard blocks")
+		maxTokens    = flag.Int("max-tokens", 0, "max output tokens per model call (0 = provider default, e.g. 8192 for claude)")
+		maxContinue  = flag.Int("max-continue", agent.DefaultMaxContinuations, "auto-continue attempts when a reply is cut off by max tokens (0 = disable)")
 		autoCompact  = flag.Int("auto-compact", 0, "auto-compact context threshold in tokens (0 = manual /compact only)")
 		oneShot      = flag.String("p", "", "run a single prompt non-interactively and exit")
 		enableTUI    = flag.Bool("tui", true, "use full-screen Bubble Tea TUI for interactive TTY sessions (false = plain line REPL)")
@@ -189,8 +191,10 @@ func main() {
 		Compaction: agent.CompactionConfig{
 			MaxContextTokens: *autoCompact,
 		},
-		OnEvent: onEvent,
-		OnDelta: onDelta,
+		OnEvent:          onEvent,
+		MaxOutputTokens:  *maxTokens,
+		MaxContinuations: continuationsFlag(*maxContinue),
+		OnDelta:          onDelta,
 	})
 	if err != nil {
 		ui.PrintError(fmt.Errorf("init session failed: %w", err))
@@ -348,4 +352,12 @@ func handleCommand(
 		ui.PrintError(fmt.Errorf("unknown command %q (type /help)", cmd))
 	}
 	return false
+}
+
+// continuationsFlag 将 CLI 语义（0 = 关闭）映射为 SessionConfig 语义（0 = 默认值，<0 = 关闭）。
+func continuationsFlag(n int) int {
+	if n <= 0 {
+		return -1
+	}
+	return n
 }

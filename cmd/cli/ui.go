@@ -216,6 +216,11 @@ func (u *TerminalUI) OnEvent(ev agent.TurnEvent) {
 		u.closeStreamsLocked()
 		fmt.Fprintf(u.out, "\n%s %s\n", styleInfo.Render("🗜 Compacted:"), styleDim.Render(ev.Message))
 
+	case "continue":
+		u.stopSpinnerLocked()
+		u.closeStreamsLocked()
+		fmt.Fprintf(u.out, "\n%s %s\n", styleInfo.Render("↪"), styleDim.Render(ev.Message))
+
 	case "final":
 		u.stopSpinnerLocked()
 		u.closeStreamsLocked()
@@ -271,6 +276,9 @@ func (u *TerminalUI) PrintTurnFooter(p provider.Provider, res agent.TurnResult) 
 	}
 	if res.StoppedByGuard {
 		parts = append(parts, styleWarn.Render("guard_stop"))
+	}
+	if res.Truncated {
+		parts = append(parts, styleWarn.Render("truncated (max tokens; raise -max-tokens)"))
 	}
 	line := "─ " + strings.Join(parts, " │ ")
 	fmt.Fprintf(u.out, "\n%s\n", styleFoot.Render(line))

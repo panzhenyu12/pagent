@@ -232,12 +232,44 @@ type JSONSchemaSpec struct {
 
 // TurnRequest 是 Agent 内层循环发往任意 Provider 的统一请求。
 type TurnRequest struct {
-	SystemPrompt string            // 顶层系统提示词
-	Messages     []Message         // 完整的规范对话历史（不可在 Provider 内原地修改）
-	Tools        []ToolSpec        // 有序工具声明切片；为空时表示禁用工具（用于 finishWithoutTools 熔断收尾）
-	MaxTokens    int               // 可选单次输出上限；<=0 时由 Provider 使用安全默认值
-	JSONSchema   *JSONSchemaSpec   // 可选：启用协议级结构化 JSON 输出（如 AI 安全审查官、结构化评估器）
-	OnDelta      func(StreamDelta) // 可选流式回调；非空时各适配器优先走官方 SDK 原生流式接口
+	SystemPrompt string     // 顶层系统提示词
+	Messages     []Message  // 完整的规范对话历史（不可在 Provider 内原地修改）
+	Tools        []ToolSpec // 有序工具声明切片；为空时表示不声明任何工具
+	// DisableToolUse 为 true 时保留 Tools 声明但强制 tool_choice=none（用于熔断收尾 / 输出续写）。
+	// 相比直接摘掉 Tools：① 请求前缀（system + tools）不变，Prefix Cache 不失效；
+	// ② 模型仍能看到工具 schema，不会因「历史里有工具调用、声明里却没有」而把原生工具调用标记（如 DeepSeek DSML）当正文吐出。
+	DisableToolUse bool
+	MaxTokens      int               // 可选单次输出上限；<=0 时由 Provider 使用安全默认值
+	JSONSchema     *JSONSchemaSpec   // 可选：启用协议级结构化 JSON 输出（如 AI 安全审查官、结构化评估器）
+	OnDelta        func(StreamDelta) // 可选流式回调；非空时各适配器优先走官方 SDK 原生流式接口
+}
+
+// dropTruncatedToolCalls 处理「输出被 max_tokens 截断」时的工具调用，防止 Agent 以残缺参数执行工具：
+//   - 生成在输出末尾被切断，因此最后一个调用必然不完整，一律丢弃。注意不能只靠 json.Valid 判断：
+//     anthropic-sdk-go 的流式 Accumulate 会把截断的半截 input 替换成 "{}"，看起来是合法 JSON；
+//   - 其余参数不是合法 JSON 的调用也一并丢弃。
+//
+// 若截断后没有剩余的完整调用，返回 StopMaxTokens 让上层感知截断并续写；否则返回 StopToolUse。
+func dropTruncatedToolCalls(calls []ToolCall, truncated bool) ([]ToolCall, StopReason, bool) {
+	if !truncated {
+		if len(calls) > 0 {
+			return calls, StopToolUse, true
+		}
+		return calls, "", false
+	}
+	if len(calls) > 0 {
+		calls = calls[:len(calls)-1]
+	}
+	kept := calls[:0:0]
+	for _, c := range calls {
+		if json.Valid(c.Arguments) {
+			kept = append(kept, c)
+		}
+	}
+	if len(kept) > 0 {
+		return kept, StopToolUse, true
+	}
+	return nil, StopMaxTokens, true
 }
 
 // TurnResponse 是 Provider 归一化后的统一单步响应。

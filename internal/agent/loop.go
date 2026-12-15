@@ -19,7 +19,17 @@ type TurnResult struct {
 	Stats          GuardStats
 	Compacted      bool
 	Duration       time.Duration
+	// Truncated 为 true 表示最终回答因单次输出上限（max_tokens）被截断，且自动续写次数已用尽。
+	Truncated bool
 }
+
+// DefaultMaxContinuations 是输出被 max_tokens 截断时每次提问最多自动续写的次数。
+const DefaultMaxContinuations = 2
+
+// continuationPrompt 在输出被截断后追加为 user 消息，引导模型无缝续写（而不是重新开头）。
+const continuationPrompt = "[SYSTEM NOTICE: your previous reply was cut off by the output token limit. " +
+	"Continue exactly where it stopped, without repeating earlier text or adding a preamble. " +
+	"If you were in the middle of a tool call, re-issue it with smaller arguments (e.g. split a large file write into several calls).]"
 
 // RunTurn 执行单次用户提问的内层自主循环（Thin Loop + Thick Harness）。
 // 核心数据流严格咬合 5 步：
@@ -27,7 +37,9 @@ type TurnResult struct {
 //  2. 调用 Provider.Complete -> 记录 Usage；
 //  3. 若无 ToolCalls -> 结束返回最终文本；
 //  4. 若有 ToolCalls -> LoopGuard 指纹分流 -> ExecuteParallel 无锁并发 -> 原序合并并强配对回填；
-//  5. 检查 LoopGuard 步数/预算软阈值 -> 触发则摘掉 tools 执行 finishWithoutTools 收尾。
+//  5. 检查 LoopGuard 步数/预算软阈值 -> 触发则禁用工具执行 finishWithoutTools 收尾。
+//
+// 输出被 max_tokens 截断时自动追加续写指令重试（每次提问至多 maxContinuations 次）。
 func (s *Session) RunTurn(ctx context.Context, userInput string) (TurnResult, error) {
 	return s.runTurnMessage(ctx, provider.NewUserMessage(userInput))
 }
@@ -64,53 +76,52 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	guard := NewLoopGuard(s.guardCfg)
 	toolSpecs := s.registry.Specs()
 
+	// 输出被 max_tokens 截断时的自动续写状态：answerPrefix 累积被截断的正文片段
+	var answerPrefix strings.Builder
+	continuations := 0
+
 	for {
 		stepNo := guard.Stats().Steps + 1
-		stepStart := time.Now()
-		s.emit(TurnEvent{
-			Kind:     "step_start",
-			Step:     stepNo,
-			Provider: s.provider.Name(),
-			Model:    s.provider.Model(),
-			Message:  fmt.Sprintf("calling %s (%s)", s.provider.Name(), s.provider.Model()),
-		})
-
-		resp, err := s.provider.Complete(ctx, provider.TurnRequest{
+		resp, err := s.callModel(ctx, guard, stepNo, fmt.Sprintf("calling %s (%s)", s.provider.Name(), s.provider.Model()), provider.TurnRequest{
 			SystemPrompt: s.systemPrompt,
 			Messages:     s.History(),
 			Tools:        toolSpecs,
-			OnDelta:      s.onDelta,
 		})
 		if err != nil {
 			return result, fmt.Errorf("provider %s failed at step %d: %w", s.provider.Name(), stepNo, err)
 		}
 
-		guard.RecordStep(resp.Usage)
-		if err := s.recordUsage(resp.Usage); err != nil {
-			return result, err
-		}
-		if inTokens := resp.Usage.TotalInput(); inTokens > 0 {
-			s.lastInputTokens = inTokens
-		}
-
-		stepUsage := resp.Usage
-		s.emit(TurnEvent{
-			Kind:     "step_done",
-			Step:     stepNo,
-			Provider: s.provider.Name(),
-			Model:    s.provider.Model(),
-			Usage:    &stepUsage,
-			Duration: time.Since(stepStart),
-		})
-
 		if err := s.appendMessage(provider.NewAssistantMessage(resp)); err != nil {
 			return result, err
+		}
+
+		// 正文被 max_tokens 截断（截断的半截工具调用已在 Provider 层丢弃）：自动追加续写指令进入下一步，
+		// 续写步仍保留工具能力，模型可据此重新发起被截断的工具调用。
+		truncated := len(resp.ToolCalls) == 0 && resp.StopReason == provider.StopMaxTokens
+		if truncated && continuations < s.maxContinuations {
+			if stop, _ := guard.ShouldStop(); !stop {
+				continuations++
+				answerPrefix.WriteString(resp.Text)
+				s.emit(TurnEvent{
+					Kind:    "continue",
+					Step:    stepNo,
+					Message: fmt.Sprintf("output hit max_tokens, auto-continuing (%d/%d)", continuations, s.maxContinuations),
+				})
+				if err := s.appendMessage(provider.NewUserMessage(continuationPrompt)); err != nil {
+					return result, err
+				}
+				continue
+			}
+		}
+		if len(resp.ToolCalls) > 0 {
+			answerPrefix.Reset() // 中间过程的正文不属于最终回答
 		}
 
 		// 模型不再请求工具调用，正常收口返回
 		if len(resp.ToolCalls) == 0 {
 			stats := guard.Stats()
-			result.Answer = resp.Text
+			result.Answer = answerPrefix.String() + resp.Text
+			result.Truncated = truncated
 			result.Steps = stats.Steps
 			result.Usage = stats.Usage
 			result.Stats = stats
@@ -238,7 +249,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			Tools:    doneItems,
 		})
 
-		// 检查步数上限或加权预算软阈值；触及则摘掉 tools 进行无工具总结收尾
+		// 检查步数上限或加权预算软阈值；触及则禁用工具进行无工具总结收尾
 		if stop, reason := guard.ShouldStop(); stop {
 			s.emit(TurnEvent{Kind: "guard_stop", Step: stepNo, Message: reason})
 			return s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart)
@@ -246,53 +257,61 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	}
 }
 
-// finishWithoutTools 在触发步数/预算熔断后，摘掉 tools 列表并附加一次性收尾系统提示，
-// 强制模型基于已收集信息输出最终纯文本总结，同时不破坏 Session.History 的角色交替结构。
+// guardStopNoticeFmt 是熔断收尾时追加的一次性 user 指令。
+// 以 user 消息而非改写 SystemPrompt 的方式注入：system + tools 前缀保持字节级不变，Prefix Cache 与
+// Responses previous_response_id 续接都不会因收尾而失效。
+const guardStopNoticeFmt = "[SYSTEM NOTICE: %s. Tool use is now disabled. " +
+	"Write the final answer for the user in plain prose, strictly from the information already gathered, " +
+	"and note any remaining gaps concisely. Do NOT emit any tool-call syntax or markup.]"
+
+// finishWithoutTools 在触发步数/预算熔断后，禁用工具调用（保留工具声明 + tool_choice=none）并追加一次性收尾指令，
+// 强制模型基于已收集信息输出最终纯文本总结；若总结被 max_tokens 截断，自动续写至多 maxContinuations 次。
+//
+// 为什么不直接摘掉 Tools：历史中已有大量工具调用，若本次请求不再声明工具，部分模型/网关（如 DeepSeek 的
+// Anthropic 兼容端点）会把原生工具调用标记（DSML）当正文吐出，导致最终回答变成一堆无法执行的调用语法。
 func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reason string, compacted bool, turnStart time.Time) (TurnResult, error) {
-	wrapPrompt := s.systemPrompt + "\n\n[SYSTEM NOTICE: " + reason +
-		". Tools have been disabled for this final response. Synthesize the best possible final answer strictly from the information already gathered, and note any remaining gaps concisely.]"
-
-	stepNo := guard.Stats().Steps + 1
-	stepStart := time.Now()
-	s.emit(TurnEvent{
-		Kind:     "step_start",
-		Step:     stepNo,
-		Provider: s.provider.Name(),
-		Model:    s.provider.Model(),
-		Message:  fmt.Sprintf("synthesizing final answer without tools (%s)", s.provider.Model()),
-	})
-
-	resp, err := s.provider.Complete(ctx, provider.TurnRequest{
-		SystemPrompt: wrapPrompt,
-		Messages:     s.History(),
-		Tools:        nil, // 彻底摘除工具声明
-		OnDelta:      s.onDelta,
-	})
-	if err != nil {
-		return TurnResult{}, fmt.Errorf("finishWithoutTools failed (%s): %w", reason, err)
-	}
-
-	guard.RecordStep(resp.Usage)
-	if err := s.recordUsage(resp.Usage); err != nil {
+	if err := s.appendMessage(provider.NewUserMessage(fmt.Sprintf(guardStopNoticeFmt, reason))); err != nil {
 		return TurnResult{}, err
 	}
-	if inTokens := resp.Usage.TotalInput(); inTokens > 0 {
-		s.lastInputTokens = inTokens
-	}
-	stepUsage := resp.Usage
-	s.emit(TurnEvent{
-		Kind:     "step_done",
-		Step:     stepNo,
-		Provider: s.provider.Name(),
-		Model:    s.provider.Model(),
-		Usage:    &stepUsage,
-		Duration: time.Since(stepStart),
-	})
+	toolSpecs := s.registry.Specs()
 
-	// 收尾响应只保留纯文本，不再携带任何 ToolCalls
-	resp.ToolCalls = nil
-	if err := s.appendMessage(provider.NewAssistantMessage(resp)); err != nil {
-		return TurnResult{}, err
+	var answer strings.Builder
+	truncated := false
+	for attempt := 0; ; attempt++ {
+		stepNo := guard.Stats().Steps + 1
+		label := fmt.Sprintf("synthesizing final answer without tools (%s)", s.provider.Model())
+		if attempt > 0 {
+			label = fmt.Sprintf("continuing truncated final answer (%s)", s.provider.Model())
+		}
+		resp, err := s.callModel(ctx, guard, stepNo, label, provider.TurnRequest{
+			SystemPrompt:   s.systemPrompt,
+			Messages:       s.History(),
+			Tools:          toolSpecs,
+			DisableToolUse: true,
+		})
+		if err != nil {
+			return TurnResult{}, fmt.Errorf("finishWithoutTools failed (%s): %w", reason, err)
+		}
+
+		// 收尾响应只保留纯文本；即便网关无视 tool_choice=none 返回了工具调用也一律丢弃，避免悬挂未配对调用
+		resp.ToolCalls = nil
+		if err := s.appendMessage(provider.NewAssistantMessage(resp)); err != nil {
+			return TurnResult{}, err
+		}
+		answer.WriteString(resp.Text)
+
+		truncated = resp.StopReason == provider.StopMaxTokens
+		if !truncated || attempt >= s.maxContinuations {
+			break
+		}
+		s.emit(TurnEvent{
+			Kind:    "continue",
+			Step:    stepNo,
+			Message: fmt.Sprintf("output hit max_tokens, auto-continuing (%d/%d)", attempt+1, s.maxContinuations),
+		})
+		if err := s.appendMessage(provider.NewUserMessage(continuationPrompt)); err != nil {
+			return TurnResult{}, err
+		}
 	}
 
 	stats := guard.Stats()
@@ -307,7 +326,7 @@ func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reas
 		Duration: totalDur,
 	})
 	return TurnResult{
-		Answer:         resp.Text,
+		Answer:         answer.String(),
 		Steps:          stats.Steps,
 		StoppedByGuard: true,
 		StopReason:     reason,
@@ -315,7 +334,45 @@ func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reas
 		Stats:          stats,
 		Compacted:      compacted,
 		Duration:       totalDur,
+		Truncated:      truncated,
 	}, nil
+}
+
+// callModel 发起单步模型调用：发出 step_start/step_done 事件、注入流式回调与输出上限，并记账 Usage。
+func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, label string, req provider.TurnRequest) (provider.TurnResponse, error) {
+	stepStart := time.Now()
+	s.emit(TurnEvent{
+		Kind:     "step_start",
+		Step:     stepNo,
+		Provider: s.provider.Name(),
+		Model:    s.provider.Model(),
+		Message:  label,
+	})
+
+	req.OnDelta = s.onDelta
+	req.MaxTokens = s.maxOutputTokens
+	resp, err := s.provider.Complete(ctx, req)
+	if err != nil {
+		return provider.TurnResponse{}, err
+	}
+
+	guard.RecordStep(resp.Usage)
+	if err := s.recordUsage(resp.Usage); err != nil {
+		return provider.TurnResponse{}, err
+	}
+	if inTokens := resp.Usage.TotalInput(); inTokens > 0 {
+		s.lastInputTokens = inTokens
+	}
+	stepUsage := resp.Usage
+	s.emit(TurnEvent{
+		Kind:     "step_done",
+		Step:     stepNo,
+		Provider: s.provider.Name(),
+		Model:    s.provider.Model(),
+		Usage:    &stepUsage,
+		Duration: time.Since(stepStart),
+	})
+	return resp, nil
 }
 
 func (s *Session) shouldAutoCompact() bool {

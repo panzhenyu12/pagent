@@ -282,6 +282,11 @@ func buildGeminiRequest(req TurnRequest) ([]*genai.Content, *genai.GenerateConte
 			})
 		}
 		cfg.Tools = []*genai.Tool{{FunctionDeclarations: decls}}
+		if req.DisableToolUse {
+			cfg.ToolConfig = &genai.ToolConfig{
+				FunctionCallingConfig: &genai.FunctionCallingConfig{Mode: genai.FunctionCallingConfigModeNone},
+			}
+		}
 	}
 
 	if req.JSONSchema != nil {

@@ -298,6 +298,11 @@ func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnReque
 			tools = append(tools, tu)
 		}
 		params.Tools = tools
+		if req.DisableToolUse {
+			params.ToolChoice = responses.ResponseNewParamsToolChoiceUnion{
+				OfToolChoiceMode: param.NewOpt(responses.ToolChoiceOptionsNone),
+			}
+		}
 	}
 
 	if req.JSONSchema != nil {
@@ -363,11 +368,10 @@ func parseOpenAIResponsesResponse(model, systemPrompt string, r *responses.Respo
 	uncached := max(0, int(r.Usage.InputTokens)-cached)
 	reasoning := int(r.Usage.OutputTokensDetails.ReasoningTokens)
 
-	stopReason := StopEndTurn
-	if len(calls) > 0 {
-		stopReason = StopToolUse
-	} else if r.Status == "incomplete" && r.IncompleteDetails.Reason == "max_output_tokens" {
-		stopReason = StopMaxTokens
+	truncated := r.Status == "incomplete" && r.IncompleteDetails.Reason == "max_output_tokens"
+	calls, stopReason, decided := dropTruncatedToolCalls(calls, truncated)
+	if !decided {
+		stopReason = StopEndTurn
 	}
 
 	return TurnResponse{

@@ -1094,6 +1094,13 @@ func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
 			title: "🗜 Auto-Compacted",
 			text:  ev.Message,
 		})
+
+	case "continue":
+		m.statusText = fmt.Sprintf("Step %d · %s", ev.Step, ev.Message)
+		m.blocks = append(m.blocks, chatBlock{
+			kind: blkInfo,
+			text: "↪ " + ev.Message,
+		})
 	}
 }
 
@@ -1393,6 +1400,9 @@ func formatTurnFooterText(p provider.Provider, res agent.TurnResult) string {
 	}
 	if res.StoppedByGuard {
 		parts = append(parts, "guard_stop")
+	}
+	if res.Truncated {
+		parts = append(parts, "truncated (max tokens; raise -max-tokens)")
 	}
 	return "─ " + strings.Join(parts, " │ ")
 }

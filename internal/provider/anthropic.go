@@ -12,7 +12,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/packages/param"
 )
 
-const defaultAnthropicMaxTokens = 4096
+const defaultAnthropicMaxTokens = 8192
 
 // AnthropicConfig 配置 Claude Messages API 适配器。
 type AnthropicConfig struct {
@@ -240,6 +240,10 @@ func buildAnthropicParams(model string, req TurnRequest) (anthropic.MessageNewPa
 			tools = append(tools, anthropic.ToolUnionParam{OfTool: tp})
 		}
 		params.Tools = tools
+		if req.DisableToolUse {
+			none := anthropic.NewToolChoiceNoneParam()
+			params.ToolChoice = anthropic.ToolChoiceUnionParam{OfNone: &none}
+		}
 	}
 
 	if req.JSONSchema != nil && len(req.JSONSchema.Schema) > 0 {
@@ -286,10 +290,9 @@ func parseAnthropicResponse(model, systemPrompt string, msg *anthropic.Message) 
 		}
 	}
 
-	stopReason := StopOther
-	if len(calls) > 0 || msg.StopReason == anthropic.StopReasonToolUse {
-		stopReason = StopToolUse
-	} else {
+	calls, stopReason, decided := dropTruncatedToolCalls(calls, msg.StopReason == anthropic.StopReasonMaxTokens)
+	if !decided {
+		stopReason = StopOther
 		switch msg.StopReason {
 		case anthropic.StopReasonEndTurn:
 			stopReason = StopEndTurn
