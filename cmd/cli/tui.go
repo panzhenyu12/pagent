@@ -1637,7 +1637,6 @@ func runBubbleTeaTUI(cfg tuiConfig, bridge *tuiBridge) error {
 		model,
 		tea.WithOutput(out),
 		tea.WithAltScreen(),
-		tea.WithMouseCellMotion(),
 	)
 	bridge.attach(prog)
 	_, err := prog.Run()
