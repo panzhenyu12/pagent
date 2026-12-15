@@ -46,6 +46,7 @@ func (m *mockProvider) Complete(ctx context.Context, req provider.TurnRequest) (
 	reqCopy := provider.TurnRequest{
 		SystemPrompt: req.SystemPrompt,
 		MaxTokens:    req.MaxTokens,
+		JSONSchema:   req.JSONSchema,
 	}
 	if len(req.Messages) > 0 {
 		reqCopy.Messages = make([]provider.Message, len(req.Messages))

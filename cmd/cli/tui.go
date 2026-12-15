@@ -292,6 +292,11 @@ var (
 	badgeThink    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#C084FC")).Padding(0, 1)
 	badgeApproval = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#FB923C")).Padding(0, 1)
 	badgeTools    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#38BDF8")).Padding(0, 1)
+
+	badgeModeAsk      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#E2E8F0")).Background(lipgloss.Color("#334155")).Padding(0, 1)
+	badgeModeAuto     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#38BDF8")).Padding(0, 1)
+	badgeModeYOLO     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FEF2F2")).Background(lipgloss.Color("#DC2626")).Padding(0, 1)
+	badgeModeReadOnly = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0F172A")).Background(lipgloss.Color("#A5B4FC")).Padding(0, 1)
 )
 
 func newTUIModel(cfg tuiConfig) tuiModel {
@@ -331,7 +336,7 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	if n := len(cfg.sess.History()); n > 0 {
 		welcome += fmt.Sprintf("\n↺ Resumed %d canonical message(s) from %s.", n, cfg.sessionPath)
 	}
-	welcome += "\nCommands: /model <spec> · /skills · /tools · /approvals · /usage · /history · /compact · /clear · /reset · /help · /exit"
+	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /skills · /tools · /approvals · /usage · /history · /compact · /clear · /reset · /help · /exit"
 	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: welcome})
 	return m
 }
@@ -398,6 +403,16 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case tea.KeyCtrlT:
 			m.hideThinking = !m.hideThinking
 			m.syncViewport(false)
+			return m, nil
+
+		case tea.KeyShiftTab:
+			nextMode := agent.NextApprovalMode(m.cfg.sess.ApprovalMode())
+			m.cfg.sess.SetApprovalMode(nextMode)
+			m.blocks = append(m.blocks, chatBlock{
+				kind: blkInfo,
+				text: formatModeSwitchMessage(nextMode),
+			})
+			m.syncViewport(true)
 			return m, nil
 
 		case tea.KeyPgUp, tea.KeyCtrlU:
@@ -895,6 +910,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 			text: strings.Join([]string{
 				"Slash Commands:",
 				"  /model <spec>      Hot-switch provider (responses, chat, claude, gemini, responses:gpt-6.3-astra)",
+				"  /mode <mode>       Switch approval mode: ask | auto | yolo (accept all) | readonly (plan)",
 				"  /skills            Show discovered progressive-disclosure skills",
 				"  /tools             Show registered local + MCP tools with risk level in Prefix-Cache order",
 				"  /approvals [clear] Inspect or revoke AllowSession approval rules",
@@ -904,9 +920,28 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 				"  /clear             Clear screen display only",
 				"  /reset             Clear session history & session approvals",
 				"  /exit              Quit cleanly",
-				"Keybindings: Enter send · Esc cancel turn · Ctrl+T toggle thinking · PgUp/PgDn or Mouse scroll · ↑/↓ prompt history",
+				"Keybindings: Enter send · Shift+Tab cycle approval mode · Esc cancel turn · Ctrl+T toggle thinking · PgUp/PgDn scroll · ↑/↓ history",
 				"Approval Card: [Y]/Enter allow once · [A] allow session · [N] deny · [R] deny with reason · Esc cancel turn",
 			}, "\n"),
+		})
+	case "/mode":
+		if len(fields) < 2 {
+			m.blocks = append(m.blocks, chatBlock{
+				kind: blkInfo,
+				text: fmt.Sprintf("Current approval mode: %s\nUsage: /mode <ask|auto|yolo|readonly> (aliases: all -> yolo, plan -> readonly; or press Shift+Tab)",
+					m.cfg.sess.ApprovalMode()),
+			})
+			return nil, false
+		}
+		nextMode, err := agent.ParseApprovalMode(fields[1])
+		if err != nil {
+			m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Invalid Mode", text: err.Error(), isError: true})
+			return nil, false
+		}
+		m.cfg.sess.SetApprovalMode(nextMode)
+		m.blocks = append(m.blocks, chatBlock{
+			kind: blkInfo,
+			text: formatModeSwitchMessage(nextMode),
 		})
 	case "/model":
 		if len(fields) < 2 {
@@ -1038,6 +1073,12 @@ func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
 			}
 		}
 
+	case "tool_approved":
+		m.blocks = append(m.blocks, chatBlock{
+			kind: blkInfo,
+			text: ev.Message,
+		})
+
 	case "guard_stop":
 		m.activeIdx = -1
 		m.activeKind = ""
@@ -1111,9 +1152,10 @@ func (m tuiModel) renderHeader() string {
 		stateBadge = badgeBusy.Render(m.spinner.View() + " COMPACTING")
 	}
 
-	left := fmt.Sprintf("%s  %s  %s",
+	left := fmt.Sprintf("%s  %s  %s  %s",
 		styleBrand.Render("pagent"),
 		stylePill.Render(fmt.Sprintf("%s · %s", p.Name(), p.Model())),
+		renderModeBadge(m.cfg.sess.ApprovalMode()),
 		stateBadge,
 	)
 	right := styleDim.Render(fmt.Sprintf("skills:%d · mcp:%d · msgs:%d",
@@ -1151,6 +1193,9 @@ func (m tuiModel) renderApprovalCard() string {
 	var lines []string
 	lines = append(lines, headerLine)
 	lines = append(lines, styleKey.Render(truncateRunes(req.Summary, max(20, innerW-2))))
+	if strings.TrimSpace(req.ReviewNote) != "" {
+		lines = append(lines, styleWarn.Render("🤖 "+truncateRunes(req.ReviewNote, max(20, innerW-5))))
+	}
 
 	if strings.TrimSpace(req.Preview) != "" {
 		previewLines := strings.Split(req.Preview, "\n")
@@ -1209,7 +1254,7 @@ func (m tuiModel) renderStatusBar() string {
 		if m.hideThinking {
 			thinkHint = "Ctrl+T show thinking"
 		}
-		left = fmt.Sprintf("Enter send · PgUp/Dn scroll · %s · Ctrl+C quit", thinkHint)
+		left = fmt.Sprintf("Enter send · Shift+Tab mode · %s · Ctrl+C quit", thinkHint)
 	}
 
 	innerW := max(20, m.width-2)
@@ -1308,6 +1353,32 @@ func (m tuiModel) renderBlock(b chatBlock, width int) string {
 		return fmt.Sprintf("%s %s", titleStyle.Render(b.title+":"), wrap.Render(b.text))
 	}
 	return b.text
+}
+
+func renderModeBadge(mode agent.ApprovalMode) string {
+	switch mode {
+	case agent.ModeAuto:
+		return badgeModeAuto.Render("⚙ AUTO")
+	case agent.ModeYOLO:
+		return badgeModeYOLO.Render("⚡ YOLO")
+	case agent.ModeReadOnly:
+		return badgeModeReadOnly.Render("👁 PLAN")
+	default:
+		return badgeModeAsk.Render("🛡 ASK")
+	}
+}
+
+func formatModeSwitchMessage(mode agent.ApprovalMode) string {
+	switch mode {
+	case agent.ModeAuto:
+		return "⚙ Approval mode -> AUTO (AI Reviewer auto-approves safe calls via structured JSON; uncertain or red-line actions escalate to human)."
+	case agent.ModeYOLO:
+		return "⚡ Approval mode -> YOLO (accepts ALL tools & shell commands without prompting)."
+	case agent.ModeReadOnly:
+		return "👁 Approval mode -> READONLY/PLAN (read-only tools only; write_file, exec, and MCP writes are blocked)."
+	default:
+		return "🛡 Approval mode -> ASK (prompts for write_file, exec, and MCP tools; read-only tools auto-pass)."
+	}
 }
 
 func formatTurnFooterText(p provider.Provider, res agent.TurnResult) string {

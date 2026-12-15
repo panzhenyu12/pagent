@@ -134,9 +134,9 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			blockedSet[b.CallID] = struct{}{}
 		}
 
-		// 2) HITL 人工审批门禁：对需要确认的工具串行弹窗审批；若等待审批期间被取消，先补齐
-		//    配对的 canceled ToolResult 写入历史，确保同一会话下一轮提问不会触发 HTTP 400。
-		approved, denied, approveErr := s.approvalGate.ApproveCalls(ctx, stepNo, s.registry, allowed)
+		// 2) HITL 人工/AI 审批门禁：对需要确认的工具按当前模式（ask/auto/yolo/readonly）审批；
+		//    若等待审批期间被取消，先补齐配对的 canceled ToolResult 写入历史，确保同一会话下一轮提问不会触发 HTTP 400。
+		approved, denied, outcomes, approveErr := s.approvalGate.ApproveCalls(ctx, stepNo, userMessage.Content, s.registry, allowed)
 		if approveErr != nil {
 			canceledResults := make([]provider.ToolResult, 0, len(allowed))
 			for _, tc := range allowed {
@@ -150,6 +150,15 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			mergedCanceled := MergeResultsInOrder(resp.ToolCalls, canceledResults, blocked)
 			_ = s.appendMessage(provider.NewToolResultsMessage(mergedCanceled))
 			return result, fmt.Errorf("approval interrupted at step %d: %w", stepNo, approveErr)
+		}
+		for _, oc := range outcomes {
+			if oc.AIApproved {
+				msg := fmt.Sprintf("🤖 AI auto-approved %s", oc.Summary)
+				if oc.Reason != "" {
+					msg += " — " + oc.Reason
+				}
+				s.emit(TurnEvent{Kind: "tool_approved", Step: stepNo, Message: msg})
+			}
 		}
 
 		deniedSet := make(map[string]struct{}, len(denied))

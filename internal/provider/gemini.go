@@ -284,6 +284,17 @@ func buildGeminiRequest(req TurnRequest) ([]*genai.Content, *genai.GenerateConte
 		cfg.Tools = []*genai.Tool{{FunctionDeclarations: decls}}
 	}
 
+	if req.JSONSchema != nil {
+		cfg.ResponseMIMEType = "application/json"
+		if len(req.JSONSchema.Schema) > 0 {
+			schemaMap, err := decodeSchemaObject(req.JSONSchema.Schema)
+			if err != nil {
+				return nil, nil, fmt.Errorf("json_schema: %w", err)
+			}
+			cfg.ResponseJsonSchema = schemaMap
+		}
+	}
+
 	return contents, cfg, nil
 }
 

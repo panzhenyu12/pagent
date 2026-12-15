@@ -201,6 +201,11 @@ func (u *TerminalUI) OnEvent(ev agent.TurnEvent) {
 			}
 		}
 
+	case "tool_approved":
+		u.stopSpinnerLocked()
+		u.closeStreamsLocked()
+		fmt.Fprintf(u.out, "  %s\n", styleDim.Render(ev.Message))
+
 	case "guard_stop":
 		u.stopSpinnerLocked()
 		u.closeStreamsLocked()
@@ -357,6 +362,9 @@ func (u *TerminalUI) PromptApproval(ctx context.Context, req agent.ApprovalReque
 	var lines []string
 	lines = append(lines, fmt.Sprintf("%s  Approval %d/%d  ·  %s", riskLabel, req.Index, req.Total, styleToolName.Render(req.ToolName)))
 	lines = append(lines, styleKey.Render(req.Summary))
+	if strings.TrimSpace(req.ReviewNote) != "" {
+		lines = append(lines, styleWarn.Render("🤖 "+req.ReviewNote))
+	}
 	if strings.TrimSpace(req.Preview) != "" {
 		lines = append(lines, styleDim.Render(req.Preview))
 	}

@@ -79,6 +79,17 @@ func (p *OpenAIResponsesProvider) Complete(ctx context.Context, req TurnRequest)
 		}
 		resp, err = p.client.Responses.New(ctx, params)
 	}
+	// 若中转网关不支持 text.format json_schema，依次降级为 json_object / 普通文本
+	if err != nil && req.JSONSchema != nil && params.Text.Format.OfJSONSchema != nil {
+		params.Text.Format = responses.ResponseFormatTextConfigUnionParam{
+			OfJSONObject: &shared.ResponseFormatJSONObjectParam{},
+		}
+		resp, err = p.client.Responses.New(ctx, params)
+	}
+	if err != nil && req.JSONSchema != nil && params.Text.Format.OfJSONObject != nil {
+		params.Text = responses.ResponseTextConfigParam{}
+		resp, err = p.client.Responses.New(ctx, params)
+	}
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("openai_responses request failed: %w", err)
 	}
@@ -287,6 +298,30 @@ func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnReque
 			tools = append(tools, tu)
 		}
 		params.Tools = tools
+	}
+
+	if req.JSONSchema != nil {
+		if len(req.JSONSchema.Schema) > 0 {
+			schemaMap, err := decodeSchemaObject(req.JSONSchema.Schema)
+			if err != nil {
+				return params, fmt.Errorf("json_schema: %w", err)
+			}
+			name := strings.TrimSpace(req.JSONSchema.Name)
+			if name == "" {
+				name = "response"
+			}
+			fmtParam := responses.ResponseFormatTextConfigParamOfJSONSchema(name, schemaMap)
+			if fmtParam.OfJSONSchema != nil {
+				fmtParam.OfJSONSchema.Strict = param.NewOpt(req.JSONSchema.Strict)
+			}
+			params.Text = responses.ResponseTextConfigParam{Format: fmtParam}
+		} else {
+			params.Text = responses.ResponseTextConfigParam{
+				Format: responses.ResponseFormatTextConfigUnionParam{
+					OfJSONObject: &shared.ResponseFormatJSONObjectParam{},
+				},
+			}
+		}
 	}
 
 	return params, nil

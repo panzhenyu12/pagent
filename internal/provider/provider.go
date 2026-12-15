@@ -223,12 +223,20 @@ type StreamDelta struct {
 	Text string
 }
 
+// JSONSchemaSpec 描述协议级结构化 JSON 输出约束（Structured Outputs / JSON Mode）。
+type JSONSchemaSpec struct {
+	Name   string          // Schema 名称（OpenAI Responses / Chat Completions 必填）
+	Schema json.RawMessage // 标准 JSON Schema；为空时退回通用 json_object 模式
+	Strict bool            // 是否启用严格 Schema 校验
+}
+
 // TurnRequest 是 Agent 内层循环发往任意 Provider 的统一请求。
 type TurnRequest struct {
 	SystemPrompt string            // 顶层系统提示词
 	Messages     []Message         // 完整的规范对话历史（不可在 Provider 内原地修改）
 	Tools        []ToolSpec        // 有序工具声明切片；为空时表示禁用工具（用于 finishWithoutTools 熔断收尾）
 	MaxTokens    int               // 可选单次输出上限；<=0 时由 Provider 使用安全默认值
+	JSONSchema   *JSONSchemaSpec   // 可选：启用协议级结构化 JSON 输出（如 AI 安全审查官、结构化评估器）
 	OnDelta      func(StreamDelta) // 可选流式回调；非空时各适配器优先走官方 SDK 原生流式接口
 }
 

@@ -23,7 +23,7 @@
 - [x] **工具权限分级**：在 `internal/tool` 中为 `ToolDef` 增加 `RiskLevel`（`RiskReadOnly` / `RiskSideEffect` / `RiskDangerous`，未标注默认 Fail-Closed 视为 `RiskSideEffect`），只读工具自动放行，`write_file`、`exec` 与 MCP 工具走审批门禁。
 - [x] **可插拔审批钩子（Approval Gate）**：在 `internal/agent/approval.go` 实现 `Approver` 与 `ApprovalGate`（支持 `AllowOnce` / `AllowSession` / `Deny` + 拒绝理由回传），`exec` 按安全单命令前缀（如 `exec:go test`）细粒度放行且拦截 Shell 拼接/重定向/高危绕过；拒绝或取消均保证 `CallID` 强配对不触发 HTTP 400。
 - [x] **并行调用串行审批队列**：单步并行高危调用按序串行确认（展示 `Approval 1/N`），审批通过项统一进入 `ExecuteParallel` 并发执行并按原序合流。
-- [x] **Bubble Tea TUI 审批弹窗与 CLI 多模式策略**：在 `cmd/cli/tui.go` 实现内嵌审批卡片（支持 `[Y]/Enter` 允许一次、`[A]` 本会话放行、`[N]` 拒绝、`[R]` 附中文理由拒绝、`Esc` 取消本轮）与 `/approvals [clear]`；`-p` / 非 TTY 模式默认 Fail-Closed 拒绝，传 `-auto-approve` 可显式放行。
+- [x] **Bubble Tea TUI 审批弹窗与 CLI 多模式策略**：在 `cmd/cli/tui.go` 实现内嵌审批卡片（支持 `[Y]/Enter` 允许一次、`[A]` 本会话放行、`[N]` 拒绝、`[R]` 附中文理由拒绝、`Esc` 取消本轮）与 `/approvals [clear]`；支持 4 档热切换审批模式（`ask` / `auto` / `yolo` / `readonly`，可通过 `-mode`、`/mode` 或 `Shift+Tab` 切换，顶栏实时展示徽章），其中 `auto` 由无工具独立 AI 安全审查官配合四协议原生 Structured JSON Output（`TurnRequest.JSONSchema`，含中转网关自动降级与硬红线兜底）完成自动判别与升级人工。
 - [ ] **服务端强制参数绑定 & 间接 Prompt 注入隔离**（后续扩展）：梳理外部数据驱动工具调用时的边界测试。
 
 ### 🎨 P1：TUI Markdown 富文本渲染（Glamour）

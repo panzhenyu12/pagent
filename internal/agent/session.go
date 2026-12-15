@@ -24,7 +24,7 @@ type ToolEventItem struct {
 
 // TurnEvent 用于向 CLI / 调用方实时汇报 RunTurn 内部的步骤进展，保持内核与终端输出解耦。
 type TurnEvent struct {
-	Kind     string // "step_start", "step_done", "tool_calls", "tool_blocked", "tool_denied", "tool_done", "guard_stop", "compacted", "final"
+	Kind     string // "step_start", "step_done", "tool_calls", "tool_approved", "tool_blocked", "tool_denied", "tool_done", "guard_stop", "compacted", "final"
 	Step     int
 	Provider string
 	Model    string
@@ -44,6 +44,8 @@ type SessionConfig struct {
 	Store        *SessionStore // 可选：非空时自动开启 JSONL 持久化与断点续跑
 	RootDir      string        // 可选：用于审批预览（如判断 write_file 是新建还是覆盖已有文件）
 	Approver     Approver      // 可选：非空时启用 HITL 工具审批门禁
+	AutoReviewer AutoReviewer  // 可选：ModeAuto 下的 AI 安全审查官；为 nil 时自动复用当前 Provider（无工具调用）
+	ApprovalMode ApprovalMode  // 可选：默认 ModeAsk（ask | auto | yolo | readonly）
 	GuardConfig  LoopGuardConfig
 	ToolTimeout  time.Duration
 	Compaction   CompactionConfig
@@ -90,13 +92,23 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		registry:      cfg.Registry,
 		artifacts:     cfg.Artifacts,
 		store:         cfg.Store,
-		approvalGate:  NewApprovalGate(cfg.Approver, cfg.RootDir),
 		guardCfg:      cfg.GuardConfig.withDefaults(),
 		toolTimeout:   cfg.ToolTimeout,
 		compactionCfg: cfg.Compaction.withDefaults(),
 		onEvent:       cfg.OnEvent,
 		onDelta:       cfg.OnDelta,
 	}
+	reviewer := cfg.AutoReviewer
+	if reviewer == nil {
+		reviewer = NewProviderAutoReviewer(s.Provider)
+	}
+	s.approvalGate = NewApprovalGate(
+		cfg.Approver,
+		reviewer,
+		func(u provider.NormalizedUsage) { _ = s.recordUsage(u) },
+		cfg.RootDir,
+		cfg.ApprovalMode,
+	)
 
 	// 若配置了 JSONL Store，尝试先加载既有事件实现断点续跑
 	if s.store != nil {
@@ -193,6 +205,21 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 		Usage:   &res.Usage,
 	})
 	return res, nil
+}
+
+// ApprovalMode 返回当前会话的审批模式。
+func (s *Session) ApprovalMode() ApprovalMode {
+	if s.approvalGate == nil {
+		return ModeAsk
+	}
+	return s.approvalGate.Mode()
+}
+
+// SetApprovalMode 运行中动态切换当前会话的审批模式（ask | auto | yolo | readonly）。
+func (s *Session) SetApprovalMode(mode ApprovalMode) {
+	if s.approvalGate != nil {
+		s.approvalGate.SetMode(mode)
+	}
 }
 
 // SessionApprovals 返回本会话通过 AllowSession 记住的放行规则键列表。

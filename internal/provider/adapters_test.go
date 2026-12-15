@@ -493,3 +493,54 @@ func TestAllProviders_MultimodalUserAndToolAttachments(t *testing.T) {
 		t.Fatalf("gemini FunctionResponse missing InlineData part: %+v", fr)
 	}
 }
+
+func TestAllProviders_StructuredJSONSchema(t *testing.T) {
+	req := TurnRequest{
+		SystemPrompt: "Return JSON only.",
+		Messages:     []Message{NewUserMessage("Classify this tool call.")},
+		JSONSchema: &JSONSchemaSpec{
+			Name:   "tool_approval_review",
+			Strict: true,
+			Schema: json.RawMessage(`{"type":"object","properties":{"decision":{"type":"string","enum":["allow","ask","deny"]},"reason":{"type":"string"}},"required":["decision","reason"],"additionalProperties":false}`),
+		},
+	}
+
+	// 1. OpenAI Chat Completions
+	chatParams, err := buildOpenAIChatParams("deepseek-flash", req)
+	if err != nil {
+		t.Fatalf("openai_chat build failed: %v", err)
+	}
+	chatWire, _ := json.Marshal(chatParams)
+	if !strings.Contains(string(chatWire), `"response_format"`) || !strings.Contains(string(chatWire), `"tool_approval_review"`) {
+		t.Fatalf("openai_chat missing response_format json_schema: %s", string(chatWire))
+	}
+
+	// 2. OpenAI Responses API
+	respParams, err := buildOpenAIResponsesParams("gpt-6.3-astra", false, req)
+	if err != nil {
+		t.Fatalf("openai_responses build failed: %v", err)
+	}
+	respWire, _ := json.Marshal(respParams)
+	if !strings.Contains(string(respWire), `"text"`) || !strings.Contains(string(respWire), `"tool_approval_review"`) {
+		t.Fatalf("openai_responses missing text.format json_schema: %s", string(respWire))
+	}
+
+	// 3. Anthropic Claude Messages
+	anthParams, err := buildAnthropicParams("claude-sonnet-4-5", req)
+	if err != nil {
+		t.Fatalf("anthropic build failed: %v", err)
+	}
+	anthWire, _ := json.Marshal(anthParams)
+	if !strings.Contains(string(anthWire), `"output_config"`) || !strings.Contains(string(anthWire), `"decision"`) {
+		t.Fatalf("anthropic missing output_config json_schema: %s", string(anthWire))
+	}
+
+	// 4. Google Gemini
+	_, gemCfg, err := buildGeminiRequest(req)
+	if err != nil {
+		t.Fatalf("gemini build failed: %v", err)
+	}
+	if gemCfg.ResponseMIMEType != "application/json" || gemCfg.ResponseJsonSchema == nil {
+		t.Fatalf("gemini missing ResponseMIMEType/ResponseJsonSchema: %+v", gemCfg)
+	}
+}

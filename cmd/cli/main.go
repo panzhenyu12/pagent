@@ -41,7 +41,8 @@ func main() {
 		autoCompact  = flag.Int("auto-compact", 0, "auto-compact context threshold in tokens (0 = manual /compact only)")
 		oneShot      = flag.String("p", "", "run a single prompt non-interactively and exit")
 		enableTUI    = flag.Bool("tui", true, "use full-screen Bubble Tea TUI for interactive TTY sessions (false = plain line REPL)")
-		autoApprove  = flag.Bool("auto-approve", false, "automatically approve side-effect and dangerous tools without prompting (use with care)")
+		approvalMode = flag.String("mode", "ask", "approval mode: ask | auto | yolo (accept all) | readonly (plan)")
+		autoApprove  = flag.Bool("auto-approve", false, "shorthand for -mode yolo (accept all tools without prompting)")
 	)
 	flag.Parse()
 
@@ -148,10 +149,18 @@ func main() {
 		onDelta = bridge.onDelta
 	}
 
+	parsedMode, err := agent.ParseApprovalMode(*approvalMode)
+	if err != nil {
+		ui.PrintError(err)
+		os.Exit(1)
+	}
+	if *autoApprove {
+		parsedMode = agent.ModeYOLO
+	}
+
+	// 即使初始模式为 yolo，也挂载真实 Approver，方便会话中途用 /mode 或 Shift+Tab 热切回 ask/auto 时立即生效。
 	var approver agent.Approver
 	switch {
-	case *autoApprove:
-		approver = agent.AutoApprover{}
 	case useBubbleTea:
 		approver = agent.ApproverFunc(bridge.approve)
 	case isInteractiveTTY:
@@ -170,6 +179,7 @@ func main() {
 		Store:        store,
 		RootDir:      *rootDir,
 		Approver:     approver,
+		ApprovalMode: parsedMode,
 		GuardConfig: agent.LoopGuardConfig{
 			MaxSteps:          *maxSteps,
 			MaxWeightedBudget: *budget,
@@ -275,7 +285,19 @@ func handleCommand(
 		ui.PrintInfo("bye!")
 		return true
 	case "/help":
-		ui.PrintInfo("Commands: /model <spec> | /skills | /tools | /approvals [clear] | /usage | /history | /compact | /reset | /exit")
+		ui.PrintInfo("Commands: /model <spec> | /mode <ask|auto|yolo|readonly> | /skills | /tools | /approvals [clear] | /usage | /history | /compact | /reset | /exit")
+	case "/mode":
+		if len(fields) < 2 {
+			ui.PrintInfo(fmt.Sprintf("current approval mode: %s (options: ask | auto | yolo | readonly)", sess.ApprovalMode()))
+			return false
+		}
+		m, err := agent.ParseApprovalMode(fields[1])
+		if err != nil {
+			ui.PrintError(err)
+			return false
+		}
+		sess.SetApprovalMode(m)
+		ui.PrintSuccess(fmt.Sprintf("approval mode switched to %s", m))
 	case "/approvals":
 		if len(fields) >= 2 && strings.ToLower(fields[1]) == "clear" {
 			sess.ResetApprovals()

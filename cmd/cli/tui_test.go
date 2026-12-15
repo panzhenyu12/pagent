@@ -438,3 +438,56 @@ func TestBubbleTeaTUI_HITLApprovalCardAndDenyReason(t *testing.T) {
 		t.Fatalf("expected Esc during approval to cancel turn and clear modal (canceled=%v pending=%v)", canceled, m.pendingApproval)
 	}
 }
+
+func TestBubbleTeaTUI_ApprovalModeShiftTabAndSlashCommand(t *testing.T) {
+	reg := tool.NewRegistry()
+	sess, err := agent.NewSession(agent.SessionConfig{
+		Provider: stubProvider{name: "openai_responses", model: "gpt-6.3-astra"},
+		Registry: reg,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m := newTUIModel(tuiConfig{
+		rootCtx: context.Background(),
+		sess:    sess,
+		reg:     reg,
+		rootDir: ".",
+	})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 110, Height: 32})
+	m = updated.(tuiModel)
+
+	if !strings.Contains(m.View(), "ASK") {
+		t.Fatalf("expected initial header badge ASK")
+	}
+
+	// Shift+Tab 循环：ASK -> AUTO -> YOLO -> PLAN -> ASK
+	wantCycle := []struct {
+		mode  agent.ApprovalMode
+		badge string
+	}{
+		{agent.ModeAuto, "AUTO"},
+		{agent.ModeYOLO, "YOLO"},
+		{agent.ModeReadOnly, "PLAN"},
+		{agent.ModeAsk, "ASK"},
+	}
+	for _, want := range wantCycle {
+		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+		m = updated.(tuiModel)
+		if sess.ApprovalMode() != want.mode {
+			t.Fatalf("after Shift+Tab mode = %q, want %q", sess.ApprovalMode(), want.mode)
+		}
+		if !strings.Contains(m.View(), want.badge) {
+			t.Fatalf("expected header badge %q after Shift+Tab", want.badge)
+		}
+	}
+
+	// /mode all 别名切到 YOLO（接受一切）
+	m.input.SetValue("/mode all")
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(tuiModel)
+	if sess.ApprovalMode() != agent.ModeYOLO {
+		t.Fatalf("/mode all got %q, want %q", sess.ApprovalMode(), agent.ModeYOLO)
+	}
+}

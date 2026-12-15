@@ -61,6 +61,17 @@ func (p *OpenAIChatProvider) Complete(ctx context.Context, req TurnRequest) (Tur
 		return p.completeStreaming(ctx, params, req)
 	}
 	completion, err := p.client.Chat.Completions.New(ctx, params)
+	// 兼容不支持 json_schema 或 response_format 的第三方中转网关（如部分 DeepSeek 网关仅支持 json_object）
+	if err != nil && req.JSONSchema != nil && params.ResponseFormat.OfJSONSchema != nil {
+		params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{
+			OfJSONObject: &shared.ResponseFormatJSONObjectParam{},
+		}
+		completion, err = p.client.Chat.Completions.New(ctx, params)
+	}
+	if err != nil && req.JSONSchema != nil && params.ResponseFormat.OfJSONObject != nil {
+		params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{}
+		completion, err = p.client.Chat.Completions.New(ctx, params)
+	}
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("openai_chat request failed: %w", err)
 	}
@@ -210,6 +221,32 @@ func buildOpenAIChatParams(model string, req TurnRequest) (openai.ChatCompletion
 			tools = append(tools, openai.ChatCompletionToolParam{Function: fn})
 		}
 		params.Tools = tools
+	}
+
+	if req.JSONSchema != nil {
+		if len(req.JSONSchema.Schema) > 0 {
+			schemaMap, err := decodeSchemaObject(req.JSONSchema.Schema)
+			if err != nil {
+				return params, fmt.Errorf("json_schema: %w", err)
+			}
+			name := strings.TrimSpace(req.JSONSchema.Name)
+			if name == "" {
+				name = "response"
+			}
+			params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{
+				OfJSONSchema: &shared.ResponseFormatJSONSchemaParam{
+					JSONSchema: shared.ResponseFormatJSONSchemaJSONSchemaParam{
+						Name:   name,
+						Schema: schemaMap,
+						Strict: param.NewOpt(req.JSONSchema.Strict),
+					},
+				},
+			}
+		} else {
+			params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{
+				OfJSONObject: &shared.ResponseFormatJSONObjectParam{},
+			}
+		}
 	}
 
 	return params, nil

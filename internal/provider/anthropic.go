@@ -70,6 +70,11 @@ func (p *AnthropicProvider) Complete(ctx context.Context, req TurnRequest) (Turn
 		return p.completeStreaming(ctx, params, req)
 	}
 	msg, err := p.client.Messages.New(ctx, params)
+	// 若第三方兼容网关不支持 Anthropic OutputConfig，降级为纯文本重试（由上层 JSON 解析兜底）
+	if err != nil && req.JSONSchema != nil && len(params.OutputConfig.Format.Schema) > 0 {
+		params.OutputConfig = anthropic.OutputConfigParam{}
+		msg, err = p.client.Messages.New(ctx, params)
+	}
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("anthropic request failed: %w", err)
 	}
@@ -235,6 +240,18 @@ func buildAnthropicParams(model string, req TurnRequest) (anthropic.MessageNewPa
 			tools = append(tools, anthropic.ToolUnionParam{OfTool: tp})
 		}
 		params.Tools = tools
+	}
+
+	if req.JSONSchema != nil && len(req.JSONSchema.Schema) > 0 {
+		schemaMap, err := decodeSchemaObject(req.JSONSchema.Schema)
+		if err != nil {
+			return params, fmt.Errorf("json_schema: %w", err)
+		}
+		params.OutputConfig = anthropic.OutputConfigParam{
+			Format: anthropic.JSONOutputFormatParam{
+				Schema: schemaMap,
+			},
+		}
 	}
 
 	return params, nil
