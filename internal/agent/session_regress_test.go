@@ -193,8 +193,8 @@ func TestSessionStore_TornTailRepairedBeforeAppend(t *testing.T) {
 			if err != nil {
 				t.Fatalf("session log corrupted after resume+append: %v", err)
 			}
-			// 新增：保留的尾行(0/1) + user + assistant
-			if got, want := len(after), len(before)+tc.wantExtra+2; got != want {
+			// 新增：保留的尾行(0/1) + 本轮 4 条事件（user / step / assistant / turn 终态摘要）
+			if got, want := len(after), len(before)+tc.wantExtra+4; got != want {
 				t.Fatalf("events = %d, want %d", got, want)
 			}
 			raw, _ := os.ReadFile(logPath)
@@ -370,7 +370,7 @@ func TestSnapshot_LoadSkipsOldEvents(t *testing.T) {
 	_ = sess.Close()
 
 	// 1. 完整文件必须含 snapshot 事件
-	allEvents, err := loadAllSessionEvents(logPath)
+	allEvents, err := LoadAllSessionEvents(logPath)
 	if err != nil {
 		t.Fatal(err)
 	}

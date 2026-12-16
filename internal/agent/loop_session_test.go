@@ -516,8 +516,8 @@ func TestCompaction_ManualPersistAndAutoTrigger(t *testing.T) {
 	}
 
 	// 验证 JSONL 文件里原始消息事件全部保留，且重放后恢复成完全一致的 6 条压缩后历史
-	// 用 loadAllSessionEvents 绕过 snapshot 截取，验证完整文件内容
-	events, err := loadAllSessionEvents(logPath)
+	// 用 LoadAllSessionEvents 绕过 snapshot 截取，验证完整文件内容
+	events, err := LoadAllSessionEvents(logPath)
 	if err != nil {
 		t.Fatal(err)
 	}

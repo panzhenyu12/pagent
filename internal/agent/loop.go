@@ -59,6 +59,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 
 	var result TurnResult
 	turnStart := time.Now()
+	turnID := s.beginTurnTrace()
 
 	// 1. 阈值自动上下文压缩（仅在上一轮输入水位触及阈值时触发，平时保持历史只增不减保 Prefix Cache）
 	if s.shouldAutoCompact() {
@@ -68,8 +69,9 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		}
 	}
 
-	if err := s.appendMessage(userMessage); err != nil {
-		return result, err
+	// 首次写入失败发生在 LoopGuard 创建之前，步数与续写次数都是 0。
+	if err := s.appendTaggedMessage(userMessage, messageTag{origin: OriginUser}); err != nil {
+		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
 	}
 
 	// 每次提问独占一个全新的 LoopGuard
@@ -82,17 +84,18 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 
 	for {
 		stepNo := guard.Stats().Steps + 1
-		resp, err := s.callModel(ctx, guard, stepNo, fmt.Sprintf("calling %s (%s)", s.provider.Name(), s.provider.Model()), provider.TurnRequest{
+		resp, err := s.callModel(ctx, guard, stepNo, phaseLoop, fmt.Sprintf("calling %s (%s)", s.provider.Name(), s.provider.Model()), provider.TurnRequest{
 			SystemPrompt: s.SystemPrompt(),
 			Messages:     s.History(),
 			Tools:        toolSpecs,
 		})
 		if err != nil {
-			return result, fmt.Errorf("provider %s failed at step %d: %w", s.provider.Name(), stepNo, err)
+			return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations,
+				fmt.Errorf("provider %s failed at step %d: %w", s.provider.Name(), stepNo, err))
 		}
 
 		if err := s.appendMessage(provider.NewAssistantMessage(resp)); err != nil {
-			return result, err
+			return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations, err)
 		}
 
 		// 正文被 max_tokens 截断（截断的半截工具调用已在 Provider 层丢弃）：自动追加续写指令进入下一步，
@@ -107,8 +110,11 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 					Step:    stepNo,
 					Message: fmt.Sprintf("output hit max_tokens, auto-continuing (%d/%d)", continuations, s.maxContinuations),
 				})
-				if err := s.appendMessage(provider.NewUserMessage(continuationPrompt)); err != nil {
-					return result, err
+				if err := s.appendTaggedMessage(provider.NewUserMessage(continuationPrompt), messageTag{
+					origin:        OriginSynthetic,
+					originSubtype: SubtypeContinuation,
+				}); err != nil {
+					return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations, err)
 				}
 				continue
 			}
@@ -135,6 +141,14 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 				Usage:    &stats.Usage,
 				Duration: result.Duration,
 			})
+			s.endTurnTrace(turnID, TurnTrace{
+				Answer:        result.Answer,
+				Steps:         stats.Steps,
+				Truncated:     truncated,
+				Compacted:     result.Compacted,
+				DurationMs:    result.Duration.Milliseconds(),
+				Continuations: continuations,
+			})
 			return result, nil
 		}
 
@@ -159,8 +173,11 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 				})
 			}
 			mergedCanceled := MergeResultsInOrder(resp.ToolCalls, canceledResults, blocked)
-			_ = s.appendMessage(provider.NewToolResultsMessage(mergedCanceled))
-			return result, fmt.Errorf("approval interrupted at step %d: %w", stepNo, approveErr)
+			_ = s.appendTaggedMessage(provider.NewToolResultsMessage(mergedCanceled), messageTag{
+				toolResults: classifyToolResults(mergedCanceled, blockedSet, nil),
+			})
+			return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations,
+				fmt.Errorf("approval interrupted at step %d: %w", stepNo, approveErr))
 		}
 		for _, oc := range outcomes {
 			if oc.AIApproved {
@@ -220,8 +237,10 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		toolElapsed := time.Since(toolStart)
 
 		// 铁律：无论下面是否触发熔断，必须先将本轮 N 个配对的 ToolResult 写入历史，防止下一轮请求报 HTTP 400
-		if err := s.appendMessage(provider.NewToolResultsMessage(merged)); err != nil {
-			return result, err
+		if err := s.appendTaggedMessage(provider.NewToolResultsMessage(merged), messageTag{
+			toolResults: classifyToolResults(merged, blockedSet, deniedSet),
+		}); err != nil {
+			return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations, err)
 		}
 		doneItems := make([]ToolEventItem, 0, len(merged))
 		for i, tr := range merged {
@@ -252,10 +271,16 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		// 检查步数上限或加权预算软阈值；触及则禁用工具进行无工具总结收尾
 		if stop, reason := guard.ShouldStop(); stop {
 			s.emit(TurnEvent{Kind: "guard_stop", Step: stepNo, Message: reason})
-			return s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart)
+			return s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart, turnID, continuations)
 		}
 	}
 }
+
+// phaseLoop 与 phaseFinish 标识单步模型调用发生在主循环还是熔断收尾阶段。
+const (
+	phaseLoop   = "loop"
+	phaseFinish = "finish_without_tools"
+)
 
 // guardStopNoticeFmt 是熔断收尾时追加的一次性 user 指令。
 // 以 user 消息而非改写 SystemPrompt 的方式注入：system + tools 前缀保持字节级不变，Prefix Cache 与
@@ -269,9 +294,34 @@ const guardStopNoticeFmt = "[SYSTEM NOTICE: %s. Tool use is now disabled. " +
 //
 // 为什么不直接摘掉 Tools：历史中已有大量工具调用，若本次请求不再声明工具，部分模型/网关（如 DeepSeek 的
 // Anthropic 兼容端点）会把原生工具调用标记（DSML）当正文吐出，导致最终回答变成一堆无法执行的调用语法。
-func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reason string, compacted bool, turnStart time.Time) (TurnResult, error) {
-	if err := s.appendMessage(provider.NewUserMessage(fmt.Sprintf(guardStopNoticeFmt, reason))); err != nil {
+func (s *Session) finishWithoutTools(
+	ctx context.Context,
+	guard *LoopGuard,
+	reason string,
+	compacted bool,
+	turnStart time.Time,
+	turnID uint64,
+	continuations int,
+) (TurnResult, error) {
+	// 收尾阶段任何提前返回都补写终态摘要，保证熔断轨迹不留缺口。
+	fail := func(err error) (TurnResult, error) {
+		s.endTurnTrace(turnID, TurnTrace{
+			Steps:          guard.Stats().Steps,
+			StoppedByGuard: true,
+			StopReason:     reason,
+			Compacted:      compacted,
+			DurationMs:     time.Since(turnStart).Milliseconds(),
+			Continuations:  continuations,
+			Error:          errString(err),
+		})
 		return TurnResult{}, err
+	}
+
+	if err := s.appendTaggedMessage(provider.NewUserMessage(fmt.Sprintf(guardStopNoticeFmt, reason)), messageTag{
+		origin:        OriginSynthetic,
+		originSubtype: SubtypeGuardStop,
+	}); err != nil {
+		return fail(err)
 	}
 	toolSpecs := s.registry.Specs()
 
@@ -283,20 +333,20 @@ func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reas
 		if attempt > 0 {
 			label = fmt.Sprintf("continuing truncated final answer (%s)", s.provider.Model())
 		}
-		resp, err := s.callModel(ctx, guard, stepNo, label, provider.TurnRequest{
+		resp, err := s.callModel(ctx, guard, stepNo, phaseFinish, label, provider.TurnRequest{
 			SystemPrompt:   s.SystemPrompt(),
 			Messages:       s.History(),
 			Tools:          toolSpecs,
 			DisableToolUse: true,
 		})
 		if err != nil {
-			return TurnResult{}, fmt.Errorf("finishWithoutTools failed (%s): %w", reason, err)
+			return fail(fmt.Errorf("finishWithoutTools failed (%s): %w", reason, err))
 		}
 
 		// 收尾响应只保留纯文本；即便网关无视 tool_choice=none 返回了工具调用也一律丢弃，避免悬挂未配对调用
 		resp.ToolCalls = nil
 		if err := s.appendMessage(provider.NewAssistantMessage(resp)); err != nil {
-			return TurnResult{}, err
+			return fail(err)
 		}
 		answer.WriteString(resp.Text)
 
@@ -309,8 +359,11 @@ func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reas
 			Step:    stepNo,
 			Message: fmt.Sprintf("output hit max_tokens, auto-continuing (%d/%d)", attempt+1, s.maxContinuations),
 		})
-		if err := s.appendMessage(provider.NewUserMessage(continuationPrompt)); err != nil {
-			return TurnResult{}, err
+		if err := s.appendTaggedMessage(provider.NewUserMessage(continuationPrompt), messageTag{
+			origin:        OriginSynthetic,
+			originSubtype: SubtypeContinuation,
+		}); err != nil {
+			return fail(err)
 		}
 	}
 
@@ -324,6 +377,16 @@ func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reas
 		Message:  "finished without tools: " + reason,
 		Usage:    &stats.Usage,
 		Duration: totalDur,
+	})
+	s.endTurnTrace(turnID, TurnTrace{
+		Answer:         answer.String(),
+		Steps:          stats.Steps,
+		StoppedByGuard: true,
+		StopReason:     reason,
+		Truncated:      truncated,
+		Compacted:      compacted,
+		DurationMs:     totalDur.Milliseconds(),
+		Continuations:  continuations,
 	})
 	return TurnResult{
 		Answer:         answer.String(),
@@ -339,13 +402,15 @@ func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reas
 }
 
 // callModel 发起单步模型调用：发出 step_start/step_done 事件、注入流式回调与输出上限，并记账 Usage。
-func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, label string, req provider.TurnRequest) (provider.TurnResponse, error) {
+// 用量通过 EventStep 落盘（携带请求参数与 stop_reason），与 EventUsage 互斥，避免重放时重复记账。
+func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, phase, label string, req provider.TurnRequest) (provider.TurnResponse, error) {
 	stepStart := time.Now()
+	p := s.provider
 	s.emit(TurnEvent{
 		Kind:     "step_start",
 		Step:     stepNo,
-		Provider: s.provider.Name(),
-		Model:    s.provider.Model(),
+		Provider: p.Name(),
+		Model:    p.Model(),
 		Message:  label,
 	})
 
@@ -354,26 +419,30 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, l
 	req.ThinkingLevel = s.ThinkingLevel()
 	// 原生联网搜索：收尾总结（DisableToolUse）时不再搜索，避免熔断后继续产生搜索费用
 	req.WebSearch = s.webSearch.Load() && !req.DisableToolUse
-	resp, err := s.provider.Complete(ctx, req)
+	resp, err := p.Complete(ctx, req)
 	if err != nil {
 		return provider.TurnResponse{}, err
 	}
 
 	guard.RecordStep(resp.Usage)
-	if err := s.recordUsage(resp.Usage); err != nil {
-		return provider.TurnResponse{}, err
-	}
+	s.mu.Lock()
+	s.totalUsage = s.totalUsage.Add(resp.Usage)
+	s.mu.Unlock()
 	if inTokens := resp.Usage.TotalInput(); inTokens > 0 {
 		s.lastInputTokens = inTokens
+	}
+	stepDur := time.Since(stepStart)
+	if err := s.appendStepTrace(stepTrace(stepNo, phase, p, req, resp, guard.cfg.Weights, stepDur.Milliseconds())); err != nil {
+		return provider.TurnResponse{}, err
 	}
 	stepUsage := resp.Usage
 	s.emit(TurnEvent{
 		Kind:     "step_done",
 		Step:     stepNo,
-		Provider: s.provider.Name(),
-		Model:    s.provider.Model(),
+		Provider: p.Name(),
+		Model:    p.Model(),
 		Usage:    &stepUsage,
-		Duration: time.Since(stepStart),
+		Duration: stepDur,
 	})
 	return resp, nil
 }

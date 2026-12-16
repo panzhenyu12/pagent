@@ -26,25 +26,134 @@ const (
 	EventCompaction EventType = "compaction"
 	EventReset      EventType = "reset"
 	// EventSnapshot 在 Compact() 成功后追加，完整序列化当前压缩后的 history。
-	// LoadEvents 加载时直接定位到文件中最后一条 EventSnapshot，从它开始回放，
-	// 跳过之前所有旧事件，使启动成本从 O(全部历史) 降为 O(当前 history + snapshot 后的新事件)。
+	// 加载时定位到文件中最后一条 EventSnapshot，从它开始回放，跳过之前所有旧事件，
+	// 使回放阶段的成本从 O(全部历史) 降为 O(当前 history + snapshot 后的新事件)。
 	EventSnapshot EventType = "snapshot"
+	// EventTurn 记录一次 RunTurn 的终态摘要（答案、停止原因、步数、是否熔断等），供 Trace 重建使用。
+	EventTurn EventType = "turn"
+	// EventStep 记录单步模型调用的请求参数与用量（Trace 重建用）；其 Usage 与 EventUsage 等价，
+	// 回放时二者都会累加，同一次调用只写其中一种，避免重复记账。
+	EventStep EventType = "step"
 )
+
+// CurrentSchemaVersion 是当前事件信封的 Schema 版本。
+// 一旦开始积累历史数据就不能随意变更；新增字段必须保持向后兼容（旧文件缺省值即旧行为）。
+const CurrentSchemaVersion = 1
+
+// Origin 标记一条消息的来源，用于区分真实用户输入与内核脚手架注入。
+// 关键设计：它是 Trace/SessionEvent 信封的旁路字段，绝不写入 provider.Message，
+// 因此四家官方 SDK 适配层与字节级请求重放在打标后保持零变化。
+type Origin string
+
+const (
+	// OriginUser 是真实用户（或任务指令）输入。
+	OriginUser Origin = "user"
+	// OriginSynthetic 是内核注入的脚手架消息：continuationPrompt、guardStopNoticeFmt。
+	OriginSynthetic Origin = "synthetic"
+	// OriginCompaction 是 Compact() 生成的 [Conversation Summary] 摘要对。
+	OriginCompaction Origin = "compaction"
+	// OriginHook 预留给 L2 钩子注入的消息（M2 落地）。
+	OriginHook Origin = "hook"
+)
+
+// OriginSubtype 细分脚手架消息的具体触发原因。
+type OriginSubtype string
+
+const (
+	SubtypeNone           OriginSubtype = ""
+	SubtypeContinuation   OriginSubtype = "continuation"    // max_tokens 截断后的自动续写指令
+	SubtypeGuardStop      OriginSubtype = "guard_stop"      // 步数/预算熔断后的无工具收尾指令
+	SubtypeCompaction     OriginSubtype = "compaction"      // 压缩摘要
+	SubtypeBeforeComplete OriginSubtype = "before_complete" // 预留给 L2 BeforeComplete 钩子
+)
+
+// ToolResultOrigin 标记一条 ToolResult 的处置来源（审批/护栏事件流）。
+type ToolResultOrigin string
+
+const (
+	ToolResultExecuted       ToolResultOrigin = "executed"
+	ToolResultBlocked        ToolResultOrigin = "guard_blocked"   // LoopGuard 指纹拦截
+	ToolResultDeniedUser     ToolResultOrigin = "user_denied"     // 人工拒绝
+	ToolResultDeniedAI       ToolResultOrigin = "ai_denied"       // ModeAuto 下 AI 审查官拒绝
+	ToolResultDeniedReadOnly ToolResultOrigin = "readonly_denied" // readonly 模式直接拒绝
+	ToolResultCanceled       ToolResultOrigin = "canceled"        // 审批/执行期间被取消
+)
+
+// TraceToolResult 是 EventMessage 中 ToolResult 的旁路标注（按 CallID 配对，不改动 wire 结构）。
+type TraceToolResult struct {
+	CallID  string           `json:"call_id"`
+	Outcome ToolResultOrigin `json:"outcome"`
+	Reason  string           `json:"reason,omitempty"` // 拒绝理由等人工纠偏信息（Step-DPO 黄金对来源）
+}
 
 // SessionEvent 是写入 JSONL 的单行事件信封。
 // 原始消息永远只追加不删除，压缩仅追加一条 EventCompaction，兼具可审计性与断点续跑能力。
 type SessionEvent struct {
-	Type         EventType                 `json:"type"`
-	Timestamp    time.Time                 `json:"ts"`
-	SessionID    string                    `json:"session_id,omitempty"`
-	Message      *provider.Message         `json:"message,omitempty"`
-	Provider     string                    `json:"provider,omitempty"`
-	Model        string                    `json:"model,omitempty"`
-	Usage        *provider.NormalizedUsage `json:"usage,omitempty"`
-	DroppedCount int                       `json:"dropped_count,omitempty"`
-	Summary      string                    `json:"summary,omitempty"`
+	Type      EventType `json:"type"`
+	Timestamp time.Time `json:"ts"`
+	// SchemaVersion 标识信封结构版本；旧文件缺省为 0，读取方按 v1 语义处理。
+	SchemaVersion int                       `json:"schema_version,omitempty"`
+	SessionID     string                    `json:"session_id,omitempty"`
+	Message       *provider.Message         `json:"message,omitempty"`
+	Provider      string                    `json:"provider,omitempty"`
+	Model         string                    `json:"model,omitempty"`
+	Usage         *provider.NormalizedUsage `json:"usage,omitempty"`
+	DroppedCount  int                       `json:"dropped_count,omitempty"`
+	Summary       string                    `json:"summary,omitempty"`
 	// Snapshot 仅在 EventSnapshot 事件中非空，存储完整压缩后的 Canonical History。
 	Snapshot []provider.Message `json:"snapshot,omitempty"`
+	// SnapshotOrigins 与 Snapshot 等长，逐条标注来源（摘要对为 compaction，其余为空）。
+	// 纯写入侧数据：回放不消费（ReplaySessionEvents 只做 copy），目前供后续 Trace 重建 /
+	// SFT 导出时按来源剥离摘要对。缺省或长度不符一律视为未标注，保证旧文件仍可回放。
+	SnapshotOrigins []Origin `json:"snapshot_origins,omitempty"`
+
+	// ── 以下为 Trace 旁路字段（不回放进 history，不参与请求序列化）──
+
+	// Origin / OriginSubtype 标注 Message 的来源。零值表示未标注（模型输出、工具结果与旧文件）。
+	Origin        Origin        `json:"origin,omitempty"`
+	OriginSubtype OriginSubtype `json:"origin_subtype,omitempty"`
+	// ToolResults 标注 Message 中每条 ToolResult 的处置来源（仅 EventMessage + RoleTool 时有值）。
+	ToolResults []TraceToolResult `json:"tool_results,omitempty"`
+	// Turn 记录一次 RunTurn 的终态（仅 EventTurn 有值）。
+	Turn *TurnTrace `json:"turn,omitempty"`
+	// Step 记录单步模型调用的请求参数与用量（仅 EventStep 有值）。
+	Step *StepTrace `json:"step,omitempty"`
+	// HarnessFingerprint 标识产生本次事件的 Harness 版本（system_prompt + config 的稳定短指纹）。
+	// 每次写入都带上，因为会话续跑期间 Harness 可能已变更。
+	HarnessFingerprint string `json:"harness_fingerprint,omitempty"`
+}
+
+// TurnTrace 是一次 RunTurn 的终态摘要，使日志在没有内存状态的情况下也能重建完整轨迹。
+type TurnTrace struct {
+	Seq            uint64 `json:"seq"`
+	Answer         string `json:"answer"`
+	Steps          int    `json:"steps"`
+	StoppedByGuard bool   `json:"stopped_by_guard,omitempty"`
+	StopReason     string `json:"stop_reason,omitempty"`
+	Truncated      bool   `json:"truncated,omitempty"`
+	Compacted      bool   `json:"compacted,omitempty"`
+	DurationMs     int64  `json:"duration_ms"`
+	Continuations  int    `json:"continuations,omitempty"`
+	// Error 记录 RunTurn 以错误结束时的问题描述（成功时为空）。
+	Error string `json:"error,omitempty"`
+}
+
+// StepTrace 是单步模型调用的可观测记录：模型当时看到的请求参数 + 本步用量。
+type StepTrace struct {
+	Step           int                      `json:"step"`
+	Provider       string                   `json:"provider"`
+	Model          string                   `json:"model"`
+	Phase          string                   `json:"phase,omitempty"` // "loop" | "finish_without_tools"
+	Thinking       string                   `json:"thinking,omitempty"`
+	MaxTokens      int                      `json:"max_tokens,omitempty"`
+	WebSearch      bool                     `json:"web_search,omitempty"`
+	DisableToolUse bool                     `json:"disable_tool_use,omitempty"`
+	Tools          []string                 `json:"tools,omitempty"` // 有序工具名列表（Prefix Cache 漂移诊断）
+	HistoryLen     int                      `json:"history_len"`
+	StopReason     string                   `json:"stop_reason,omitempty"`
+	Usage          provider.NormalizedUsage `json:"usage"`
+	WeightedUnits  float64                  `json:"weighted_units"`
+	DurationMs     int64                    `json:"duration_ms"`
 }
 
 // SessionStore 管理单个会话的追加写 JSONL 持久化文件。
@@ -132,6 +241,9 @@ func (s *SessionStore) Append(ev SessionEvent) error {
 	if ev.Timestamp.IsZero() {
 		ev.Timestamp = time.Now().UTC()
 	}
+	if ev.SchemaVersion == 0 {
+		ev.SchemaVersion = CurrentSchemaVersion
+	}
 	line, err := json.Marshal(ev)
 	if err != nil {
 		return fmt.Errorf("marshal session event: %w", err)
@@ -149,70 +261,41 @@ func (s *SessionStore) Append(ev SessionEvent) error {
 	return nil
 }
 
-// LoadEvents 从头读取 JSONL 事件流。
-// 崩溃安全策略：若最后一行因进程异常退出而写入半截导致 JSON 损坏，则优雅忽略该残缺尾行。
-func (s *SessionStore) LoadEvents() ([]SessionEvent, error) {
+// LoadEventsWithTurnSeq 返回用于回放的事件（已按最后一条 snapshot 截取）以及
+// 整个文件中已落盘的最大 turn 序号。序号必须跨 snapshot 统计：续跑后的 turn.seq
+// 要接着已有最大值递增，否则同一份 JSONL 里会出现重复序号，Trace 重建无法排序去重。
+//
+// 代价：整份文件只做一次全量解析，截取与取最大序号都在内存切片上扫一遍。
+// 启动时磁盘解析仍是 O(文件大小)，O(当前 history) 只对回放阶段成立。
+func (s *SessionStore) LoadEventsWithTurnSeq() ([]SessionEvent, uint64, error) {
 	if s == nil {
-		return nil, nil
+		return nil, 0, nil
 	}
-	return LoadSessionEvents(s.path)
+	all, err := LoadAllSessionEvents(s.path)
+	if err != nil {
+		return nil, 0, err
+	}
+	return truncateToLastSnapshot(all), maxTurnSeq(all), nil
 }
 
 // LoadSessionEvents 读取指定路径的 JSONL 会话事件列表。
 // 若文件中存在 EventSnapshot 事件，只返回最后一条 snapshot 及其之后的事件，
-// 跳过之前所有旧 message/usage/compaction，使回放成本从 O(全部历史) 降为 O(当前 history)。
+// 跳过之前所有旧 message/usage/compaction。
+// 注意：截取发生在解析之后，所以磁盘解析仍是整份文件；省下的是回放阶段
+// （ReplaySessionEvents 只处理 O(当前 history) 条事件）与后续每轮请求的 history 体积。
+// 崩溃安全策略：若最后一行因进程异常退出而写入半截导致 JSON 损坏，则优雅忽略该残缺尾行；
+// 位于文件中部的损坏行一律报错，避免把写坏的日志静默当成合法会话续跑。
 func LoadSessionEvents(path string) ([]SessionEvent, error) {
-	f, err := os.Open(path)
+	all, err := LoadAllSessionEvents(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("open session log %q: %w", path, err)
+		return nil, err
 	}
-	defer f.Close()
-
-	var allEvents []SessionEvent
-	scanner := bufio.NewScanner(f)
-	// 放宽单行上限到 16MB，snapshot 行可能较大（含完整 history 序列化）
-	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
-
-	lineNo := 0
-	var lastBadLineErr error
-	for scanner.Scan() {
-		lineNo++
-		raw := strings.TrimSpace(scanner.Text())
-		if raw == "" {
-			continue
-		}
-		if lastBadLineErr != nil {
-			return nil, lastBadLineErr
-		}
-		var ev SessionEvent
-		if err := json.Unmarshal([]byte(raw), &ev); err != nil {
-			lastBadLineErr = fmt.Errorf("corrupt session event at line %d: %w", lineNo, err)
-			continue
-		}
-		allEvents = append(allEvents, ev)
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("scan session log: %w", err)
-	}
-
-	// 找最后一条 snapshot 事件，从它开始截取（跳过之前所有旧事件）
-	snapshotIdx := -1
-	for i := len(allEvents) - 1; i >= 0; i-- {
-		if allEvents[i].Type == EventSnapshot {
-			snapshotIdx = i
-			break
-		}
-	}
-	if snapshotIdx >= 0 {
-		return allEvents[snapshotIdx:], nil
-	}
-	return allEvents, nil
+	return truncateToLastSnapshot(all), nil
 }
-// loadAllSessionEvents 读取全部事件，不做 snapshot 截取，供测试和 /recompact 使用。
-func loadAllSessionEvents(path string) ([]SessionEvent, error) {
+
+// LoadAllSessionEvents 读取文件中的全部事件，不做 snapshot 截取。
+// Trace 重建、训练数据导出与 /recompact 都需要完整事件流，因此作为库外可用的入口导出。
+func LoadAllSessionEvents(path string) ([]SessionEvent, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -224,7 +307,9 @@ func loadAllSessionEvents(path string) ([]SessionEvent, error) {
 
 	var events []SessionEvent
 	scanner := bufio.NewScanner(f)
+	// 放宽单行上限到 16MB，snapshot 行可能较大（含完整 history 序列化）
 	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
+
 	lineNo := 0
 	var lastBadLineErr error
 	for scanner.Scan() {
@@ -247,6 +332,27 @@ func loadAllSessionEvents(path string) ([]SessionEvent, error) {
 		return nil, fmt.Errorf("scan session log: %w", err)
 	}
 	return events, nil
+}
+
+// truncateToLastSnapshot 从最后一条 snapshot 事件处截取；没有 snapshot 时原样返回。
+func truncateToLastSnapshot(all []SessionEvent) []SessionEvent {
+	for i := len(all) - 1; i >= 0; i-- {
+		if all[i].Type == EventSnapshot {
+			return all[i:]
+		}
+	}
+	return all
+}
+
+// maxTurnSeq 返回事件流中已落盘的最大 turn 序号（没有 turn 事件时为 0）。
+func maxTurnSeq(events []SessionEvent) uint64 {
+	var hi uint64
+	for _, ev := range events {
+		if ev.Type == EventTurn && ev.Turn != nil && ev.Turn.Seq > hi {
+			hi = ev.Turn.Seq
+		}
+	}
+	return hi
 }
 
 // Close 关闭底层文件句柄。
@@ -290,6 +396,11 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 			if ev.Usage != nil {
 				totalUsage = totalUsage.Add(*ev.Usage)
 			}
+		case EventStep:
+			// 单步记录携带与 EventUsage 等价的账单（同一调用只写其一），不参与 history 回放
+			if ev.Step != nil {
+				totalUsage = totalUsage.Add(ev.Step.Usage)
+			}
 		case EventCompaction:
 			history = healDanglingToolCalls(history)
 			if ev.DroppedCount > 0 && ev.DroppedCount <= len(history) {
@@ -303,6 +414,8 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 			}
 		case EventReset:
 			history = nil
+		case EventTurn:
+			// 终态摘要仅供 Trace 重建，不参与 history 回放
 		}
 	}
 

@@ -59,8 +59,11 @@ type SessionConfig struct {
 	MaxContinuations int
 	// WebSearch 启用厂商原生联网搜索（仅 OpenAI Responses / Anthropic 生效，其余协议忽略）；可运行中通过 SetWebSearch 切换。
 	WebSearch bool
-	OnEvent   func(TurnEvent)
-	OnDelta   func(provider.StreamDelta) // 可选：实时接收模型思考与正文流式增量
+	// HarnessFingerprint 标识产生本会话事件的 Harness 版本（system_prompt + config 的稳定短指纹）。
+	// 由 CLI 从 internal/harness 解析结果注入；为空时事件中省略该字段。
+	HarnessFingerprint string
+	OnEvent            func(TurnEvent)
+	OnDelta            func(provider.StreamDelta) // 可选：实时接收模型思考与正文流式增量
 }
 
 // Session 代表外层人机多轮会话，持久持有规范历史、ArtifactStore、JSONL 账本以及当前活跃 Provider。
@@ -88,6 +91,8 @@ type Session struct {
 	maxOutputTokens  int
 	thinkingLevel    provider.ThinkingLevel
 	maxContinuations int
+	harnessFP        string
+	turnSeq          atomic.Uint64
 	webSearch        atomic.Bool
 }
 
@@ -119,6 +124,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 	}
 	s.maxOutputTokens = cfg.MaxOutputTokens
 	s.thinkingLevel = cfg.ThinkingLevel
+	s.harnessFP = cfg.HarnessFingerprint
 	s.webSearch.Store(cfg.WebSearch)
 	switch {
 	case cfg.MaxContinuations == 0:
@@ -140,10 +146,12 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 
 	// 若配置了 JSONL Store，尝试先加载既有事件实现断点续跑
 	if s.store != nil {
-		events, err := s.store.LoadEvents()
+		events, lastSeq, err := s.store.LoadEventsWithTurnSeq()
 		if err != nil {
 			return nil, fmt.Errorf("load session history: %w", err)
 		}
+		// turn 序号接着文件中已有的最大值递增（Reset 也不清零），保证整份 JSONL 内序号全局单调。
+		s.turnSeq.Store(lastSeq)
 		if len(events) > 0 {
 			restoredID, history, usage := ReplaySessionEvents(events)
 			if s.id == "" && restoredID != "" {
@@ -163,8 +171,9 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 	// 新会话写入首条 meta 事件
 	if s.store != nil && len(s.history) == 0 {
 		if err := s.store.Append(SessionEvent{
-			Type:      EventMeta,
-			SessionID: s.id,
+			Type:               EventMeta,
+			SessionID:          s.id,
+			HarnessFingerprint: s.harnessFP,
 		}); err != nil {
 			return nil, fmt.Errorf("write session meta: %w", err)
 		}
@@ -254,19 +263,31 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 	}
 	if s.store != nil {
 		if err := s.store.Append(SessionEvent{
-			Type:         EventCompaction,
-			DroppedCount: res.DroppedCount,
-			Summary:      res.Summary,
+			Type:               EventCompaction,
+			DroppedCount:       res.DroppedCount,
+			Summary:            res.Summary,
+			Origin:             OriginCompaction,
+			OriginSubtype:      SubtypeCompaction,
+			HarnessFingerprint: s.harnessFP,
 		}); err != nil {
 			return res, fmt.Errorf("persist compaction event: %w", err)
 		}
 		// snapshot 追加在 compaction 之后，完整序列化压缩后的 history。
-		// 下次启动时 LoadEvents 直接从 snapshot 开始，跳过之前所有旧事件，
+		// 下次启动时 LoadEventsWithTurnSeq 只回放 snapshot 起的事件，跳过之前所有旧事件，
 		// 使回放成本从 O(全部历史) 降为 O(当前 history + snapshot 后的新事件)。
 		snapHistory := s.History()
+		// buildCompactedHistory 固定把摘要对放在前两位，逐条打上 compaction 来源标签。
+		snapOrigins := make([]Origin, len(snapHistory))
+		for i := range snapOrigins {
+			if i < 2 {
+				snapOrigins[i] = OriginCompaction
+			}
+		}
 		if err := s.store.Append(SessionEvent{
-			Type:     EventSnapshot,
-			Snapshot: snapHistory,
+			Type:               EventSnapshot,
+			Snapshot:           snapHistory,
+			SnapshotOrigins:    snapOrigins,
+			HarnessFingerprint: s.harnessFP,
 		}); err != nil {
 			// snapshot 写入失败不是致命错误（compaction 已成功），仅记录警告继续
 			_ = err
@@ -342,7 +363,7 @@ func (s *Session) Reset() {
 	s.lastInputTokens = 0
 	s.ResetApprovals()
 	if s.store != nil {
-		_ = s.store.Append(SessionEvent{Type: EventReset})
+		_ = s.store.Append(SessionEvent{Type: EventReset, HarnessFingerprint: s.harnessFP})
 	}
 }
 
@@ -362,20 +383,68 @@ func (s *Session) Close() error {
 	return firstErr
 }
 
+// messageTag 描述一条消息的旁路标注：只写入 JSONL 信封，绝不进入 provider.Message。
+type messageTag struct {
+	origin        Origin
+	originSubtype OriginSubtype
+	toolResults   []TraceToolResult
+}
+
+// appendMessage 追加一条未标注的消息（模型输出、普通工具结果）。
 func (s *Session) appendMessage(msg provider.Message) error {
+	return s.appendTaggedMessage(msg, messageTag{})
+}
+
+// appendTaggedMessage 追加一条带来源标注的消息。
+// 标注只落在 SessionEvent 信封上，history 与发往模型的请求字节保持不变。
+func (s *Session) appendTaggedMessage(msg provider.Message, tag messageTag) error {
 	s.mu.Lock()
 	s.history = append(s.history, msg)
 	s.mu.Unlock()
 	if s.store != nil {
 		msgCopy := msg
 		if err := s.store.Append(SessionEvent{
-			Type:    EventMessage,
-			Message: &msgCopy,
+			Type:               EventMessage,
+			Message:            &msgCopy,
+			Origin:             tag.origin,
+			OriginSubtype:      tag.originSubtype,
+			ToolResults:        tag.toolResults,
+			HarnessFingerprint: s.harnessFP,
 		}); err != nil {
 			return fmt.Errorf("persist message: %w", err)
 		}
 	}
 	return nil
+}
+
+// appendStepTrace 落盘单步模型调用的请求参数与用量（与 EventUsage 互斥，同一次调用只写其一）。
+// 写入失败按持久化失败处理并向上传播（与原先 persist usage 的 fail-fast 行为一致）。
+func (s *Session) appendStepTrace(st StepTrace) error {
+	if s.store == nil {
+		return nil
+	}
+	if err := s.store.Append(SessionEvent{
+		Type:               EventStep,
+		Provider:           st.Provider,
+		Model:              st.Model,
+		Step:               &st,
+		HarnessFingerprint: s.harnessFP,
+	}); err != nil {
+		return fmt.Errorf("persist step trace: %w", err)
+	}
+	return nil
+}
+
+// appendTurnTrace 落盘一次 RunTurn 的终态摘要（best-effort：答案已产出，不因摘要写盘失败而让整轮失败）。
+func (s *Session) appendTurnTrace(tt TurnTrace) {
+	if s.store == nil {
+		return
+	}
+	_ = s.store.Append(SessionEvent{
+		Type:               EventTurn,
+		Turn:               &tt,
+		HarnessFingerprint: s.harnessFP,
+	})
 }
 
 func (s *Session) recordUsage(u provider.NormalizedUsage) error {
@@ -385,10 +454,11 @@ func (s *Session) recordUsage(u provider.NormalizedUsage) error {
 	if s.store != nil && u.TotalTokens() > 0 {
 		uCopy := u
 		if err := s.store.Append(SessionEvent{
-			Type:     EventUsage,
-			Provider: s.provider.Name(),
-			Model:    s.provider.Model(),
-			Usage:    &uCopy,
+			Type:               EventUsage,
+			Provider:           s.provider.Name(),
+			Model:              s.provider.Model(),
+			Usage:              &uCopy,
+			HarnessFingerprint: s.harnessFP,
 		}); err != nil {
 			return fmt.Errorf("persist usage: %w", err)
 		}

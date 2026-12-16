@@ -148,19 +148,44 @@ Anthropic 的 `pause_turn` 也映射到 `StopMaxTokens` 触发相同路径。
 ### 3.1 文件格式
 
 每条记录是一行 JSON（`SessionEvent`），追加写，永不修改已有行。
+每条事件都带 `schema_version`（当前 1）和 `harness_fingerprint`
+（产生该事件的 Harness 版本指纹，来自 `harness/`）。
 
-五种事件类型：
+八种事件类型：
 
 | 类型 | 写入时机 | 关键字段 |
 |------|---------|---------|
-| `meta` | 新会话首次打开 | `session_id`, `provider`, `model` |
-| `message` | 每条 user/assistant/tool 消息产生后 | `message` |
-| `usage` | 每个 turn 结束 | `usage` |
+| `meta` | 新会话首次打开 | `session_id` |
+| `message` | 每条 user/assistant/tool 消息产生后 | `message`, `origin`, `origin_subtype`, `tool_results` |
+| `usage` | 辅助调用（如 `/learn`、压缩摘要、审批审查）产生账单后 | `usage` |
+| `step` | 每次主循环/收尾模型调用后 | `step`（请求参数 + 本步用量 + stop_reason） |
+| `turn` | 每次 `RunTurn` 结束（成功、熔断或出错） | `turn`（答案、步数、停止原因、续写次数、耗时） |
 | `compaction` | `Compact()` 成功后 | `dropped_count`, `summary` |
+| `snapshot` | `Compact()` 成功后紧随 compaction | `snapshot`（压缩后完整 history）, `snapshot_origins` |
 | `reset` | `Reset()` 后 | — |
 
-写入是**同步的、无缓冲的**：`appendMessage` / `recordUsage` 每次立即调用
-`store.Append`，不等批量攒齐。进程在任意时刻崩溃，已完成事件均已落盘。
+`usage` 与 `step` 携带的账单互斥：同一次模型调用只写其中一种
+（主循环走 `step`，辅助调用走 `usage`），回放时二者都累加，不会重复记账。
+
+写入是**同步的、无缓冲的**：`appendTaggedMessage` / `appendStepTrace` / `recordUsage`
+每次立即调用 `store.Append`，不等批量攒齐。进程在任意时刻崩溃，已完成事件均已落盘。
+
+### 3.1.1 Trace 旁路标注（origin / outcome）
+
+信封上有两组只落盘、不进入 `provider.Message` 的标注字段：
+
+| 字段 | 取值 | 含义 |
+|------|------|------|
+| `origin` | `user` | 真实用户输入 |
+| | `synthetic` | 内核注入的脚手架消息（`continuationPrompt`、`guardStopNoticeFmt`） |
+| | `compaction` | `Compact()` 生成的摘要对 |
+| | `hook` | 预留给 L2 钩子注入的消息 |
+| `origin_subtype` | `continuation` / `guard_stop` / `compaction` / `before_complete` | 细分脚手架触发原因 |
+| `tool_results[].outcome` | `executed` / `guard_blocked` / `user_denied` / `ai_denied` / `readonly_denied` / `canceled` | 每条 ToolResult 的处置来源 |
+
+模型输出与工具结果消息不带 `origin`（零值即未标注）；旧文件没有这些字段时
+按未标注处理，回放行为不变。这些标注是后续导出 SFT / Step-DPO 训练数据时
+剥离脚手架痕迹的依据（见 `docs/RSI_DESIGN.md` 第 5 节）。
 
 ### 3.2 崩溃修复：repairTornTail
 
@@ -182,7 +207,7 @@ Anthropic 的 `pause_turn` 也映射到 `StopMaxTokens` 触发相同路径。
 `NewSession` 检测到有 store 时调用：
 
 ```go
-events, _ := store.LoadEvents()       // bufio.Scanner 逐行，跳过损坏行
+events, lastTurnSeq, _ := store.LoadEventsWithTurnSeq()  // 逐行解析整份文件，截取到最后一条 snapshot
 restoredID, history, usage := ReplaySessionEvents(events)
 s.history = history
 s.totalUsage = usage
@@ -194,10 +219,16 @@ s.totalUsage = usage
 meta        → 恢复 sessionID
 message     → 追加（追加前若上条是未配对 assistant ToolCalls，先 healDanglingToolCalls）
 usage       → 累加
+step        → 累加 step.usage（与 usage 互斥，同一次调用只写其一）
 compaction  → healDanglingToolCalls + buildCompactedHistory(summary, history[DroppedCount:])
               （不重跑 LLM，确定性重建）
+snapshot    → 用 snapshot 整体替换 history（LoadSessionEvents 已从最后一条 snapshot 截取）
 reset       → history = nil
+turn        → 终态摘要，不参与 history 回放
 ```
+
+回放只关心 `message` / `usage` / `step` / `compaction` / `snapshot` / `reset`；
+`origin`、`tool_results[].outcome`、`turn`、`harness_fingerprint` 都是旁路观测字段。
 
 最终对整个 history 再调一次 `healDanglingToolCalls`。
 
@@ -226,8 +257,9 @@ pagent 没有显式暂停命令。暂停 = 进程退出（Ctrl+C、窗口关闭�
 1. OpenSessionStore(path)
      → repairTornTail（修复崩溃尾行）
 
-2. store.LoadEvents()
-     → bufio.Scanner 逐行读，容错跳过损坏行
+2. store.LoadEventsWithTurnSeq()
+     → bufio.Scanner 逐行解析整份文件；残缺尾行容错忽略，中部损坏行报错
+     → 截取到最后一条 snapshot，并扫描全部事件得到最大 turn 序号
 
 3. ReplaySessionEvents(events)
      → 状态机重建 sessionID + history + totalUsage
@@ -247,6 +279,18 @@ JSONL 存的是所有原始消息 + compaction 事件，不删旧行。
 `DroppedCount + Summary` 原地重建压缩后的 history，
 效果与压缩时内存里的状态完全等价。
 
+`Compact()` 成功后还会紧跟一条 `snapshot` 事件，完整序列化压缩后的 history。
+`LoadSessionEvents` 读到文件后从**最后一条** snapshot 处截取，只返回
+`snapshot + 之后的增量事件`，因此**回放**成本是 O(当前 history) 而不是
+O(全部历史)。注意截取发生在解析之后：启动时仍要把整份文件逐行解析一遍，
+O(当前 history) 只对 `ReplaySessionEvents` 及其之后的请求体成立，对磁盘解析不成立。
+`LoadAllSessionEvents` 不做截取，是库外可用的完整事件入口：
+Trace 重建、训练数据导出与后续 `/recompact` 都需要它。
+
+`turn.seq` 在整份文件内全局单调：续跑时 `NewSession` 用
+`LoadEventsWithTurnSeq` 扫描**全部**事件（跨 snapshot）取最大序号再接着递增，
+`Reset()` 也不清零，因此同一份 JSONL 里不会出现重复序号。
+
 | JSONL 文件内容 | 回放后内存 history |
 |--------------|-------------------|
 | msg #0…#N（原始） | — 被 compaction 切掉 |
@@ -259,7 +303,7 @@ JSONL 存的是所有原始消息 + compaction 事件，不删旧行。
 
 | 问题 | 影响 | 计划改法 |
 |------|------|---------|
-| 每次启动重放全部历史 | 长期会话启动慢，O(全部历史) | snapshot event：压缩后追加完整 history 快照，下次直接从快照开始 |
-| keepRecent=4 过于激进 | 只保留 1 个完整 turn，summary 质量决定信息留存 | 提升到 8～10 |
+| ~~每次启动重放全部历史~~ | ~~长期会话启动慢，O(全部历史)~~ | 已完成：snapshot event + `LoadSessionEvents` 截取（回放阶段 O(当前 history)，磁盘解析仍是整份文件） |
+| ~~keepRecent=4 过于激进~~ | ~~只保留 1 个完整 turn~~ | 已完成：默认提升到 8 |
 | summary 是单点失败 | LLM 摘要漏掉关键约定则永久丢失 | /recompact 命令：从原始事件重跑摘要 |
 | JSONL 无限增长 | 长期活跃会话文件持续变大 | snapshot 后把旧事件归档到 `<session>.<n>.jsonl` |
