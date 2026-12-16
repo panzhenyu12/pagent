@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "thinking": "auto",
+  "web_search": true,
+  "max_output_tokens": null,
+  "max_continuations": null,
+  "tool_timeout_seconds": 30,
+  "guard": {
+    "max_steps": 50,
+    "max_weighted_budget": 5000000,
+    "max_repeat_calls": 4
+  },
+  "output_guard": {
+    "max_lines": 120,
+    "max_bytes": 12288,
+    "head_lines": 30,
+    "tail_lines": 20,
+    "head_bytes": 3072,
+    "tail_bytes": 2048
+  },
+  "compaction": {
+    "max_context_tokens": 0,
+    "trigger_ratio": 0.75,
+    "keep_recent_messages": 8
+  }
+}

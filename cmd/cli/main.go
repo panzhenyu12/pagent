@@ -14,19 +14,12 @@ import (
 
 	"github.com/mattn/go-isatty"
 	"github.com/panzhenyu12/pagent/internal/agent"
+	iharness "github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/mcp"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
-
-const defaultSystemPrompt = `You are pagent, a lightweight Go AI engineering agent built around Markdown + ripgrep.
-Working principles:
-1. Prefer checking INDEX.md or using rg_search first, then read exact line ranges with read_file instead of guessing.
-2. If a tool output is truncated with an artifact_id, use read_artifact(artifact_id, start_line, end_line) to inspect only the lines you need.
-3. Use write_file and exec carefully inside the workspace root when the task calls for creating/editing files or running commands.
-4. Answer concisely and cite concrete file paths and line numbers when answering from documentation or code.
-5. If a web search tool is available, use it for recent events, release versions, or external documentation, and cite the source URLs. If browser tools (mcp__chrome__*) are available, use them to open pages, inspect rendered content, or interact with web apps: call list_pages first to get a pageId, prefer take_snapshot over screenshots for reading page text, and use element uids from the latest snapshot for click/fill.`
 
 func main() {
 	var (
@@ -36,6 +29,7 @@ func main() {
 		mcpConfig    = flag.String("mcp", "", "optional path to mcp.json for bridging external stdio/HTTP MCP servers")
 		sessionPath  = flag.String("session", "", "optional JSONL file path for append-only session persistence & resume")
 		envPath      = flag.String("env", ".env", "path to .env file")
+		harnessDir   = flag.String("harness", "", "explicit harness directory overriding embedded defaults (system_prompt.md + config.json)")
 		maxSteps     = flag.Int("max-steps", 50, "max model steps per user turn")
 		budget       = flag.Float64("budget", 5_000_000, "max weighted token budget per turn")
 		maxRepeat    = flag.Int("max-repeat", 4, "max identical tool calls per turn before LoopGuard blocks")
@@ -51,6 +45,11 @@ func main() {
 	)
 	flag.Parse()
 
+	// 采集用户显式传入的 flag 名集合（用于区分「显式 CLI 值」与「未设置」，
+	// 保证最终优先级严格为：显式 CLI flag > 外部 Harness 配置 > 内嵌默认）。
+	explicitFlags := make(map[string]bool)
+	flag.Visit(func(f *flag.Flag) { explicitFlags[f.Name] = true })
+
 	ui := NewTerminalUI(os.Stdout)
 	isInteractiveTTY := isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
 	useBubbleTea := strings.TrimSpace(*oneShot) == "" && *enableTUI && isInteractiveTTY
@@ -64,6 +63,24 @@ func main() {
 		_ = provider.LoadEnvFile(filepath.Join(home, ".config", "pagent", ".env"))
 	}
 	envCfg := provider.ReadEnvConfig()
+
+	// ── 加载 Harness（版本化 system prompt + policy config）────────────────────
+	// 解析优先级：-harness flag > PAGENT_HARNESS_DIR 环境变量 > ~/.config/pagent/harness（若存在）> 内嵌默认。
+	// 注意：不做 CWD 自动探测（防不可信仓库 Prompt 注入）。
+	harnessPath := strings.TrimSpace(*harnessDir)
+	if harnessPath == "" {
+		harnessPath = strings.TrimSpace(os.Getenv("PAGENT_HARNESS_DIR"))
+	}
+	h, err := iharness.Resolve(harnessPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: load harness: %v\n", err)
+		os.Exit(1)
+	}
+
+	// 把 harness config 中的策略字段应用为基线值；CLI 显式 flag 优先覆盖。
+	hcfg := h.Config
+	applyHarnessOverrides(hcfg, explicitFlags,
+		maxSteps, budget, maxRepeat, maxTokens, webSearch, thinking, maxContinue, autoCompact)
 
 	// MCP 配置解析优先级：-mcp 显式参数 > PAGENT_MCP_CONFIG（本地 .env / ~/.config/pagent/.env）。
 	// 注意：不做工作目录自动探测 — CWD 下的 mcp.json 若非本人所有会引发任意命令执行风险。
@@ -94,9 +111,27 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 1. 按固定顺序注册本地工具，保护 LLM Prefix Cache
+	// 1. 按固定顺序注册本地工具，保护 LLM Prefix Cache；OutputGuard 阈值支持 harness 覆盖
 	reg := tool.NewRegistry()
 	guardCfg := tool.DefaultOutputGuardConfig()
+	if v := hcfg.OutputGuard.MaxLines; v != nil {
+		guardCfg.MaxLines = *v
+	}
+	if v := hcfg.OutputGuard.MaxBytes; v != nil {
+		guardCfg.MaxBytes = *v
+	}
+	if v := hcfg.OutputGuard.HeadLines; v != nil {
+		guardCfg.HeadLines = *v
+	}
+	if v := hcfg.OutputGuard.TailLines; v != nil {
+		guardCfg.TailLines = *v
+	}
+	if v := hcfg.OutputGuard.HeadBytes; v != nil {
+		guardCfg.HeadBytes = *v
+	}
+	if v := hcfg.OutputGuard.TailBytes; v != nil {
+		guardCfg.TailBytes = *v
+	}
 	for _, def := range []tool.ToolDef{
 		tool.NewRGSearchTool(*rootDir),
 		tool.NewReadFileTool(*rootDir),
@@ -143,7 +178,7 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	systemPrompt := defaultSystemPrompt + skill.FormatPromptSection(discoveredSkills)
+	systemPrompt := h.SystemPrompt + skill.FormatPromptSection(discoveredSkills)
 
 	var store *agent.SessionStore
 	if strings.TrimSpace(*sessionPath) != "" {
@@ -197,9 +232,26 @@ func main() {
 			MaxWeightedBudget: *budget,
 			MaxRepeatCalls:    *maxRepeat,
 		},
-		ToolTimeout: 30 * time.Second,
+		ToolTimeout: func() time.Duration {
+			if hcfg.ToolTimeoutSecs != nil {
+				return time.Duration(*hcfg.ToolTimeoutSecs) * time.Second
+			}
+			return 30 * time.Second
+		}(),
 		Compaction: agent.CompactionConfig{
 			MaxContextTokens: *autoCompact,
+			KeepRecentMessages: func() int {
+				if v := hcfg.Compaction.KeepRecentMessages; v != nil {
+					return *v
+				}
+				return 0
+			}(),
+			TriggerRatio: func() float64 {
+				if v := hcfg.Compaction.TriggerRatio; v != nil {
+					return *v
+				}
+				return 0
+			}(),
 		},
 		WebSearch:        *webSearch,
 		ThinkingLevel:    parseThinkingLevel(*thinking),
@@ -248,7 +300,7 @@ func main() {
 	}
 
 	// 3) 非 TTY 管道或显式 -tui=false 时回退到行式 Lipgloss REPL
-	ui.PrintBanner(sess.ID(), sess.Provider(), *rootDir, len(discoveredSkills), len(mcpToolNames), len(sess.History()))
+	ui.PrintBanner(sess.ID(), sess.Provider(), *rootDir, len(discoveredSkills), len(mcpToolNames), len(sess.History()), h.Source, h.Fingerprint)
 
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)

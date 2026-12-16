@@ -228,7 +228,7 @@ func (u *TerminalUI) OnEvent(ev agent.TurnEvent) {
 }
 
 // PrintBanner 渲染启动欢迎卡片。
-func (u *TerminalUI) PrintBanner(sessionID string, p provider.Provider, rootDir string, skillsCount, mcpCount, resumedCount int) {
+func (u *TerminalUI) PrintBanner(sessionID string, p provider.Provider, rootDir string, skillsCount, mcpCount, resumedCount int, harnessSource, harnessFP string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
@@ -240,8 +240,9 @@ func (u *TerminalUI) PrintBanner(sessionID string, p provider.Provider, rootDir 
 		"session: %s  │  root: %s  │  skills: %d  │  mcp tools: %d",
 		sessionID, rootDir, skillsCount, mcpCount,
 	))
+	harnessLine := styleDim.Render(fmt.Sprintf("harness: %s · fp %s", harnessSource, harnessFP))
 	cmds := styleDim.Render("commands: /model <spec> · /skills · /tools · /usage · /history · /compact · /reset · /help · /exit")
-	lines := []string{header, meta, cmds}
+	lines := []string{header, meta, harnessLine, cmds}
 	if resumedCount > 0 {
 		lines = append(lines, styleOK.Render(fmt.Sprintf("↺ resumed %d message(s) from JSONL session log", resumedCount)))
 	}

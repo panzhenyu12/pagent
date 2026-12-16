@@ -1,0 +1,296 @@
+package harness_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/panzhenyu12/pagent/internal/harness"
+)
+
+// ── Embedded defaults ─────────────────────────────────────────────────────────
+
+func TestLoadEmbedded_Succeeds(t *testing.T) {
+	h, err := harness.LoadEmbedded()
+	if err != nil {
+		t.Fatalf("LoadEmbedded: %v", err)
+	}
+	if !strings.Contains(h.SystemPrompt, "pagent") {
+		t.Errorf("system prompt missing expected content")
+	}
+	if h.Config.SchemaVersion != 1 {
+		t.Errorf("schema_version want 1, got %d", h.Config.SchemaVersion)
+	}
+	if h.Source != "embedded" {
+		t.Errorf("source want 'embedded', got %q", h.Source)
+	}
+	if len(h.Fingerprint) != 8 {
+		t.Errorf("fingerprint want 8 chars, got %d: %q", len(h.Fingerprint), h.Fingerprint)
+	}
+}
+
+func TestLoadEmbedded_Defaults(t *testing.T) {
+	h, _ := harness.LoadEmbedded()
+	cfg := h.Config
+	// Guard defaults
+	if cfg.Guard.MaxWeightedBudget == nil || *cfg.Guard.MaxWeightedBudget != 5_000_000 {
+		t.Errorf("guard.max_weighted_budget want 5000000")
+	}
+	if cfg.Guard.MaxSteps == nil || *cfg.Guard.MaxSteps != 50 {
+		t.Errorf("guard.max_steps want 50")
+	}
+	if cfg.Guard.MaxRepeatCalls == nil || *cfg.Guard.MaxRepeatCalls != 4 {
+		t.Errorf("guard.max_repeat_calls want 4")
+	}
+	// Compaction
+	if cfg.Compaction.KeepRecentMessages == nil || *cfg.Compaction.KeepRecentMessages != 8 {
+		t.Errorf("compaction.keep_recent_messages want 8")
+	}
+	// Tool timeout
+	if cfg.ToolTimeoutSecs == nil || *cfg.ToolTimeoutSecs != 30 {
+		t.Errorf("tool_timeout_seconds want 30")
+	}
+	// Output guard
+	if cfg.OutputGuard.MaxLines == nil || *cfg.OutputGuard.MaxLines != 120 {
+		t.Errorf("output_guard.max_lines want 120")
+	}
+}
+
+// ── Fingerprint stability ─────────────────────────────────────────────────────
+
+func TestFingerprint_Stable(t *testing.T) {
+	h1, _ := harness.LoadEmbedded()
+	h2, _ := harness.LoadEmbedded()
+	if h1.Fingerprint != h2.Fingerprint {
+		t.Errorf("fingerprint not stable: %q != %q", h1.Fingerprint, h2.Fingerprint)
+	}
+}
+
+func TestFingerprint_ChangesWithContent(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "system_prompt.md", "Different prompt.\n")
+	writeFile(t, dir, "config.json", validConfigJSON(1, 50, 5_000_000, 4))
+
+	h1, _ := harness.LoadEmbedded()
+	h2, err := harness.LoadDir(dir, true)
+	if err != nil {
+		t.Fatalf("LoadDir: %v", err)
+	}
+	if h1.Fingerprint == h2.Fingerprint {
+		t.Errorf("fingerprint should differ when system_prompt changes")
+	}
+}
+
+// ── External full override ────────────────────────────────────────────────────
+
+func TestLoadDir_FullOverride(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "system_prompt.md", "Custom prompt.\n")
+	writeFile(t, dir, "config.json", validConfigJSON(1, 99, 9_000_000, 3))
+
+	h, err := harness.LoadDir(dir, true)
+	if err != nil {
+		t.Fatalf("LoadDir: %v", err)
+	}
+	if !strings.Contains(h.SystemPrompt, "Custom prompt") {
+		t.Errorf("system prompt not overridden")
+	}
+	if h.Config.Guard.MaxSteps == nil || *h.Config.Guard.MaxSteps != 99 {
+		t.Errorf("guard.max_steps not overridden")
+	}
+	if filepath.IsAbs(h.Source) == false {
+		t.Errorf("Source should be absolute path, got %q", h.Source)
+	}
+}
+
+// ── Partial override (only system_prompt) ─────────────────────────────────────
+
+func TestLoadDir_PartialOverride_PromptOnly(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "system_prompt.md", "Only prompt.\n")
+	// config.json absent → falls back to embedded
+
+	h, err := harness.LoadDir(dir, true)
+	if err != nil {
+		t.Fatalf("LoadDir: %v", err)
+	}
+	if !strings.Contains(h.SystemPrompt, "Only prompt") {
+		t.Errorf("system prompt not overridden")
+	}
+	// Config should be embedded defaults.
+	if h.Config.SchemaVersion != 1 {
+		t.Errorf("config not from embedded fallback")
+	}
+}
+
+func TestLoadDir_PartialOverride_ConfigOnly(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "config.json", validConfigJSON(1, 77, 2_000_000, 2))
+	// system_prompt.md absent → falls back to embedded
+
+	h, err := harness.LoadDir(dir, true)
+	if err != nil {
+		t.Fatalf("LoadDir: %v", err)
+	}
+	if !strings.Contains(h.SystemPrompt, "pagent") {
+		t.Errorf("system prompt not from embedded fallback")
+	}
+	if h.Config.Guard.MaxSteps == nil || *h.Config.Guard.MaxSteps != 77 {
+		t.Errorf("config.guard.max_steps not overridden")
+	}
+}
+
+// ── Fail-Closed: explicit non-existent path ───────────────────────────────────
+
+func TestLoadDir_ExplicitMissing_FailClosed(t *testing.T) {
+	_, err := harness.LoadDir("/nonexistent/path/harness", true)
+	if err == nil {
+		t.Fatal("expected error for missing explicit directory, got nil")
+	}
+}
+
+func TestResolve_ExplicitMissing_FailClosed(t *testing.T) {
+	t.Setenv("PAGENT_HARNESS_DIR", "/no/such/dir")
+	_, err := harness.Resolve(os.Getenv("PAGENT_HARNESS_DIR"))
+	if err == nil {
+		t.Fatal("expected fail-closed error for missing PAGENT_HARNESS_DIR")
+	}
+}
+
+// ── Unknown fields rejected ───────────────────────────────────────────────────
+
+func TestLoadDir_UnknownField_Rejected(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "config.json", `{"schema_version":1,"unknown_field":"bad"}`)
+
+	_, err := harness.LoadDir(dir, true)
+	if err == nil {
+		t.Fatal("expected error for unknown JSON field, got nil")
+	}
+}
+
+// ── Invalid parameter values ──────────────────────────────────────────────────
+
+func TestLoadDir_BadSchemaVersion(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "config.json", `{"schema_version":99}`)
+	_, err := harness.LoadDir(dir, true)
+	if err == nil {
+		t.Fatal("expected error for unsupported schema_version")
+	}
+}
+
+func TestLoadDir_BadThinking(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "config.json", `{"schema_version":1,"thinking":"turbo"}`)
+	_, err := harness.LoadDir(dir, true)
+	if err == nil {
+		t.Fatal("expected error for invalid thinking value")
+	}
+}
+
+func TestLoadDir_BadTriggerRatio(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "config.json", `{"schema_version":1,"compaction":{"trigger_ratio":1.5}}`)
+	_, err := harness.LoadDir(dir, true)
+	if err == nil {
+		t.Fatal("expected error for trigger_ratio out of (0,1)")
+	}
+}
+
+func TestLoadDir_NegativeGuardSteps(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "config.json", `{"schema_version":1,"guard":{"max_steps":-1}}`)
+	_, err := harness.LoadDir(dir, true)
+	if err == nil {
+		t.Fatal("expected error for negative max_steps")
+	}
+}
+
+func TestLoadDir_InvalidOutputGuardAndCompaction(t *testing.T) {
+	cases := []struct {
+		name string
+		json string
+	}{
+		{"output_guard.max_lines=0", `{"schema_version":1,"output_guard":{"max_lines":0}}`},
+		{"output_guard.head_bytes<0", `{"schema_version":1,"output_guard":{"head_bytes":-5}}`},
+		{"compaction.keep_recent=0", `{"schema_version":1,"compaction":{"keep_recent_messages":0}}`},
+		{"compaction.max_ctx<0", `{"schema_version":1,"compaction":{"max_context_tokens":-10}}`},
+		{"trailing_json_garbage", `{"schema_version":1} {"extra":true}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, dir, "config.json", tc.json)
+			if _, err := harness.LoadDir(dir, true); err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}
+
+func TestLoadDir_EmptyPromptRejectedExplicitly(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "system_prompt.md", "   \n\t\n")
+	if _, err := harness.LoadDir(dir, true); err == nil {
+		t.Fatal("expected error for empty explicit system_prompt.md")
+	}
+}
+
+func TestLoadDir_PartialConfigMergesEmbeddedDefaults(t *testing.T) {
+	emb, err := harness.LoadEmbedded()
+	if err != nil {
+		t.Fatalf("LoadEmbedded: %v", err)
+	}
+	dir := t.TempDir()
+	// Only specify schema_version + thinking="auto" (matches embedded default)
+	writeFile(t, dir, "config.json", `{"schema_version":1,"thinking":"auto"}`)
+
+	h, err := harness.LoadDir(dir, true)
+	if err != nil {
+		t.Fatalf("LoadDir: %v", err)
+	}
+	if h.Config.Guard.MaxSteps == nil || *h.Config.Guard.MaxSteps != 50 {
+		t.Fatalf("expected merged embedded guard.max_steps=50, got %v", h.Config.Guard.MaxSteps)
+	}
+	if h.Config.Compaction.KeepRecentMessages == nil || *h.Config.Compaction.KeepRecentMessages != 8 {
+		t.Fatalf("expected merged embedded keep_recent_messages=8, got %v", h.Config.Compaction.KeepRecentMessages)
+	}
+	if h.Fingerprint != emb.Fingerprint {
+		t.Errorf("canonical fingerprint should match embedded when partial config matches defaults: got %q want %q", h.Fingerprint, emb.Fingerprint)
+	}
+}
+
+// ── Auto-detect missing home dir harness: falls back to embedded ───────────────
+
+func TestResolve_NoExplicit_UsesEmbedded(t *testing.T) {
+	// Point home to a temp dir with no harness subdirectory.
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+
+	h, err := harness.Resolve("")
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if h.Source != "embedded" {
+		t.Errorf("expected embedded source, got %q", h.Source)
+	}
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+func writeFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+		t.Fatalf("write %s: %v", name, err)
+	}
+}
+
+func validConfigJSON(schemaVersion, maxSteps int, budget float64, maxRepeat int) string {
+	return fmt.Sprintf(
+		`{"schema_version":%d,"guard":{"max_steps":%d,"max_weighted_budget":%g,"max_repeat_calls":%d}}`,
+		schemaVersion, maxSteps, budget, maxRepeat,
+	)
+}
