@@ -14,6 +14,8 @@ import (
 
 type stubProvider struct {
 	reply   string
+	replies []string
+	reqs    []provider.TurnRequest
 	lastReq provider.TurnRequest
 }
 
@@ -21,8 +23,17 @@ func (s *stubProvider) Name() string  { return "stub" }
 func (s *stubProvider) Model() string { return "stub-1" }
 func (s *stubProvider) Complete(_ context.Context, req provider.TurnRequest) (provider.TurnResponse, error) {
 	s.lastReq = req
+	s.reqs = append(s.reqs, req)
+	reply := s.reply
+	if len(s.replies) > 0 {
+		idx := len(s.reqs) - 1
+		if idx >= len(s.replies) {
+			idx = len(s.replies) - 1
+		}
+		reply = s.replies[idx]
+	}
 	return provider.TurnResponse{
-		Text:  s.reply,
+		Text:  reply,
 		Usage: provider.NormalizedUsage{UncachedInput: 120, Output: 80},
 	}, nil
 }
@@ -184,5 +195,135 @@ func TestPropose_EmptyInputReturnsError(t *testing.T) {
 	p := &stubProvider{}
 	if _, _, err := Propose(context.Background(), p, nil, nil, "   "); err == nil {
 		t.Fatal("expected error when both history and guidance are empty")
+	}
+}
+
+func TestPropose_LoadsExistingBodyFromHistoryReadSkillAndComputesDiff(t *testing.T) {
+	tmp := t.TempDir()
+	skillPath := filepath.Join(tmp, "SKILL.md")
+	oldContent := strings.Join([]string{
+		"---",
+		"name: ops-triage",
+		"description: \"Diagnose production ops alerts\"",
+		"topic: ops",
+		"---",
+		"",
+		"# Ops Triage",
+		"1. Check dashboard UID abc12345.",
+		"2. Check service-a logs.",
+		"3. Check service-b logs.",
+		"4. Check db pool.",
+		"5. Check redis latency.",
+		"6. Check dns resolver.",
+		"7. Check disk usage.",
+		"8. Check inode count.",
+		"9. Check tcp time_wait.",
+		"10. Check tls expiry.",
+		"11. Check queue depth.",
+		"12. Check worker restarts.",
+		"13. Check gc pause.",
+		"14. Check heap profile.",
+		"15. Verify fix.",
+	}, "\n")
+	if err := os.WriteFile(skillPath, []byte(oldContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	existing := []skill.Skill{{
+		Name:        "ops-triage",
+		Topic:       "ops",
+		Description: "Diagnose production ops alerts",
+		AbsPath:     skillPath,
+	}}
+	// Empty guidance, but history called read_skill("ops-triage") -> must auto-load existing content!
+	history := []provider.Message{
+		{Role: provider.RoleUser, Content: "please check alert 99"},
+		{
+			Role: provider.RoleAssistant,
+			ToolCalls: []provider.ToolCall{{
+				ID:        "c1",
+				Name:      "read_skill",
+				Arguments: json.RawMessage(`{"name":"ops-triage"}`),
+			}},
+		},
+	}
+
+	// Simulate a bad shrink merge (drops 13 lines) to verify shrink-guard warning & diff preview.
+	p := &stubProvider{
+		reply: `{
+			"action": "merge",
+			"skill_name": "ops-triage",
+			"topic": "ops",
+			"description": "Diagnose production ops alerts",
+			"summary": "Added batch triage tip.",
+			"markdown_body": "# Ops Triage\n1. Check dashboard UID abc12345.\n2. Batch triage first.\n3. Verify fix.",
+			"skip_reason": "",
+			"abstract_case": {"pattern":"batch triage","variables_removed":[],"trigger_conditions":[],"checklist":["batch first"]}
+		}`,
+	}
+
+	prop, _, err := Propose(context.Background(), p, history, existing, "")
+	if err != nil {
+		t.Fatalf("Propose failed: %v", err)
+	}
+	if len(p.reqs) != 1 {
+		t.Fatalf("expected single pass when existing body was auto-loaded, got %d calls", len(p.reqs))
+	}
+	if !strings.Contains(p.lastReq.Messages[0].Content, `<existing_content name="ops-triage">`) {
+		t.Fatalf("expected prompt to include existing SKILL.md body")
+	}
+	if !strings.Contains(p.lastReq.Messages[0].Content, "abc12345") {
+		t.Fatalf("expected existing operational constant to be passed in prompt")
+	}
+	if prop.ExistingLines != 16 || prop.NewLines != 4 || prop.LinesRemoved < 10 {
+		t.Fatalf("unexpected diff stats: existing=%d new=%d added=%d removed=%d",
+			prop.ExistingLines, prop.NewLines, prop.LinesAdded, prop.LinesRemoved)
+	}
+	if !strings.Contains(strings.Join(prop.Warnings, "\n"), "review diff preview") {
+		t.Fatalf("expected shrink-guard warning, got warnings: %v", prop.Warnings)
+	}
+	preview := FormatPreview(prop, skillPath)
+	if !strings.Contains(preview, "Diff Preview") || !strings.Contains(preview, "+ 2. Batch triage first.") {
+		t.Fatalf("expected diff preview in FormatPreview, got:\n%s", preview)
+	}
+}
+
+func TestPropose_SecondPassMergeWhenExistingBodyWasNotInFirstPass(t *testing.T) {
+	tmp := t.TempDir()
+	skillPath := filepath.Join(tmp, "SKILL.md")
+	if err := os.WriteFile(skillPath, []byte("---\nname: zzz-playbook\ndescription: \"Completely unrelated words\"\n---\n\n# ZZZ\n- Keep rule alpha.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	existing := []skill.Skill{{
+		Name:        "zzz-playbook",
+		Topic:       "ops",
+		Description: "Completely unrelated words",
+		AbsPath:     skillPath,
+	}}
+	p := &stubProvider{
+		replies: []string{
+			// Pass 1 picks zzz-playbook without having seen its body.
+			`{"action":"merge","skill_name":"zzz-playbook","topic":"ops","description":"Updated","summary":"pass1","markdown_body":"# ZZZ\n- Only new rule beta.","skip_reason":"","abstract_case":{"pattern":"","variables_removed":[],"trigger_conditions":[],"checklist":[]}}`,
+			// Pass 2 receives <existing_content> and preserves both alpha and beta.
+			`{"action":"merge","skill_name":"zzz-playbook","topic":"ops","description":"Updated","summary":"pass2","markdown_body":"# ZZZ\n- Keep rule alpha.\n- New rule beta.","skip_reason":"","abstract_case":{"pattern":"","variables_removed":[],"trigger_conditions":[],"checklist":[]}}`,
+		},
+	}
+
+	prop, usage, err := Propose(context.Background(), p, nil, existing, "save new rule beta")
+	if err != nil {
+		t.Fatalf("Propose failed: %v", err)
+	}
+	if len(p.reqs) != 2 {
+		t.Fatalf("expected 2-pass merge retry when pass 1 missed existing body, got %d calls", len(p.reqs))
+	}
+	if !strings.Contains(p.reqs[1].Messages[0].Content, `<existing_content name="zzz-playbook">`) {
+		t.Fatalf("expected pass 2 prompt to inject existing SKILL.md content")
+	}
+	if !strings.Contains(prop.MarkdownBody, "Keep rule alpha.") || !strings.Contains(prop.MarkdownBody, "New rule beta.") {
+		t.Fatalf("expected pass 2 lossless merge result, got:\n%s", prop.MarkdownBody)
+	}
+	if usage.Output != 160 {
+		t.Fatalf("expected combined usage output=160 across 2 passes, got %+v", usage)
 	}
 }

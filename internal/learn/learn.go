@@ -28,9 +28,12 @@ const (
 	// MaxActiveSkillsPerTopic warns when a topic namespace reaches its active cap (Door 4).
 	MaxActiveSkillsPerTopic = 5
 
-	maxTranscriptChars = 24_000
-	maxSnippetRunes    = 800
-	maxExistingBody    = 6_000
+	maxTranscriptChars     = 24_000
+	maxSnippetRunes        = 800
+	maxExistingBody        = 16_000
+	maxExistingBodiesTotal = 24_000
+	maxDiffPreviewLines    = 18
+	existingMatchMinSim    = 0.15
 )
 
 var (
@@ -64,6 +67,13 @@ type Proposal struct {
 	Warnings     []string `json:"warnings,omitempty"`
 	SimilarSkill string   `json:"similar_skill,omitempty"`
 	Similarity   float64  `json:"similarity,omitempty"`
+
+	// Merge diff metadata populated locally when targeting an existing SKILL.md.
+	ExistingLines int      `json:"-"`
+	NewLines      int      `json:"-"`
+	LinesAdded    int      `json:"-"`
+	LinesRemoved  int      `json:"-"`
+	DiffPreview   []string `json:"-"`
 }
 
 // ApplyResult records the exact local files written after user confirmation.
@@ -96,14 +106,20 @@ Your job is to distill reusable operational playbooks / debugging SOPs from the 
 Rules:
 1. Return STRICT JSON matching the provided schema. No markdown fences or extra prose outside JSON.
 2. action:
-   - "merge" if an existing skill already covers the same domain/workflow (keep all still-valid rules from the existing skill and integrate the new learnings cleanly).
+   - "merge" if an existing skill already covers the same domain/workflow.
    - "create" if this is a distinct reusable workflow.
    - "skip" ONLY if there is genuinely no reusable procedure/pattern to save.
-3. skill_name must be lowercase kebab-case matching ^[a-z0-9][a-z0-9-]{0,48}$ (e.g. "go-race-debugging").
-4. topic must be a short lowercase category (e.g. "debugging", "testing", "ops", "frontend", "go").
-5. description must be a SINGLE concise line clearly stating WHEN to invoke this skill (triggers, error codes, symptoms) — no newlines.
-6. markdown_body should be crisp, actionable Markdown (starting with "# Title"): clear trigger conditions, ordered investigation/action steps, exact command/query syntax rules, and common pitfalls. Never include API keys, passwords, or bearer tokens.
-7. abstract_case MUST contain ONLY an abstract, scrubbed regression pattern (pattern, variables_removed, trigger_conditions, checklist). NEVER include concrete run IDs, internal hostnames/IPs, secrets, or raw production log lines in abstract_case.`
+3. INCREMENTAL MERGE RULE (CRITICAL when action="merge"):
+   - Treat <existing_content> as the authoritative base playbook.
+   - PRESERVE all existing sections, playbooks, query/syntax rules, code pointers, and operational constants from <existing_content> that are still valid — even if they were NOT used in the current session.
+   - Only ADD new findings, REFINE outdated steps, or reorganize cleanly without losing prior knowledge.
+   - NEVER replace concrete operational constants already present in <existing_content> (such as dashboard/datasource UIDs, service names, hostnames, API paths, or query snippets) with vague placeholders like "<uid>" or "{<labels>}".
+4. skill_name must be lowercase kebab-case matching ^[a-z0-9][a-z0-9-]{0,48}$ (e.g. "go-race-debugging").
+5. topic must be a short lowercase category (e.g. "debugging", "testing", "ops", "frontend", "go").
+6. description must be a SINGLE concise line clearly stating WHEN to invoke this skill (triggers, error codes, symptoms) — no newlines.
+7. PRIVACY BOUNDARY — SKILL.md vs abstract_case:
+   - markdown_body is saved ONLY to the user's private local ~/.config/pagent/skills/ directory (never committed to git). It SHOULD keep actionable operational details needed for troubleshooting (endpoints, service names, datasource UIDs, query rules, source file/line mappings), while STRICTLY excluding credentials (API keys, passwords, cookies, bearer/session tokens, private keys).
+   - abstract_case is saved separately for future cross-domain evaluation and MUST be strictly scrubbed: NEVER include concrete run IDs, session IDs, internal hostnames/IPs, URLs, datasource UIDs, service names, secrets, or raw production log lines in abstract_case.`
 
 var learnJSONSchema = &provider.JSONSchemaSpec{
 	Name:   "pagent_learn_proposal",
@@ -152,30 +168,62 @@ func Propose(
 		return nil, provider.NormalizedUsage{}, fmt.Errorf("nothing to learn yet: run a conversation first, or pass notes via '/learn <topic/notes>'")
 	}
 
-	userPrompt := buildLearnPrompt(history, existing, guidance)
+	userPrompt, includedBodies := buildLearnPrompt(history, existing, guidance, nil)
 	resp, err := p.Complete(ctx, provider.TurnRequest{
 		SystemPrompt:   learnSystemPrompt,
 		Messages:       []provider.Message{{Role: provider.RoleUser, Content: userPrompt}},
 		DisableToolUse: true,
-		MaxTokens:      4096,
+		MaxTokens:      8192,
 		JSONSchema:     learnJSONSchema,
 	})
 	if err != nil {
 		return nil, provider.NormalizedUsage{}, fmt.Errorf("learn model call failed: %w", err)
 	}
+	totalUsage := resp.Usage
 
 	prop, err := parseProposalJSON(resp.Text)
 	if err != nil {
-		return nil, resp.Usage, fmt.Errorf("parse learn proposal: %w", err)
+		return nil, totalUsage, fmt.Errorf("parse learn proposal: %w", err)
+	}
+
+	// Safety net: if the proposal targets an existing skill whose full SKILL.md body
+	// was NOT included in pass 1, run a targeted pass 2 with the full existing content
+	// injected so merge never overwrites/forgets historical sections.
+	targetName := strings.ToLower(strings.TrimSpace(prop.SkillName))
+	if strings.ToLower(strings.TrimSpace(prop.Action)) != "skip" && targetName != "" && !includedBodies[targetName] {
+		if targetSkill, ok := findSkillByName(existing, targetName); ok && targetSkill.AbsPath != "" {
+			forceInclude := map[string]bool{targetSkill.Name: true}
+			retryPrompt, _ := buildLearnPrompt(history, existing, guidance, forceInclude)
+			retryPrompt += fmt.Sprintf("\n\n## Merge Target Instruction\nYou selected existing skill %q. Perform a lossless incremental merge with <existing_content name=%q> above, preserving all still-valid sections and operational constants.\n", targetSkill.Name, targetSkill.Name)
+			retryResp, retryErr := p.Complete(ctx, provider.TurnRequest{
+				SystemPrompt:   learnSystemPrompt,
+				Messages:       []provider.Message{{Role: provider.RoleUser, Content: retryPrompt}},
+				DisableToolUse: true,
+				MaxTokens:      8192,
+				JSONSchema:     learnJSONSchema,
+			})
+			if retryErr == nil {
+				totalUsage = addUsage(totalUsage, retryResp.Usage)
+				if retryProp, parseErr := parseProposalJSON(retryResp.Text); parseErr == nil {
+					prop = retryProp
+				}
+			}
+		}
 	}
 
 	if err := validateAndAnnotate(prop, existing); err != nil {
-		return nil, resp.Usage, err
+		return nil, totalUsage, err
 	}
-	return prop, resp.Usage, nil
+	return prop, totalUsage, nil
 }
 
-func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidance string) string {
+func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidance string, forceInclude map[string]bool) (string, map[string]bool) {
+	transcript := ""
+	if len(history) > 0 {
+		transcript = formatHistoryForLearn(history)
+	}
+	included := selectExistingSkillsToLoad(history, existing, guidance, transcript, forceInclude)
+
 	var b strings.Builder
 	if guidance != "" {
 		b.WriteString("## User Guidance / Notes to Distill\n")
@@ -184,34 +232,144 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 	}
 
 	b.WriteString("## Existing Skills\n")
+	loaded := make(map[string]bool)
 	if len(existing) == 0 {
 		b.WriteString("(none)\n\n")
 	} else {
-		var matchHint string
-		if guidance != "" {
-			matchHint = strings.ToLower(guidance)
-		}
+		totalBodyRunes := 0
 		for _, s := range existing {
 			fmt.Fprintf(&b, "- %s [topic=%s]: %s\n", s.Name, s.Topic, s.Description)
-			// If user guidance explicitly names an existing skill, include its current body for clean merging.
-			if matchHint != "" && strings.Contains(matchHint, strings.ToLower(s.Name)) && s.AbsPath != "" {
-				if raw, err := os.ReadFile(s.AbsPath); err == nil {
-					body := truncateRunes(string(raw), maxExistingBody)
-					fmt.Fprintf(&b, "  <existing_content name=%q>\n%s\n  </existing_content>\n", s.Name, body)
-				}
+			if !included[s.Name] || s.AbsPath == "" {
+				continue
 			}
+			raw, err := os.ReadFile(s.AbsPath)
+			if err != nil {
+				continue
+			}
+			budget := maxExistingBody
+			if rem := maxExistingBodiesTotal - totalBodyRunes; rem < budget {
+				budget = rem
+			}
+			if budget <= 0 {
+				continue
+			}
+			body := truncateRunes(string(raw), budget)
+			totalBodyRunes += len([]rune(body))
+			loaded[s.Name] = true
+			fmt.Fprintf(&b, "  <existing_content name=%q>\n%s\n  </existing_content>\n", s.Name, body)
 		}
 		b.WriteString("\n")
 	}
 
 	b.WriteString("## Session Transcript\n")
-	if len(history) == 0 {
+	if transcript == "" {
 		b.WriteString("(empty session; distill directly from User Guidance above)\n")
 	} else {
-		transcript := formatHistoryForLearn(history)
 		b.WriteString(transcript)
 	}
-	return b.String()
+	return b.String(), loaded
+}
+
+// selectExistingSkillsToLoad chooses which existing SKILL.md bodies to inject into
+// the distillation prompt: (1) explicitly forced targets, (2) skills mentioned in
+// guidance or referenced in session messages/tool calls (e.g. read_skill), and
+// (3) up to 2 highest-similarity skills above existingMatchMinSim.
+func selectExistingSkillsToLoad(
+	history []provider.Message,
+	existing []skill.Skill,
+	guidance string,
+	transcript string,
+	forceInclude map[string]bool,
+) map[string]bool {
+	selected := make(map[string]bool)
+	for name, ok := range forceInclude {
+		if ok {
+			selected[name] = true
+		}
+	}
+	if len(existing) == 0 {
+		return selected
+	}
+
+	lowerGuidance := strings.ToLower(guidance)
+	lowerRefBlob := buildHistoryReferenceBlob(history)
+
+	type scored struct {
+		name string
+		sim  float64
+	}
+	var candidates []scored
+	queryText := strings.TrimSpace(guidance + "\n" + transcript)
+
+	for _, s := range existing {
+		if s.AbsPath == "" || selected[s.Name] {
+			continue
+		}
+		lowerName := strings.ToLower(s.Name)
+		if (lowerGuidance != "" && strings.Contains(lowerGuidance, lowerName)) ||
+			(lowerRefBlob != "" && (strings.Contains(lowerRefBlob, lowerName) ||
+				(s.RelPath != "" && strings.Contains(lowerRefBlob, strings.ToLower(s.RelPath))))) {
+			selected[s.Name] = true
+			continue
+		}
+		if queryText != "" {
+			refMeta := s.Name + " " + s.Topic + " " + s.Description
+			if sim := textCosineSimilarity(queryText, refMeta); sim >= existingMatchMinSim {
+				candidates = append(candidates, scored{name: s.Name, sim: sim})
+			}
+		}
+	}
+
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].sim == candidates[j].sim {
+			return candidates[i].name < candidates[j].name
+		}
+		return candidates[i].sim > candidates[j].sim
+	})
+	const maxAutoSimSkills = 2
+	for i := 0; i < len(candidates) && i < maxAutoSimSkills; i++ {
+		selected[candidates[i].name] = true
+	}
+	return selected
+}
+
+func buildHistoryReferenceBlob(history []provider.Message) string {
+	if len(history) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, msg := range history {
+		if msg.Content != "" {
+			b.WriteString(msg.Content)
+			b.WriteByte('\n')
+		}
+		for _, tc := range msg.ToolCalls {
+			b.WriteString(tc.Name)
+			b.WriteByte(' ')
+			b.Write(tc.Arguments)
+			b.WriteByte('\n')
+		}
+	}
+	return strings.ToLower(b.String())
+}
+
+func findSkillByName(existing []skill.Skill, name string) (skill.Skill, bool) {
+	for _, s := range existing {
+		if strings.EqualFold(s.Name, name) {
+			return s, true
+		}
+	}
+	return skill.Skill{}, false
+}
+
+func addUsage(a, b provider.NormalizedUsage) provider.NormalizedUsage {
+	return provider.NormalizedUsage{
+		UncachedInput: a.UncachedInput + b.UncachedInput,
+		CacheRead:     a.CacheRead + b.CacheRead,
+		CacheWrite:    a.CacheWrite + b.CacheWrite,
+		Output:        a.Output + b.Output,
+		Reasoning:     a.Reasoning + b.Reasoning,
+	}
 }
 
 func formatHistoryForLearn(history []provider.Message) string {
@@ -319,19 +477,28 @@ func validateAndAnnotate(prop *Proposal, existing []skill.Skill) error {
 		prop.Warnings = append(prop.Warnings, "possible credential/token pattern detected in skill body; please review before saving")
 	}
 
-	// Check if an existing skill already has the exact same name -> auto-mark as merge.
-	existsByName := false
+	// Check if an existing skill already has the exact same name -> auto-mark as merge
+	// and compute line-level diff stats + shrink-guard warning.
+	var matchedSkill *skill.Skill
 	topicCount := 0
-	for _, s := range existing {
+	for i := range existing {
+		s := existing[i]
 		if s.Name == prop.SkillName {
-			existsByName = true
+			cp := s
+			matchedSkill = &cp
 		}
 		if prop.Topic != "" && strings.EqualFold(strings.TrimSpace(s.Topic), prop.Topic) && s.Name != prop.SkillName {
 			topicCount++
 		}
 	}
-	if existsByName && prop.Action == "create" {
+	if matchedSkill != nil && prop.Action == "create" {
 		prop.Action = "merge"
+	}
+	if matchedSkill != nil && matchedSkill.AbsPath != "" {
+		if raw, err := os.ReadFile(matchedSkill.AbsPath); err == nil {
+			oldBody := stripFrontmatter(string(raw))
+			annotateMergeDiff(prop, oldBody)
+		}
 	}
 
 	// Gate 2 (Door 4): Topic cap warning (>=5 active skills in same topic).
@@ -457,17 +624,30 @@ func FormatPreview(prop *Proposal, targetSkillPath string) string {
 	if strings.TrimSpace(prop.Summary) != "" {
 		fmt.Fprintf(&b, "Summary : %s\n", strings.TrimSpace(prop.Summary))
 	}
+	if prop.Action == "merge" && prop.ExistingLines > 0 {
+		fmt.Fprintf(&b, "Diff    : +%d / -%d lines (existing %d -> new %d lines)\n",
+			prop.LinesAdded, prop.LinesRemoved, prop.ExistingLines, prop.NewLines)
+	}
 	for _, w := range prop.Warnings {
 		fmt.Fprintf(&b, "⚠ Warn  : %s\n", w)
 	}
-	b.WriteString("\n--- SKILL.md Preview ---\n")
-	lines := strings.Split(prop.MarkdownBody, "\n")
-	maxLines := 14
-	if len(lines) > maxLines {
-		b.WriteString(strings.Join(lines[:maxLines], "\n"))
-		fmt.Fprintf(&b, "\n... (+%d more line(s))", len(lines)-maxLines)
+	if prop.Action == "merge" && len(prop.DiffPreview) > 0 {
+		b.WriteString("\n--- Diff Preview (vs existing SKILL.md) ---\n")
+		b.WriteString(strings.Join(prop.DiffPreview, "\n"))
+		totalChanges := prop.LinesAdded + prop.LinesRemoved
+		if totalChanges > len(prop.DiffPreview) {
+			fmt.Fprintf(&b, "\n... (+%d more changed line(s))", totalChanges-len(prop.DiffPreview))
+		}
 	} else {
-		b.WriteString(prop.MarkdownBody)
+		b.WriteString("\n--- SKILL.md Preview ---\n")
+		lines := strings.Split(prop.MarkdownBody, "\n")
+		maxLines := 14
+		if len(lines) > maxLines {
+			b.WriteString(strings.Join(lines[:maxLines], "\n"))
+			fmt.Fprintf(&b, "\n... (+%d more line(s))", len(lines)-maxLines)
+		} else {
+			b.WriteString(prop.MarkdownBody)
+		}
 	}
 	if prop.AbstractCase != nil {
 		fmt.Fprintf(&b, "\n\n--- Abstract Regression Pattern ---\nPattern : %s", prop.AbstractCase.Pattern)
@@ -642,4 +822,125 @@ func SortedUniqueSkills(groups ...[]skill.Skill) []skill.Skill {
 		return out[i].Name < out[j].Name
 	})
 	return out
+}
+
+// stripFrontmatter removes a leading YAML frontmatter block ("---\n...\n---\n")
+// from an existing SKILL.md so merge diffs compare only the Markdown body.
+func stripFrontmatter(raw string) string {
+	s := strings.ReplaceAll(raw, "\r\n", "\n")
+	if !strings.HasPrefix(s, "---\n") {
+		return strings.TrimSpace(s)
+	}
+	rest := s[4:]
+	idx := strings.Index(rest, "\n---\n")
+	if idx >= 0 {
+		return strings.TrimSpace(rest[idx+5:])
+	}
+	if strings.HasSuffix(rest, "\n---") {
+		return ""
+	}
+	return strings.TrimSpace(s)
+}
+
+func splitNonEmptyTrimLines(body string) []string {
+	body = strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n"))
+	if body == "" {
+		return nil
+	}
+	return strings.Split(body, "\n")
+}
+
+func annotateMergeDiff(prop *Proposal, oldBody string) {
+	oldLines := splitNonEmptyTrimLines(oldBody)
+	newLines := splitNonEmptyTrimLines(prop.MarkdownBody)
+	prop.ExistingLines = len(oldLines)
+	prop.NewLines = len(newLines)
+
+	added, removed, preview := computeLineDiff(oldLines, newLines, maxDiffPreviewLines)
+	prop.LinesAdded = added
+	prop.LinesRemoved = removed
+	prop.DiffPreview = preview
+
+	if len(oldLines) >= 15 && (len(newLines) < len(oldLines)*2/3 || removed >= 10) {
+		prop.Warnings = append(prop.Warnings, fmt.Sprintf(
+			"merge removes %d line(s) (existing %d -> new %d lines); review diff preview to ensure prior knowledge was not dropped",
+			removed, len(oldLines), len(newLines),
+		))
+	}
+}
+
+func computeLineDiff(oldLines, newLines []string, maxPreview int) (added, removed int, preview []string) {
+	n, m := len(oldLines), len(newLines)
+	if n == 0 && m == 0 {
+		return 0, 0, nil
+	}
+	// Fallback to multiset diff for unusually large documents to cap memory/CPU.
+	if n*m > 250_000 {
+		oldCnt := make(map[string]int, n)
+		for _, l := range oldLines {
+			oldCnt[l]++
+		}
+		newCnt := make(map[string]int, m)
+		for _, l := range newLines {
+			newCnt[l]++
+		}
+		for _, l := range oldLines {
+			if newCnt[l] > 0 {
+				newCnt[l]--
+				continue
+			}
+			removed++
+			if len(preview) < maxPreview {
+				preview = append(preview, "- "+truncateRunes(l, 120))
+			}
+		}
+		for _, l := range newLines {
+			if oldCnt[l] > 0 {
+				oldCnt[l]--
+				continue
+			}
+			added++
+			if len(preview) < maxPreview {
+				preview = append(preview, "+ "+truncateRunes(l, 120))
+			}
+		}
+		return added, removed, preview
+	}
+
+	// Standard bottom-up LCS DP over lines for exact in-order diff preview.
+	dp := make([]int, (n+1)*(m+1))
+	stride := m + 1
+	for i := n - 1; i >= 0; i-- {
+		for j := m - 1; j >= 0; j-- {
+			if oldLines[i] == newLines[j] {
+				dp[i*stride+j] = dp[(i+1)*stride+(j+1)] + 1
+			} else if dp[(i+1)*stride+j] >= dp[i*stride+(j+1)] {
+				dp[i*stride+j] = dp[(i+1)*stride+j]
+			} else {
+				dp[i*stride+j] = dp[i*stride+(j+1)]
+			}
+		}
+	}
+
+	i, j := 0, 0
+	for i < n || j < m {
+		switch {
+		case i < n && j < m && oldLines[i] == newLines[j]:
+			i++
+			j++
+		case j < m && (i == n || dp[i*stride+(j+1)] > dp[(i+1)*stride+j]):
+			added++
+			if len(preview) < maxPreview {
+				preview = append(preview, "+ "+truncateRunes(newLines[j], 120))
+			}
+			j++
+		default:
+			removed++
+			if len(preview) < maxPreview {
+				preview = append(preview, "- "+truncateRunes(oldLines[i], 120))
+			}
+			i++
+		}
+	}
+	return added, removed, preview
 }

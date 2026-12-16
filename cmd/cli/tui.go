@@ -867,15 +867,19 @@ func (m *tuiModel) resizeLayout() {
 	m.input.Width = max(12, innerContentW-lipgloss.Width(m.input.Prompt)-1)
 	m.reasonInput.Width = max(12, innerContentW-lipgloss.Width(m.reasonInput.Prompt)-1)
 
-	// 动态计算底部面板高度（正常输入框为 3 行；审批卡片展开时自动收缩 viewport，避免顶栏被裁切）。
+	// 动态计算顶栏与底部面板高度（窄屏顶栏折行、审批/学习/模型选择卡片展开时自动收缩 viewport，
+	// 避免顶栏被裁切及 IME 光标行偏移）。
+	headerH := max(3, lipgloss.Height(m.renderHeader()))
 	bottomH := 3
 	if m.pendingApproval != nil {
 		bottomH = max(3, lipgloss.Height(m.renderApprovalCard()))
 	} else if m.pendingLearn != nil {
 		bottomH = max(3, lipgloss.Height(m.renderLearnCard()))
+	} else if m.state == stateModelPicker {
+		bottomH = max(3, lipgloss.Height(m.renderModelPicker()))
 	}
-	// Header(3) + Bottom(bottomH) + Status(1)
-	vpHeight := max(3, m.height-4-bottomH)
+	// Header(headerH) + Bottom(bottomH) + Status(1)
+	vpHeight := max(3, m.height-headerH-1-bottomH)
 	vpWidth := max(20, m.width)
 
 	if !m.ready {
@@ -1105,6 +1109,12 @@ func (m tuiModel) renderLearnCard() string {
 		styleToolName.Render(prop.SkillName),
 		styleDim.Render(strings.ToUpper(prop.Action)+" -> "+truncateRunes(targetPath, max(20, innerW-28))),
 	))
+	if prop.Action == "merge" && prop.ExistingLines > 0 {
+		lines = append(lines, styleInfo.Render(fmt.Sprintf(
+			"Diff: +%d / -%d lines (existing %d -> new %d lines)",
+			prop.LinesAdded, prop.LinesRemoved, prop.ExistingLines, prop.NewLines,
+		)))
+	}
 	for _, w := range prop.Warnings {
 		lines = append(lines, styleWarn.Render("⚠ "+truncateRunes(w, max(20, innerW-4))))
 	}
