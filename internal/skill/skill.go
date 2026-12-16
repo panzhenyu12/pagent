@@ -6,16 +6,77 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Skill 描述一个采用渐进式披露（Progressive Disclosure）的 Markdown 技能包。
-// 启动期仅加载元数据（Name / Description / RelPath）注入 SystemPrompt 索引；
-// 真正命中任务时再由模型通过 read_file 按需读取 SKILL.md 全文。
+// 启动期仅加载元数据（Name / Description / Topic / RelPath）注入 SystemPrompt 索引；
+// 真正命中任务时再由模型通过 read_skill(name) 按需读取 SKILL.md 全文。
 type Skill struct {
 	Name        string
 	Description string
-	RelPath     string // 相对于 workspace root 的路径（模型直接传给 read_file）
+	Topic       string
+	RelPath     string // 相对于 workspace root 的路径（全局 skill 则显示 ~/.config/... 或绝对路径）
 	AbsPath     string
+}
+
+// Catalog 持有当前已发现技能的并发安全索引，供只读 read_skill 工具与 /learn 热更新共享。
+type Catalog struct {
+	mu     sync.RWMutex
+	skills []Skill
+	byName map[string]Skill
+}
+
+// NewCatalog 创建技能索引快照。
+func NewCatalog(initial []Skill) *Catalog {
+	c := &Catalog{}
+	c.Replace(initial)
+	return c
+}
+
+// Replace 原子替换索引中的技能列表（自动按 Name 稳定排序以保护 Prefix Cache）。
+func (c *Catalog) Replace(skills []Skill) {
+	cp := make([]Skill, len(skills))
+	copy(cp, skills)
+	sort.Slice(cp, func(i, j int) bool {
+		return cp[i].Name < cp[j].Name
+	})
+	idx := make(map[string]Skill, len(cp))
+	for _, s := range cp {
+		idx[s.Name] = s
+	}
+	c.mu.Lock()
+	c.skills = cp
+	c.byName = idx
+	c.mu.Unlock()
+}
+
+// List 返回按 Name 稳定排序的技能快照副本。
+func (c *Catalog) List() []Skill {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	cp := make([]Skill, len(c.skills))
+	copy(cp, c.skills)
+	return cp
+}
+
+// Get 按精确技能名查找技能元数据。
+func (c *Catalog) Get(name string) (Skill, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	s, ok := c.byName[strings.TrimSpace(name)]
+	return s, ok
+}
+
+// Names 返回已按字母序排列的所有技能名。
+func (c *Catalog) Names() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]string, len(c.skills))
+	for i, s := range c.skills {
+		out[i] = s.Name
+	}
+	return out
 }
 
 // Discover 扫描 rootDir 下指定目录（如 "skills"）中的所有 */SKILL.md，
@@ -51,7 +112,7 @@ func Discover(rootDir string, dirs ...string) ([]Skill, error) {
 		}
 
 		for _, entry := range entries {
-			if !entry.IsDir() {
+			if !entry.IsDir() || entry.Name() == "_archive" || strings.HasPrefix(entry.Name(), ".") {
 				continue
 			}
 			skillFile := filepath.Join(base, entry.Name(), "SKILL.md")
@@ -59,7 +120,7 @@ func Discover(rootDir string, dirs ...string) ([]Skill, error) {
 			if err != nil {
 				continue // 非技能目录直接跳过
 			}
-			name, desc, ok := parseFrontmatter(string(raw))
+			name, desc, topic, ok := parseFrontmatter(string(raw))
 			if !ok {
 				continue
 			}
@@ -72,12 +133,13 @@ func Discover(rootDir string, dirs ...string) ([]Skill, error) {
 			seen[name] = struct{}{}
 
 			rel, err := filepath.Rel(absRoot, skillFile)
-			if err != nil {
+			if err != nil || strings.HasPrefix(rel, "..") {
 				rel = skillFile
 			}
 			skills = append(skills, Skill{
 				Name:        name,
 				Description: desc,
+				Topic:       topic,
 				RelPath:     filepath.ToSlash(rel),
 				AbsPath:     skillFile,
 			})
@@ -98,20 +160,21 @@ func FormatPromptSection(skills []Skill) string {
 	}
 	var b strings.Builder
 	b.WriteString("\n\n## Available Skills (Progressive Disclosure)\n")
-	b.WriteString("When the user's request matches a skill below, call read_file on its SKILL.md path first and follow its instructions:\n")
+	b.WriteString("When the user's request matches a skill below, call read_skill(name) (or read_file on its workspace path) first and follow its instructions:\n")
 	for _, s := range skills {
 		fmt.Fprintf(&b, "- %s (%s): %s\n", s.Name, s.RelPath, s.Description)
 	}
 	return b.String()
 }
 
-// parseFrontmatter 提取 Markdown 顶部的 YAML frontmatter（--- ... ---）中的 name 与 description。
-func parseFrontmatter(content string) (name, description string, ok bool) {
+// parseFrontmatter 提取 Markdown 顶部的 YAML frontmatter（--- ... ---）中的 name、description 与可选 topic。
+// 支持单行标量以及多行 folded/literal 块（> / >- / | / |-）。
+func parseFrontmatter(content string) (name, description, topic string, ok bool) {
 	trimmed := strings.TrimPrefix(content, "\ufeff")
 	if !strings.HasPrefix(trimmed, "---\n") && !strings.HasPrefix(trimmed, "---\r\n") {
-		return "", "", false
+		return "", "", "", false
 	}
-	lines := strings.Split(trimmed, "\n")
+	lines := strings.Split(strings.ReplaceAll(trimmed, "\r\n", "\n"), "\n")
 	endIdx := -1
 	for i := 1; i < len(lines); i++ {
 		if strings.TrimSpace(lines[i]) == "---" {
@@ -120,25 +183,54 @@ func parseFrontmatter(content string) (name, description string, ok bool) {
 		}
 	}
 	if endIdx < 0 {
-		return "", "", false
+		return "", "", "", false
 	}
 
-	for _, line := range lines[1:endIdx] {
+	for i := 1; i < endIdx; i++ {
+		line := lines[i]
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			continue
+		}
 		k, v, found := strings.Cut(line, ":")
 		if !found {
 			continue
 		}
 		k = strings.ToLower(strings.TrimSpace(k))
-		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		v = strings.TrimSpace(v)
+		if v == ">" || v == ">-" || v == "|" || v == "|-" {
+			var blockLines []string
+			for j := i + 1; j < endIdx; j++ {
+				next := lines[j]
+				if strings.TrimSpace(next) == "" {
+					blockLines = append(blockLines, "")
+					i = j
+					continue
+				}
+				if !strings.HasPrefix(next, " ") && !strings.HasPrefix(next, "\t") {
+					break
+				}
+				blockLines = append(blockLines, strings.TrimSpace(next))
+				i = j
+			}
+			if strings.HasPrefix(v, ">") {
+				v = strings.TrimSpace(strings.Join(blockLines, " "))
+			} else {
+				v = strings.TrimSpace(strings.Join(blockLines, "\n"))
+			}
+		} else {
+			v = strings.Trim(v, `"'`)
+		}
 		switch k {
 		case "name":
 			name = v
 		case "description":
 			description = v
+		case "topic":
+			topic = v
 		}
 	}
 	if description == "" {
-		return "", "", false
+		return "", "", "", false
 	}
-	return name, description, true
+	return name, description, topic, true
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
 	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
@@ -490,5 +491,77 @@ func TestBubbleTeaTUI_ApprovalModeShiftTabAndSlashCommand(t *testing.T) {
 	m = updated.(tuiModel)
 	if sess.ApprovalMode() != agent.ModeYOLO {
 		t.Fatalf("/mode all got %q, want %q", sess.ApprovalMode(), agent.ModeYOLO)
+	}
+}
+
+func TestTUILearnConfirmAndCancel(t *testing.T) {
+	tmp := t.TempDir()
+	learnSkillsDir := tmp + "/skills"
+	learnedCasesDir := tmp + "/learned_cases"
+	cat := skill.NewCatalog(nil)
+	reg := tool.NewRegistry()
+	sess, err := agent.NewSession(agent.SessionConfig{
+		SystemPrompt: "base prompt",
+		Provider:     stubProvider{name: "openai_responses", model: "gpt-6.3-astra"},
+		Registry:     reg,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m := newTUIModel(tuiConfig{
+		rootCtx:         context.Background(),
+		sess:            sess,
+		reg:             reg,
+		skillCatalog:    cat,
+		basePrompt:      "base prompt",
+		learnSkillsDir:  learnSkillsDir,
+		learnedCasesDir: learnedCasesDir,
+		rootDir:         tmp,
+	})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 110, Height: 32})
+	m = updated.(tuiModel)
+
+	prop := &learn.Proposal{
+		Action:       "create",
+		SkillName:    "sample-triage",
+		Topic:        "debugging",
+		Description:  "Use when triaging sample timeouts.",
+		Summary:      "Saved sample timeout checklist.",
+		MarkdownBody: "# Sample Triage\n\n1. Check logs first.",
+		AbstractCase: &learn.LearnedCase{
+			Pattern:   "downstream timeout causes retry conflict",
+			Checklist: []string{"check logs", "check lock"},
+		},
+	}
+
+	// 1. Cancel with [N] -> nothing saved
+	updated, _ = m.Update(tuiLearnDone{prop: prop})
+	m = updated.(tuiModel)
+	if m.state != stateLearnConfirm || m.pendingLearn == nil {
+		t.Fatalf("expected stateLearnConfirm, got %s", m.state)
+	}
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	m = updated.(tuiModel)
+	if m.state != stateIdle || m.pendingLearn != nil {
+		t.Fatalf("expected stateIdle after cancel, got %s", m.state)
+	}
+	if _, ok := cat.Get("sample-triage"); ok {
+		t.Fatalf("skill should not be saved after cancel")
+	}
+
+	// 2. Confirm with [Y] -> saved + hot-reloaded into Catalog & SystemPrompt
+	updated, _ = m.Update(tuiLearnDone{prop: prop})
+	m = updated.(tuiModel)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	m = updated.(tuiModel)
+	if m.state != stateIdle || m.pendingLearn != nil {
+		t.Fatalf("expected stateIdle after save, got %s", m.state)
+	}
+	if _, ok := cat.Get("sample-triage"); !ok {
+		t.Fatalf("expected sample-triage hot-reloaded into skill catalog")
+	}
+	if !strings.Contains(sess.SystemPrompt(), "sample-triage") {
+		t.Fatalf("expected hot-reloaded system prompt to include sample-triage, got %q", sess.SystemPrompt())
 	}
 }

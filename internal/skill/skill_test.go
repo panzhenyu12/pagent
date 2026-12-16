@@ -61,3 +61,47 @@ func TestDiscover_MissingDirIsNonFatal(t *testing.T) {
 		t.Fatalf("expected empty prompt section, got %q", got)
 	}
 }
+
+func TestDiscover_MultilineFrontmatterTopicAndArchiveSkipped(t *testing.T) {
+	root := t.TempDir()
+	mk := func(rel, body string) {
+		p := filepath.Join(root, "skills", rel)
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(p, "SKILL.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mk("ops-debug", "---\nname: ops-debug\ntopic: debugging\ndescription: >-\n  Use when diagnosing online\n  production alerts.\n---\n# Ops\nBody.\n")
+	mk("_archive/old-skill", "---\nname: old-skill\ndescription: Archived.\n---\nOld.\n")
+	mk("_archive", "---\nname: archive-root\ndescription: Should be skipped.\n---\nOld.\n")
+
+	skills, err := Discover(root, "skills")
+	if err != nil {
+		t.Fatalf("Discover failed: %v", err)
+	}
+	if len(skills) != 1 {
+		t.Fatalf("expected 1 active skill, got %d: %+v", len(skills), skills)
+	}
+	if skills[0].Name != "ops-debug" || skills[0].Topic != "debugging" {
+		t.Fatalf("unexpected skill metadata: %+v", skills[0])
+	}
+	if skills[0].Description != "Use when diagnosing online production alerts." {
+		t.Fatalf("unexpected folded description: %q", skills[0].Description)
+	}
+
+	cat := NewCatalog(skills)
+	if got, ok := cat.Get("ops-debug"); !ok || got.Topic != "debugging" {
+		t.Fatalf("Catalog.Get failed: %+v ok=%v", got, ok)
+	}
+	cat.Replace([]Skill{
+		{Name: "b-skill", Description: "B"},
+		{Name: "a-skill", Description: "A"},
+	})
+	names := cat.Names()
+	if len(names) != 2 || names[0] != "a-skill" || names[1] != "b-skill" {
+		t.Fatalf("expected sorted names after Replace, got %v", names)
+	}
+}

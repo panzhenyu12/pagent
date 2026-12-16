@@ -213,6 +213,28 @@ func (s *Session) TotalUsage() provider.NormalizedUsage {
 	return s.totalUsage
 }
 
+// SystemPrompt 返回当前生效的 SystemPrompt 快照。
+func (s *Session) SystemPrompt() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.systemPrompt
+}
+
+// SetSystemPrompt 线程安全地更新后续回合使用的 SystemPrompt（用于 /learn 热刷新技能索引）。
+func (s *Session) SetSystemPrompt(prompt string) {
+	s.mu.Lock()
+	s.systemPrompt = prompt
+	s.mu.Unlock()
+}
+
+// RecordUsage 线程安全地将辅助操作（如 /learn）的 Token 消耗累加到本会话总账单中。
+func (s *Session) RecordUsage(u provider.NormalizedUsage) {
+	if u.TotalInput() == 0 && u.Output == 0 && u.Reasoning == 0 {
+		return
+	}
+	_ = s.recordUsage(u)
+}
+
 // Compact 手动或由阈值触发执行上下文压缩，并将 compaction 事件追加到 JSONL 日志。
 func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 	res, err := CompactHistory(ctx, s.provider, s.History(), s.compactionCfg.KeepRecentMessages)

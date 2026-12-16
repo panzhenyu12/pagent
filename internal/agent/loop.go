@@ -83,7 +83,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	for {
 		stepNo := guard.Stats().Steps + 1
 		resp, err := s.callModel(ctx, guard, stepNo, fmt.Sprintf("calling %s (%s)", s.provider.Name(), s.provider.Model()), provider.TurnRequest{
-			SystemPrompt: s.systemPrompt,
+			SystemPrompt: s.SystemPrompt(),
 			Messages:     s.History(),
 			Tools:        toolSpecs,
 		})
@@ -284,7 +284,7 @@ func (s *Session) finishWithoutTools(ctx context.Context, guard *LoopGuard, reas
 			label = fmt.Sprintf("continuing truncated final answer (%s)", s.provider.Model())
 		}
 		resp, err := s.callModel(ctx, guard, stepNo, label, provider.TurnRequest{
-			SystemPrompt:   s.systemPrompt,
+			SystemPrompt:   s.SystemPrompt(),
 			Messages:       s.History(),
 			Tools:          toolSpecs,
 			DisableToolUse: true,

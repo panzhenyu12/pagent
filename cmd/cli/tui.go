@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
@@ -93,19 +95,26 @@ type (
 		res agent.CompactionResult
 		err error
 	}
+	tuiLearnDone struct {
+		prop  *learn.Proposal
+		usage provider.NormalizedUsage
+		err   error
+	}
 	tuiTickElapsed time.Time
 )
 
 type tuiRunState string
 
 const (
-	stateIdle       tuiRunState = "IDLE"
-	stateThinking   tuiRunState = "THINKING"
-	stateStreaming  tuiRunState = "STREAMING"
-	stateApproval   tuiRunState = "APPROVAL"
-	stateTools       tuiRunState = "TOOLS"
-	stateCompacting  tuiRunState = "COMPACTING"
-	stateModelPicker tuiRunState = "MODELPICK"
+	stateIdle         tuiRunState = "IDLE"
+	stateThinking     tuiRunState = "THINKING"
+	stateStreaming    tuiRunState = "STREAMING"
+	stateApproval     tuiRunState = "APPROVAL"
+	stateTools        tuiRunState = "TOOLS"
+	stateCompacting   tuiRunState = "COMPACTING"
+	stateLearning     tuiRunState = "LEARNING"
+	stateLearnConfirm tuiRunState = "LEARN"
+	stateModelPicker  tuiRunState = "MODELPICK"
 )
 
 // modelPickerItem 是 /model 选择列表中的一条 provider+model 预设。
@@ -141,14 +150,19 @@ type chatBlock struct {
 }
 
 type tuiConfig struct {
-	rootCtx     context.Context
-	sess        *agent.Session
-	reg         *tool.Registry
-	skills      []skill.Skill
-	mcpCount    int
-	rootDir     string
-	sessionPath string
-	envCfg      provider.EnvConfig
+	rootCtx         context.Context
+	sess            *agent.Session
+	reg             *tool.Registry
+	skills          []skill.Skill
+	skillCatalog    *skill.Catalog
+	basePrompt      string
+	skillsFlag      string
+	learnSkillsDir  string
+	learnedCasesDir string
+	mcpCount        int
+	rootDir         string
+	sessionPath     string
+	envCfg          provider.EnvConfig
 }
 
 type tuiModel struct {
@@ -180,6 +194,8 @@ type tuiModel struct {
 	pendingApproval *tuiApprovalReqMsg
 	denyReasonMode  bool
 	reasonInput     textinput.Model
+
+	pendingLearn *learn.Proposal
 
 	modelPickerItems  []modelPickerItem
 	modelPickerCursor int
@@ -354,7 +370,7 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	if n := len(cfg.sess.History()); n > 0 {
 		welcome += fmt.Sprintf("\n↺ Resumed %d canonical message(s) from %s.", n, cfg.sessionPath)
 	}
-	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /search [on|off] · /thinking [off|auto|low|medium|high] · /skills · /tools · /approvals · /usage · /history · /compact · /clear · /reset · /help · /exit"
+	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /search [on|off] · /thinking [off|auto|low|medium|high] · /skills · /learn [notes] · /tools · /approvals · /usage · /history · /compact · /clear · /reset · /help · /exit"
 	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: welcome})
 	return m
 }
@@ -403,6 +419,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		if m.pendingApproval != nil {
 			return m.handleApprovalKey(msg)
+		}
+		if m.pendingLearn != nil {
+			return m.handleLearnConfirmKey(msg)
 		}
 		if m.state == stateModelPicker {
 			return m.handleModelPickerKey(msg)
@@ -608,6 +627,49 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.syncViewport(true)
 		return m, nil
+
+	case tuiLearnDone:
+		m.turnCancel = nil
+		m.cfg.sess.RecordUsage(msg.usage)
+		if msg.err != nil {
+			m.state = stateIdle
+			m.statusText = ""
+			m.blocks = append(m.blocks, chatBlock{
+				kind:    blkAlert,
+				title:   "Learn Failed",
+				text:    msg.err.Error(),
+				isError: true,
+			})
+			m.syncViewport(true)
+			return m, nil
+		}
+		if msg.prop == nil || msg.prop.Action == "skip" {
+			m.state = stateIdle
+			m.statusText = ""
+			reason := "no reusable procedure detected"
+			if msg.prop != nil && msg.prop.SkipReason != "" {
+				reason = msg.prop.SkipReason
+			}
+			m.blocks = append(m.blocks, chatBlock{
+				kind: blkInfo,
+				text: "Skipped /learn: " + reason,
+			})
+			m.syncViewport(true)
+			return m, nil
+		}
+		m.pendingLearn = msg.prop
+		m.state = stateLearnConfirm
+		m.statusText = fmt.Sprintf("Confirm /learn · %s (%s)", msg.prop.SkillName, msg.prop.Action)
+		m.input.Blur()
+		targetPath := filepath.Join(m.cfg.learnSkillsDir, msg.prop.SkillName, "SKILL.md")
+		m.blocks = append(m.blocks, chatBlock{
+			kind:  blkAlert,
+			title: fmt.Sprintf("📚 /learn Proposal: %s (%s)", msg.prop.SkillName, strings.ToUpper(msg.prop.Action)),
+			text:  learn.FormatPreview(msg.prop, targetPath),
+		})
+		m.resizeLayout()
+		m.syncViewport(true)
+		return m, nil
 	}
 
 	if m.state == stateIdle {
@@ -809,6 +871,8 @@ func (m *tuiModel) resizeLayout() {
 	bottomH := 3
 	if m.pendingApproval != nil {
 		bottomH = max(3, lipgloss.Height(m.renderApprovalCard()))
+	} else if m.pendingLearn != nil {
+		bottomH = max(3, lipgloss.Height(m.renderLearnCard()))
 	}
 	// Header(3) + Bottom(bottomH) + Status(1)
 	vpHeight := max(3, m.height-4-bottomH)
@@ -930,6 +994,129 @@ func (m *tuiModel) startCompact() tea.Cmd {
 	return tea.Batch(runCmd, tickElapsedCmd())
 }
 
+func (m *tuiModel) startLearn(guidance string) tea.Cmd {
+	m.state = stateLearning
+	m.opStartedAt = time.Now()
+	m.statusText = "Distilling reusable skill (/learn)..."
+	m.syncViewport(true)
+
+	learnCtx, cancel := context.WithCancel(m.cfg.rootCtx)
+	m.turnCancel = cancel
+	sess := m.cfg.sess
+	var existing []skill.Skill
+	if m.cfg.skillCatalog != nil {
+		existing = m.cfg.skillCatalog.List()
+	} else {
+		existing = append([]skill.Skill(nil), m.cfg.skills...)
+	}
+
+	runCmd := func() tea.Msg {
+		defer cancel()
+		prop, usage, err := learn.Propose(learnCtx, sess.Provider(), sess.History(), existing, guidance)
+		return tuiLearnDone{prop: prop, usage: usage, err: err}
+	}
+	return tea.Batch(runCmd, tickElapsedCmd())
+}
+
+func (m tuiModel) handleLearnConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	prop := m.pendingLearn
+	closeLearn := func() {
+		m.pendingLearn = nil
+		m.state = stateIdle
+		m.statusText = ""
+		m.input.Focus()
+		m.resizeLayout()
+	}
+
+	switch msg.Type {
+	case tea.KeyCtrlC, tea.KeyEsc:
+		closeLearn()
+		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "Cancelled /learn (nothing saved)."})
+		m.syncViewport(true)
+		return m, nil
+	case tea.KeyPgUp, tea.KeyCtrlU:
+		m.viewport.HalfPageUp()
+		return m, nil
+	case tea.KeyPgDown, tea.KeyCtrlD:
+		m.viewport.HalfPageDown()
+		return m, nil
+	case tea.KeyEnter:
+		return m.commitPendingLearn(prop)
+	}
+	if msg.Type == tea.KeyRunes && len(msg.Runes) == 1 {
+		switch strings.ToLower(string(msg.Runes)) {
+		case "y":
+			return m.commitPendingLearn(prop)
+		case "n":
+			closeLearn()
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "Cancelled /learn (nothing saved)."})
+			m.syncViewport(true)
+			return m, nil
+		}
+	}
+	return m, nil
+}
+
+func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) {
+	m.pendingLearn = nil
+	m.state = stateIdle
+	m.statusText = ""
+	m.input.Focus()
+	m.resizeLayout()
+
+	res, err := learn.Apply(m.cfg.learnSkillsDir, m.cfg.learnedCasesDir, prop)
+	if err != nil {
+		m.blocks = append(m.blocks, chatBlock{
+			kind:    blkAlert,
+			title:   "Save Skill Failed",
+			text:    err.Error(),
+			isError: true,
+		})
+		m.syncViewport(true)
+		return m, nil
+	}
+
+	if refreshed, rerr := discoverAllSkills(m.cfg.rootDir, m.cfg.skillsFlag, m.cfg.learnSkillsDir); rerr == nil {
+		m.cfg.skills = refreshed
+		if m.cfg.skillCatalog != nil {
+			m.cfg.skillCatalog.Replace(refreshed)
+		}
+		if m.cfg.basePrompt != "" {
+			m.cfg.sess.SetSystemPrompt(m.cfg.basePrompt + skill.FormatPromptSection(refreshed))
+		}
+	}
+
+	savedMsg := fmt.Sprintf("✓ Saved skill %q -> %s (hot-reloaded into this session & future sessions).", prop.SkillName, res.SkillPath)
+	if res.CasePath != "" {
+		savedMsg += fmt.Sprintf("\n  Abstract regression pattern -> %s", res.CasePath)
+	}
+	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: savedMsg})
+	m.syncViewport(true)
+	return m, nil
+}
+
+func (m tuiModel) renderLearnCard() string {
+	prop := m.pendingLearn
+	innerW := max(20, m.width-4)
+	targetPath := filepath.Join(m.cfg.learnSkillsDir, prop.SkillName, "SKILL.md")
+	var lines []string
+	lines = append(lines, fmt.Sprintf("%s  %s  %s",
+		badgeApproval.Render("📚 /LEARN"),
+		styleToolName.Render(prop.SkillName),
+		styleDim.Render(strings.ToUpper(prop.Action)+" -> "+truncateRunes(targetPath, max(20, innerW-28))),
+	))
+	for _, w := range prop.Warnings {
+		lines = append(lines, styleWarn.Render("⚠ "+truncateRunes(w, max(20, innerW-4))))
+	}
+	actions := strings.Join([]string{
+		styleOK.Render("[Y]/Enter") + " save skill",
+		styleErr.Render("[N]/Esc") + " cancel",
+		styleDim.Render("PgUp/Dn scroll full preview above"),
+	}, "  ·  ")
+	lines = append(lines, actions)
+	return tuiApprovalBox.Width(max(20, m.width-2)).Render(strings.Join(lines, "\n"))
+}
+
 func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 	fields := strings.Fields(line)
 	cmd := strings.ToLower(fields[0])
@@ -953,6 +1140,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 				"  /mode <mode>       Switch approval mode: ask | auto | yolo (accept all) | readonly (plan)",
 				"  /search [on|off]   Toggle provider-native web search (responses / claude only)",
 				"  /skills            Show discovered progressive-disclosure skills",
+				"  /learn [notes]     Distill reusable SKILL.md into personal ~/.config/pagent/skills",
 				"  /tools             Show registered local + MCP tools with risk level in Prefix-Cache order",
 				"  /approvals [clear] Inspect or revoke AllowSession approval rules",
 				"  /usage             Show cumulative session token usage & cache hit ratio",
@@ -1084,6 +1272,9 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 		}
 	case "/compact":
 		return m.startCompact(), false
+	case "/learn":
+		guidance := strings.TrimSpace(strings.TrimPrefix(line, fields[0]))
+		return m.startLearn(guidance), false
 	default:
 		m.blocks = append(m.blocks, chatBlock{
 			kind:    blkAlert,
@@ -1265,6 +1456,10 @@ func (m tuiModel) renderHeader() string {
 		stateBadge = badgeTools.Render(m.spinner.View() + " TOOLS")
 	case stateCompacting:
 		stateBadge = badgeBusy.Render(m.spinner.View() + " COMPACTING")
+	case stateLearning:
+		stateBadge = badgeBusy.Render(m.spinner.View() + " LEARNING")
+	case stateLearnConfirm:
+		stateBadge = badgeApproval.Render("📚 CONFIRM LEARN")
 	case stateModelPicker:
 		stateBadge = badgeApproval.Render("⚙ PICK MODEL")
 	}
@@ -1388,6 +1583,9 @@ func (m tuiModel) renderBottomPanel() string {
 	if m.pendingApproval != nil {
 		return m.renderApprovalCard()
 	}
+	if m.pendingLearn != nil {
+		return m.renderLearnCard()
+	}
 	if m.state == stateModelPicker {
 		return m.renderModelPicker()
 	}
@@ -1466,6 +1664,8 @@ func (m tuiModel) renderStatusBar() string {
 		} else {
 			left = "HITL Approval: [Y]/Enter once · [A] session · [N] deny · [R] reason · PgUp/Dn scroll · Esc cancel"
 		}
+	} else if m.pendingLearn != nil {
+		left = "/learn Confirm: [Y]/Enter save skill · [N]/Esc cancel · PgUp/Dn scroll preview"
 	} else if m.state != stateIdle {
 		elapsed := fmt.Sprintf("%.1fs", time.Since(m.opStartedAt).Seconds())
 		left = fmt.Sprintf("%s %s (%s) · Esc cancel", m.spinner.View(), m.statusText, elapsed)

@@ -15,6 +15,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/panzhenyu12/pagent/internal/agent"
 	iharness "github.com/panzhenyu12/pagent/internal/harness"
+	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/mcp"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
@@ -26,6 +27,7 @@ func main() {
 		providerSpec = flag.String("provider", "responses", "initial provider spec: responses[:model] | chat[:model] | claude[:model] | gemini[:model]")
 		rootDir      = flag.String("root", ".", "workspace root directory exposed to tools")
 		skillsDirs   = flag.String("skills", "skills", "comma-separated directories to discover */SKILL.md (empty to disable)")
+		learnDir     = flag.String("learn-dir", "", "personal directory for /learn skills (default ~/.config/pagent/skills; outside git repos)")
 		mcpConfig    = flag.String("mcp", "", "optional path to mcp.json for bridging external stdio/HTTP MCP servers")
 		sessionPath  = flag.String("session", "", "optional JSONL file path for append-only session persistence & resume")
 		envPath      = flag.String("env", ".env", "path to .env file")
@@ -111,6 +113,24 @@ func main() {
 		os.Exit(1)
 	}
 
+	// 个人 /learn 技能存储目录（默认 ~/.config/pagent/skills，与任何 git 仓库物理隔离）
+	learnDirOverride := strings.TrimSpace(*learnDir)
+	if learnDirOverride == "" {
+		learnDirOverride = strings.TrimSpace(os.Getenv("PAGENT_LEARN_DIR"))
+	}
+	learnSkillsDir, learnedCasesDir, err := learn.DefaultDirs(learnDirOverride)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warning: resolve learn dir failed: %v\n", err)
+	}
+
+	// 发现 Skills（工作区 -skills + 个人全局 ~/.config/pagent/skills；仅加载元数据拼入 SystemPrompt）
+	discoveredSkills, err := discoverAllSkills(*rootDir, *skillsDirs, learnSkillsDir)
+	if err != nil {
+		ui.PrintError(fmt.Errorf("discover skills failed: %w", err))
+		os.Exit(1)
+	}
+	skillCatalog := skill.NewCatalog(discoveredSkills)
+
 	// 1. 按固定顺序注册本地工具，保护 LLM Prefix Cache；OutputGuard 阈值支持 harness 覆盖
 	reg := tool.NewRegistry()
 	guardCfg := tool.DefaultOutputGuardConfig()
@@ -132,9 +152,20 @@ func main() {
 	if v := hcfg.OutputGuard.TailBytes; v != nil {
 		guardCfg.TailBytes = *v
 	}
+	readSkillTool := tool.NewReadSkillTool(
+		func(name string) (string, bool) {
+			s, ok := skillCatalog.Get(name)
+			if !ok {
+				return "", false
+			}
+			return s.AbsPath, true
+		},
+		skillCatalog.Names,
+	)
 	for _, def := range []tool.ToolDef{
 		tool.NewRGSearchTool(*rootDir),
 		tool.NewReadFileTool(*rootDir),
+		readSkillTool,
 		tool.NewReadAttachmentTool(*rootDir),
 		tool.NewWriteFileTool(*rootDir),
 		tool.NewExecTool(*rootDir),
@@ -163,21 +194,6 @@ func main() {
 		defer mcpMgr.Close()
 	}
 
-	// 3. 发现 Skills（仅加载元数据拼入 SystemPrompt，按需由模型调用 read_file 披露全文）
-	var discoveredSkills []skill.Skill
-	if strings.TrimSpace(*skillsDirs) != "" {
-		var dirs []string
-		for _, d := range strings.Split(*skillsDirs, ",") {
-			if s := strings.TrimSpace(d); s != "" {
-				dirs = append(dirs, s)
-			}
-		}
-		discoveredSkills, err = skill.Discover(*rootDir, dirs...)
-		if err != nil {
-			ui.PrintError(fmt.Errorf("discover skills failed: %w", err))
-			os.Exit(1)
-		}
-	}
 	systemPrompt := h.SystemPrompt + skill.FormatPromptSection(discoveredSkills)
 
 	var store *agent.SessionStore
@@ -284,14 +300,19 @@ func main() {
 	// 2) 交互式终端默认启动全屏 Bubble Tea TUI
 	if useBubbleTea {
 		if err := runBubbleTeaTUI(tuiConfig{
-			rootCtx:     ctx,
-			sess:        sess,
-			reg:         reg,
-			skills:      discoveredSkills,
-			mcpCount:    len(mcpToolNames),
-			rootDir:     *rootDir,
-			sessionPath: *sessionPath,
-			envCfg:      envCfg,
+			rootCtx:         ctx,
+			sess:            sess,
+			reg:             reg,
+			skills:          discoveredSkills,
+			skillCatalog:    skillCatalog,
+			basePrompt:      h.SystemPrompt,
+			skillsFlag:      *skillsDirs,
+			learnSkillsDir:  learnSkillsDir,
+			learnedCasesDir: learnedCasesDir,
+			mcpCount:        len(mcpToolNames),
+			rootDir:         *rootDir,
+			sessionPath:     *sessionPath,
+			envCfg:          envCfg,
 		}, bridge); err != nil {
 			ui.PrintError(fmt.Errorf("tui exited with error: %w", err))
 			os.Exit(1)
@@ -317,7 +338,7 @@ func main() {
 		}
 
 		if strings.HasPrefix(line, "/") {
-			if handleCommand(ctx, line, sess, reg, discoveredSkills, envCfg, ui) {
+			if handleCommand(ctx, line, scanner, sess, reg, skillCatalog, h.SystemPrompt, *rootDir, *skillsDirs, learnSkillsDir, learnedCasesDir, envCfg, ui) {
 				break
 			}
 			continue
@@ -336,12 +357,42 @@ func main() {
 	}
 }
 
+func discoverAllSkills(rootDir, skillsFlag, learnSkillsDir string) ([]skill.Skill, error) {
+	var groups [][]skill.Skill
+	// 个人 /learn 技能优先加载（保证用户最新学到的技能在同名时优先生效）
+	if strings.TrimSpace(learnSkillsDir) != "" {
+		personal, err := skill.Discover(rootDir, learnSkillsDir)
+		if err != nil {
+			return nil, err
+		}
+		groups = append(groups, personal)
+	}
+	if strings.TrimSpace(skillsFlag) != "" {
+		var dirs []string
+		for _, d := range strings.Split(skillsFlag, ",") {
+			if s := strings.TrimSpace(d); s != "" {
+				dirs = append(dirs, s)
+			}
+		}
+		if len(dirs) > 0 {
+			ws, err := skill.Discover(rootDir, dirs...)
+			if err != nil {
+				return nil, err
+			}
+			groups = append(groups, ws)
+		}
+	}
+	return learn.SortedUniqueSkills(groups...), nil
+}
+
 func handleCommand(
 	ctx context.Context,
 	line string,
+	scanner *bufio.Scanner,
 	sess *agent.Session,
 	reg *tool.Registry,
-	skills []skill.Skill,
+	skillCatalog *skill.Catalog,
+	basePrompt, rootDir, skillsFlag, learnSkillsDir, learnedCasesDir string,
 	envCfg provider.EnvConfig,
 	ui *TerminalUI,
 ) (shouldExit bool) {
@@ -353,7 +404,7 @@ func handleCommand(
 		ui.PrintInfo("bye!")
 		return true
 	case "/help":
-		ui.PrintInfo("Commands: /model <spec> | /mode <ask|auto|yolo|readonly> | /search [on|off] | /skills | /tools | /approvals [clear] | /usage | /history | /compact | /reset | /exit")
+		ui.PrintInfo("Commands: /model <spec> | /mode <ask|auto|yolo|readonly> | /search [on|off] | /skills | /learn [notes] | /tools | /approvals [clear] | /usage | /history | /compact | /reset | /exit")
 	case "/search":
 		if len(fields) >= 2 {
 			on, err := parseOnOff(fields[1])
@@ -386,7 +437,46 @@ func handleCommand(
 			ui.PrintInfo("session approvals: " + strings.Join(allows, ", "))
 		}
 	case "/skills":
-		ui.PrintSkills(skills)
+		ui.PrintSkills(skillCatalog.List())
+	case "/learn":
+		guidance := strings.TrimSpace(strings.TrimPrefix(line, fields[0]))
+		ui.PrintInfo("distilling reusable skill (/learn)...")
+		prop, usage, err := learn.Propose(ctx, sess.Provider(), sess.History(), skillCatalog.List(), guidance)
+		sess.RecordUsage(usage)
+		if err != nil {
+			ui.PrintError(fmt.Errorf("learn failed: %w", err))
+			return false
+		}
+		if prop.Action == "skip" {
+			ui.PrintInfo("learn skipped: " + prop.SkipReason)
+			return false
+		}
+		targetPath := filepath.Join(learnSkillsDir, prop.SkillName, "SKILL.md")
+		ui.PrintInfo(learn.FormatPreview(prop, targetPath))
+		fmt.Printf("Save skill to %s? [y/N]: ", targetPath)
+		if scanner == nil || !scanner.Scan() {
+			ui.PrintInfo("learn cancelled")
+			return false
+		}
+		ans := strings.ToLower(strings.TrimSpace(scanner.Text()))
+		if ans != "y" && ans != "yes" {
+			ui.PrintInfo("learn cancelled")
+			return false
+		}
+		res, err := learn.Apply(learnSkillsDir, learnedCasesDir, prop)
+		if err != nil {
+			ui.PrintError(fmt.Errorf("save learned skill failed: %w", err))
+			return false
+		}
+		if refreshed, rerr := discoverAllSkills(rootDir, skillsFlag, learnSkillsDir); rerr == nil {
+			skillCatalog.Replace(refreshed)
+			sess.SetSystemPrompt(basePrompt + skill.FormatPromptSection(refreshed))
+		}
+		msg := fmt.Sprintf("saved skill %q -> %s", prop.SkillName, res.SkillPath)
+		if res.CasePath != "" {
+			msg += fmt.Sprintf(" (abstract case -> %s)", res.CasePath)
+		}
+		ui.PrintSuccess(msg)
 	case "/tools":
 		ui.PrintTools(reg)
 	case "/model":
