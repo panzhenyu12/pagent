@@ -52,8 +52,8 @@
 
 ### 💾 P4.5：持久化改进（2026-12-15 评审新增）
 
-- [ ] **快照机制（snapshot event）**：`Compact()` 后追加 `snapshot` 事件，完整序列化当前 compacted history，下次启动直接从快照开始，回放成本从 O(全部历史) 降为 O(当前 history)。
-- [ ] **keepRecent 提升**：默认值从 4 提到 8～10，覆盖两个完整 turn，减少对 LLM summary 质量的依赖。
+- [x] **快照机制（snapshot event）**：`Compact()` 后追加 `snapshot` 事件，完整序列化当前 compacted history，下次启动直接从快照开始，回放成本从 O(全部历史) 降为 O(当前 history)。（b8d73ad；`LoadSessionEvents` 截断到最近快照，`loadAllSessionEvents` 保留全量审计入口）
+- [x] **keepRecent 提升**：默认值 4 → 8，覆盖两个完整 turn，减少对 LLM summary 质量的依赖。（b8d73ad）
 - [ ] **`/recompact` 命令**：summary 是单点失败；允许从 JSONL 原始事件重建完整历史后用更好的 prompt 重新摘要一次。
 - [ ] **JSONL 轮转归档**：snapshot 写入后把旧事件归档到 `<session>.<n>.jsonl`，主文件只保留 snapshot 起的新数据，避免长期会话文件无限增长。
 
