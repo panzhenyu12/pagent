@@ -57,10 +57,10 @@
 - [ ] **`/recompact` 命令**：summary 是单点失败；允许从 JSONL 原始事件重建完整历史后用更好的 prompt 重新摘要一次。
 - [ ] **JSONL 轮转归档**：snapshot 写入后把旧事件归档到 `<session>.<n>.jsonl`，主文件只保留 snapshot 起的新数据，避免长期会话文件无限增长。
 
-### 🧬 P5：Agent RSI — Harness 递归自我改进闭环（参考 `docs/RSI_NOTES.md`）
+### 🧬 P5：Agent RSI — 双飞轮自我改进闭环（总纲见 `docs/RSI_BLUEPRINT.md`，详设见 `docs/RSI_DESIGN.md`，论文笔记见 `docs/RSI_NOTES.md`）
 
-- [ ] **版本化 Harness 表面**：把可进化的 `SystemPrompt`、`skills/*/SKILL.md`、工具描述与护栏配置收口为可 diff / 可回滚的版本化目录。
-- [ ] **GUARD 双层验收器**：任务前拆解原子 `Task Checklist`，任务后执行「确定性沙箱校验（测试/退出码）+ 语义逐项打分」与防退化门控，覆盖无标准答案任务。
-- [ ] **RRSI 正则化演化环路**：在 Proposal 端约束改动简洁与可复用、在 Selection 端引入留出泛化集（Hold-out）抗噪校验，防止为了刷分写死特化补丁。
-- [ ] **SIM 跨模型进化日记**：沉淀 `eval/sim_memory.jsonl`（记录每轮根因、改法、成败指标），依托 `pagent` 四协议切换能力，在换模型（如 DeepSeek ↔ GPT-6.3 ↔ Claude ↔ Gemini）时自动重验旧 Harness 规则。
-- [ ] **Dream-RSI 发现树离线复盘**：基于 JSONL 历史轨迹构建多路径探索树，离线推演并压缩探索策略。
+- [x] **M0 — 版本化 Harness 表面外置**：`harness/{system_prompt.md,config.json,embed.go}` 作为单一事实来源内嵌并支持 `-harness` / `PAGENT_HARNESS_DIR` / `~/.config/pagent/harness` 覆盖（禁 CWD 探测），`flag.Visit` 严格优先级、`DisallowUnknownFields` + 全字段校验、短 SHA-256 指纹。
+- [ ] **M1 — 评测引擎、Trace Schema 与失败模式任务集**：`eval/tasks`（6–8 题 × `k=3`）+ `eval/heldout`（含纯推理哨兵）、统一 Base Schema + `ext` 信封 + `origin` 精细打标、`cmd/rsi {eval,smoke,baseline,calibrate}`。
+- [ ] **M2 — L2 安全钩子内核 + Go AST 守卫 + `/learn`**：4 钩子契约 + `ToolRegistrar` + `read_skill`、外置不可写 `gatetests/`、`rsi lint`（`go/ast` 导入白名单/禁 `var`/`init`/`go`）、内核护栏 `min` 钳制、`/learn`（含三道防腐闸与脱敏抽象模式）及 Auto-Learn Delta 草案。
+- [ ] **M3a / M3b — RRSI + GUARD + SIM 演化主循环**：纯函数引擎单测（退火预算/diff 重打标/小样本 $\delta$/`WeightedUnits`/Soft-HURT）+ LLM 驱动环路（三视角 Analyst/Digester、Proposer、双层 Critic + 有界修复、Worktree 编译冒烟与快进）。
+- [ ] **M4 — SIM 跨模型重验 & 后训练数据工厂**：`cmd/rsi revalidate`（换模型/新权重消融剪枝）+ `cmd/rsi export --format sft|dpo`（7B/8B Colab L4 预演 → 未来 Qwen4-35B 定向 LoRA + RLVR）。
