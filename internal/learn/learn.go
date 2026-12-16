@@ -253,7 +253,7 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 			if budget <= 0 {
 				continue
 			}
-			body := truncateRunes(string(raw), budget)
+			body := truncateRunes(stripFrontmatter(string(raw)), budget)
 			totalBodyRunes += len([]rune(body))
 			loaded[s.Name] = true
 			fmt.Fprintf(&b, "  <existing_content name=%q>\n%s\n  </existing_content>\n", s.Name, body)
@@ -454,7 +454,7 @@ func validateAndAnnotate(prop *Proposal, existing []skill.Skill) error {
 	if prop.Description == "" {
 		return fmt.Errorf("proposal description must not be empty")
 	}
-	prop.MarkdownBody = strings.TrimSpace(prop.MarkdownBody)
+	prop.MarkdownBody = stripFrontmatter(prop.MarkdownBody)
 	if prop.MarkdownBody == "" {
 		return fmt.Errorf("proposal markdown_body must not be empty")
 	}
@@ -564,7 +564,7 @@ func Apply(skillsDir, learnedCasesDir string, prop *Proposal) (*ApplyResult, err
 	}
 	fmt.Fprintf(&md, "updated_at: %s\n", time.Now().UTC().Format(time.RFC3339))
 	md.WriteString("---\n\n")
-	md.WriteString(strings.TrimSpace(prop.MarkdownBody))
+	md.WriteString(stripFrontmatter(prop.MarkdownBody))
 	md.WriteString("\n")
 
 	skillPath := filepath.Join(skillDir, "SKILL.md")
@@ -824,22 +824,23 @@ func SortedUniqueSkills(groups ...[]skill.Skill) []skill.Skill {
 	return out
 }
 
-// stripFrontmatter removes a leading YAML frontmatter block ("---\n...\n---\n")
-// from an existing SKILL.md so merge diffs compare only the Markdown body.
+// stripFrontmatter removes one or more leading YAML frontmatter blocks
+// ("---\n...\n---\n") from a SKILL.md so prompt injection, merge diffs, and
+// Apply() never emit duplicate frontmatter headers.
 func stripFrontmatter(raw string) string {
-	s := strings.ReplaceAll(raw, "\r\n", "\n")
-	if !strings.HasPrefix(s, "---\n") {
-		return strings.TrimSpace(s)
+	s := strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
+	for strings.HasPrefix(s, "---\n") {
+		rest := s[4:]
+		if idx := strings.Index(rest, "\n---\n"); idx >= 0 {
+			s = strings.TrimSpace(rest[idx+5:])
+			continue
+		}
+		if strings.HasSuffix(rest, "\n---") {
+			return ""
+		}
+		break
 	}
-	rest := s[4:]
-	idx := strings.Index(rest, "\n---\n")
-	if idx >= 0 {
-		return strings.TrimSpace(rest[idx+5:])
-	}
-	if strings.HasSuffix(rest, "\n---") {
-		return ""
-	}
-	return strings.TrimSpace(s)
+	return s
 }
 
 func splitNonEmptyTrimLines(body string) []string {

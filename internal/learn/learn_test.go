@@ -327,3 +327,58 @@ func TestPropose_SecondPassMergeWhenExistingBodyWasNotInFirstPass(t *testing.T) 
 		t.Fatalf("expected combined usage output=160 across 2 passes, got %+v", usage)
 	}
 }
+
+func TestProposeAndApply_StripsDuplicateFrontmatter(t *testing.T) {
+	tmp := t.TempDir()
+	skillPath := filepath.Join(tmp, "existing", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(skillPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(skillPath, []byte("---\nname: dup-check\ndescription: \"Old\"\ntopic: ops\n---\n\n# Old Body\n- Rule 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	existing := []skill.Skill{{
+		Name:        "dup-check",
+		Topic:       "ops",
+		Description: "Old",
+		AbsPath:     skillPath,
+	}}
+	// Model erroneously echoes YAML frontmatter inside markdown_body.
+	p := &stubProvider{
+		reply: `{
+			"action": "merge",
+			"skill_name": "dup-check",
+			"topic": "ops",
+			"description": "Updated",
+			"summary": "Merged rule 2",
+			"markdown_body": "---\nname: dup-check\ndescription: \"Old\"\ntopic: ops\n---\n\n# Old Body\n- Rule 1\n- Rule 2",
+			"skip_reason": "",
+			"abstract_case": {"pattern":"","variables_removed":[],"trigger_conditions":[],"checklist":[]}
+		}`,
+	}
+
+	prop, _, err := Propose(context.Background(), p, nil, existing, "merge into dup-check")
+	if err != nil {
+		t.Fatalf("Propose failed: %v", err)
+	}
+	// Prompt injection must NOT pass the old YAML frontmatter inside <existing_content>.
+	if strings.Contains(p.lastReq.Messages[0].Content, "description: \"Old\"") {
+		t.Fatalf("expected <existing_content> to strip YAML frontmatter")
+	}
+	if strings.HasPrefix(prop.MarkdownBody, "---") {
+		t.Fatalf("expected proposal MarkdownBody to strip leading frontmatter, got:\n%s", prop.MarkdownBody)
+	}
+
+	res, err := Apply(filepath.Join(tmp, "out_skills"), filepath.Join(tmp, "out_cases"), prop)
+	if err != nil {
+		t.Fatalf("Apply failed: %v", err)
+	}
+	written, err := os.ReadFile(res.SkillPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count := strings.Count(string(written), "\n---\n"); count != 1 {
+		t.Fatalf("expected exactly 1 YAML frontmatter closing delimiter, got %d:\n%s", count, string(written))
+	}
+}
