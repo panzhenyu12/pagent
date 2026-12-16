@@ -263,7 +263,7 @@ func TestLoadDir_PartialConfigMergesEmbeddedDefaults(t *testing.T) {
 	}
 }
 
-// ── Auto-detect missing home dir harness: falls back to embedded ───────────────
+// ── Auto-detected directory: absent is fine, broken is not ────────────────────
 
 func TestResolve_NoExplicit_UsesEmbedded(t *testing.T) {
 	// Point home to a temp dir with no harness subdirectory.
@@ -276,6 +276,96 @@ func TestResolve_NoExplicit_UsesEmbedded(t *testing.T) {
 	}
 	if h.Source != "embedded" {
 		t.Errorf("expected embedded source, got %q", h.Source)
+	}
+}
+
+func TestLoadDir_NonExplicitMissingDir_UsesEmbedded(t *testing.T) {
+	h, err := harness.LoadDir(filepath.Join(t.TempDir(), "does-not-exist"), false)
+	if err != nil {
+		t.Fatalf("absent auto-detected directory should fall back to embedded, got %v", err)
+	}
+	if h.Source != "embedded" {
+		t.Errorf("expected embedded source, got %q", h.Source)
+	}
+}
+
+func TestLoadDir_NonExplicitEmptyDir_FallsBackPerFile(t *testing.T) {
+	emb, err := harness.LoadEmbedded()
+	if err != nil {
+		t.Fatalf("LoadEmbedded: %v", err)
+	}
+	// Directory exists but holds neither file: both fall back, nothing errors.
+	h, err := harness.LoadDir(t.TempDir(), false)
+	if err != nil {
+		t.Fatalf("empty directory should fall back per file, got %v", err)
+	}
+	if h.Fingerprint != emb.Fingerprint {
+		t.Errorf("fingerprint want %q (embedded), got %q", emb.Fingerprint, h.Fingerprint)
+	}
+}
+
+// A harness file the user owns but got wrong must never be swallowed: tuning a
+// config that silently never loaded is worse than a loud startup failure.
+func TestLoadDir_NonExplicitBrokenFile_FailsClosed(t *testing.T) {
+	cases := []struct {
+		name string
+		file string
+		body string
+	}{
+		{"malformed_json", "config.json", `{"schema_version":1,`},
+		{"unknown_field", "config.json", `{"schema_version":1,"bogus":1}`},
+		{"invalid_value", "config.json", `{"schema_version":1,"thinking":"turbo"}`},
+		{"unsupported_schema", "config.json", `{"schema_version":2}`},
+		{"empty_prompt", "system_prompt.md", "   \n\t\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, dir, tc.file, tc.body)
+			if _, err := harness.LoadDir(dir, false); err == nil {
+				t.Fatalf("expected error for broken %s in auto-detected dir, got nil", tc.file)
+			}
+		})
+	}
+}
+
+func TestResolve_HomeDirBrokenConfig_FailsClosed(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	harnessHome := filepath.Join(home, ".config", "pagent", "harness")
+	if err := os.MkdirAll(harnessHome, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	writeFile(t, harnessHome, "config.json", `{"schema_version":1,"guard":{"max_steps":-1}}`)
+
+	if _, err := harness.Resolve(""); err == nil {
+		t.Fatal("expected Resolve to fail on broken ~/.config/pagent/harness/config.json, got nil")
+	}
+}
+
+// 回归：~/.config/pagent/harness 若被误建成普通文件，属于「存在但坏了」，
+// 必须报错而不是当成不存在静默回退内嵌默认。
+func TestLoadDir_PathIsRegularFile_FailsClosed(t *testing.T) {
+	for _, explicit := range []bool{true, false} {
+		file := filepath.Join(t.TempDir(), "harness")
+		writeFile(t, filepath.Dir(file), filepath.Base(file), `{"schema_version":1}`)
+
+		if _, err := harness.LoadDir(file, explicit); err == nil {
+			t.Fatalf("explicit=%v: expected error when harness path is a regular file, got nil", explicit)
+		}
+	}
+}
+
+func TestResolve_HomeDirHarnessIsRegularFile_FailsClosed(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.MkdirAll(filepath.Join(home, ".config", "pagent"), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	writeFile(t, filepath.Join(home, ".config", "pagent"), "harness", `{"schema_version":1}`)
+
+	if _, err := harness.Resolve(""); err == nil {
+		t.Fatal("expected Resolve to fail when ~/.config/pagent/harness is a regular file, got nil")
 	}
 }
 

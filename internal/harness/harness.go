@@ -10,12 +10,12 @@
 //  4. -harness CLI flag         (fail-closed if set but missing/invalid)
 //
 // Partial overrides are allowed: an external directory may contain only
-// system_prompt.md, only config.json, or both; missing files fall back to
-// the embedded default for that file.
+// system_prompt.md, only config.json, or both; absent files fall back to
+// the embedded default for that file. Files that are present but broken are
+// always an error — see LoadDir.
 package harness
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -38,7 +38,7 @@ type Config struct {
 	SchemaVersion int `json:"schema_version"`
 
 	// Provider behaviour
-	Thinking         string `json:"thinking,omitempty"`    // off|auto|low|medium|high
+	Thinking         string `json:"thinking,omitempty"` // off|auto|low|medium|high
 	WebSearch        *bool  `json:"web_search,omitempty"`
 	MaxOutputTokens  *int   `json:"max_output_tokens,omitempty"`
 	MaxContinuations *int   `json:"max_continuations,omitempty"`
@@ -73,9 +73,9 @@ type OutputGuardConfig struct {
 
 // CompactionConfig maps to agent.CompactionConfig.
 type CompactionConfig struct {
-	MaxContextTokens    *int     `json:"max_context_tokens,omitempty"`
-	TriggerRatio        *float64 `json:"trigger_ratio,omitempty"`
-	KeepRecentMessages  *int     `json:"keep_recent_messages,omitempty"`
+	MaxContextTokens   *int     `json:"max_context_tokens,omitempty"`
+	TriggerRatio       *float64 `json:"trigger_ratio,omitempty"`
+	KeepRecentMessages *int     `json:"keep_recent_messages,omitempty"`
 }
 
 // ── Harness ───────────────────────────────────────────────────────────────────
@@ -104,43 +104,39 @@ func LoadEmbedded() (*Harness, error) {
 }
 
 // LoadDir loads harness files from dir, falling back to embedded defaults for
-// any missing file. If explicit is true (the user provided -harness or
-// PAGENT_HARNESS_DIR), the call is fail-closed: a missing directory, unreadable
-// file, or invalid JSON causes an error rather than a silent fallback.
+// any file that is absent. If explicit is true (the user provided -harness or
+// PAGENT_HARNESS_DIR) a missing directory is an error.
+//
+// Fail-closed rule: anything that is present but broken — a path that is not a
+// directory, an unreadable file, an empty system prompt, invalid JSON, an unknown
+// field, or an out-of-range value — is always an error, whether the directory was
+// given explicitly or auto-detected. Only absence falls back silently; a typo in
+// ~/.config/pagent/harness/config.json must never be swallowed, or the user would
+// tune a harness that never loaded.
 func LoadDir(dir string, explicit bool) (*Harness, error) {
 	info, err := os.Stat(dir)
 	if err != nil {
-		if explicit {
-			return nil, fmt.Errorf("harness directory %q: %w", dir, err)
+		if !explicit && errors.Is(err, fs.ErrNotExist) {
+			// Auto-detected optional directory doesn't exist — use embedded.
+			return LoadEmbedded()
 		}
-		// Auto-detected optional directory doesn't exist — use embedded.
-		return LoadEmbedded()
+		return nil, fmt.Errorf("harness directory %q: %w", dir, err)
 	}
 	if !info.IsDir() {
-		if explicit {
-			return nil, fmt.Errorf("harness path %q is not a directory", dir)
-		}
-		return LoadEmbedded()
+		return nil, fmt.Errorf("harness path %q is not a directory", dir)
 	}
 
 	// Read each file from the external directory; fall back to embedded when absent.
-	prompt, err := readFileWithFallback(dir, "system_prompt.md", explicit)
+	prompt, err := readFileWithFallback(dir, "system_prompt.md")
 	if err != nil {
 		return nil, err
 	}
 	prompt = normalizePrompt(prompt)
 	if prompt == "" {
-		if explicit {
-			return nil, fmt.Errorf("harness %q: system_prompt.md must not be empty", dir)
-		}
-		embedded, embErr := fs.ReadFile(harnessfs.DefaultFS, "system_prompt.md")
-		if embErr != nil {
-			return nil, fmt.Errorf("embedded fallback for system_prompt.md: %w", embErr)
-		}
-		prompt = normalizePrompt(string(embedded))
+		return nil, fmt.Errorf("harness %q: system_prompt.md must not be empty", dir)
 	}
 
-	cfgBytes, err := readFileWithFallback(dir, "config.json", explicit)
+	cfgBytes, err := readFileWithFallback(dir, "config.json")
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +145,7 @@ func LoadDir(dir string, explicit bool) (*Harness, error) {
 	if err != nil {
 		return nil, err
 	}
-	overrideCfg, err := parseConfig(cfgBytes, explicit)
+	overrideCfg, err := parseConfig(cfgBytes)
 	if err != nil {
 		return nil, fmt.Errorf("harness %q: config.json: %w", dir, err)
 	}
@@ -172,12 +168,11 @@ func Resolve(explicitDir string) (*Harness, error) {
 		return LoadDir(explicitDir, true)
 	}
 
-	// Auto-detect ~/.config/pagent/harness — optional, never fail-closed.
+	// Auto-detect ~/.config/pagent/harness — optional: an absent directory falls
+	// back to embedded, but anything present there must be valid (see LoadDir).
+	// 不在此处预先 Stat：否则该路径存在但不是目录时会被静默当成缺失。
 	if home, err := os.UserHomeDir(); err == nil {
-		candidate := filepath.Join(home, ".config", "pagent", "harness")
-		if st, err := os.Stat(candidate); err == nil && st.IsDir() {
-			return LoadDir(candidate, false)
-		}
+		return LoadDir(filepath.Join(home, ".config", "pagent", "harness"), false)
 	}
 
 	return LoadEmbedded()
@@ -198,7 +193,7 @@ func loadFromFS(fsys fs.ReadFileFS, source string) (*Harness, error) {
 	if err != nil {
 		return nil, fmt.Errorf("embedded harness: config.json: %w", err)
 	}
-	cfg, err := parseConfig(string(cfgBytes), true)
+	cfg, err := parseConfig(string(cfgBytes))
 	if err != nil {
 		return nil, fmt.Errorf("embedded harness: config.json: %w", err)
 	}
@@ -216,7 +211,7 @@ func loadEmbeddedConfig() (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("embedded harness: config.json: %w", err)
 	}
-	return parseConfig(string(cfgBytes), true)
+	return parseConfig(string(cfgBytes))
 }
 
 func normalizePrompt(raw string) string {
@@ -286,9 +281,9 @@ func mergeConfig(base, over Config) Config {
 	return out
 }
 
-// readFileWithFallback reads path/name from disk; if absent falls back to the
-// embedded copy. If explicit and the file exists but is unreadable, it errors.
-func readFileWithFallback(dir, name string, explicit bool) (string, error) {
+// readFileWithFallback reads dir/name from disk; an absent file falls back to
+// the embedded copy. A file that exists but cannot be read is an error.
+func readFileWithFallback(dir, name string) (string, error) {
 	full := filepath.Join(dir, name)
 	data, err := os.ReadFile(full)
 	if err != nil {
@@ -300,52 +295,27 @@ func readFileWithFallback(dir, name string, explicit bool) (string, error) {
 			}
 			return string(embedded), nil
 		}
-		if explicit {
-			return "", fmt.Errorf("read %q: %w", full, err)
-		}
-		// Non-explicit, unreadable file → embedded fallback.
-		embedded, embErr := fs.ReadFile(harnessfs.DefaultFS, name)
-		if embErr != nil {
-			return "", fmt.Errorf("embedded fallback for %q: %w", name, embErr)
-		}
-		return string(embedded), nil
+		return "", fmt.Errorf("read %q: %w", full, err)
 	}
 	return string(data), nil
 }
 
-// parseConfig decodes and validates config.json content.
-// explicit controls whether unknown fields or bad values are fatal.
-func parseConfig(raw string, explicit bool) (Config, error) {
+// parseConfig decodes and validates config.json content. Unknown fields,
+// trailing content, and out-of-range values are all rejected.
+func parseConfig(raw string) (Config, error) {
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.DisallowUnknownFields()
 
 	var cfg Config
-	decodeErr := dec.Decode(&cfg)
-	if decodeErr == nil {
-		var trailing any
-		if err := dec.Decode(&trailing); err != io.EOF {
-			decodeErr = fmt.Errorf("unexpected trailing JSON content")
-		}
+	if err := dec.Decode(&cfg); err != nil {
+		return Config{}, fmt.Errorf("parse error: %w", err)
 	}
-	if decodeErr != nil {
-		if explicit {
-			return Config{}, fmt.Errorf("parse error: %w", decodeErr)
-		}
-		// Non-explicit (auto-detected home dir): fall back to embedded on parse error.
-		embedded, _ := fs.ReadFile(harnessfs.DefaultFS, "config.json")
-		dec2 := json.NewDecoder(bytes.NewReader(embedded))
-		dec2.DisallowUnknownFields()
-		if err2 := dec2.Decode(&cfg); err2 != nil {
-			return Config{}, fmt.Errorf("embedded config parse error: %w", err2)
-		}
-		return cfg, nil
+	var trailing any
+	if err := dec.Decode(&trailing); err != io.EOF {
+		return Config{}, fmt.Errorf("unexpected trailing JSON content")
 	}
-
 	if err := validateConfig(cfg); err != nil {
-		if explicit {
-			return Config{}, err
-		}
-		return loadEmbeddedConfig()
+		return Config{}, err
 	}
 	return cfg, nil
 }

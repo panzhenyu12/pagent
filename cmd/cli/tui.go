@@ -156,6 +156,8 @@ type tuiConfig struct {
 	skills          []skill.Skill
 	skillCatalog    *skill.Catalog
 	basePrompt      string
+	harnessSource   string // "embedded" 或 harness 目录绝对路径
+	harnessFP       string // 规范化 system_prompt + config 的 8 位指纹
 	skillsFlag      string
 	learnSkillsDir  string
 	learnedCasesDir string
@@ -181,12 +183,12 @@ type tuiModel struct {
 	turnCancel   context.CancelFunc
 	hideThinking bool
 
-	blocks     []chatBlock
-	activeIdx        int // 当前正在流式追加的 block 索引，-1 表示无
-	activeKind       blockKind
-	turnBlockStart   int // 本轮第一个流式 block 的索引（用于 glamourize），-1 表示本轮无流式
-	glamourWidth     int // 上次构建 glamourRenderer 时的宽度，宽度变化时重建
-	glamourRenderer  *glamour.TermRenderer // 按宽度缓存的 renderer，nil 表示尚未初始化
+	blocks          []chatBlock
+	activeIdx       int // 当前正在流式追加的 block 索引，-1 表示无
+	activeKind      blockKind
+	turnBlockStart  int                   // 本轮第一个流式 block 的索引（用于 glamourize），-1 表示本轮无流式
+	glamourWidth    int                   // 上次构建 glamourRenderer 时的宽度，宽度变化时重建
+	glamourRenderer *glamour.TermRenderer // 按宽度缓存的 renderer，nil 表示尚未初始化
 
 	cmdHistory []string
 	historyPos int
@@ -354,19 +356,20 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	sp.Style = styleSpin
 
 	m := tuiModel{
-		cfg:         cfg,
-		input:       ti,
-		reasonInput: ri,
-		spinner:     sp,
-		state:       stateIdle,
-		activeIdx:        -1,
-		turnBlockStart:   -1,
-		historyPos:  -1,
-		imeCursor:   &imeCursorState{},
+		cfg:            cfg,
+		input:          ti,
+		reasonInput:    ri,
+		spinner:        sp,
+		state:          stateIdle,
+		activeIdx:      -1,
+		turnBlockStart: -1,
+		historyPos:     -1,
+		imeCursor:      &imeCursorState{},
 	}
 
 	welcome := fmt.Sprintf("Session %s ready (root: %s · skills: %d · mcp tools: %d).",
 		cfg.sess.ID(), cfg.rootDir, len(cfg.skills), cfg.mcpCount)
+	welcome += fmt.Sprintf("\nHarness: %s", m.harnessLine())
 	if n := len(cfg.sess.History()); n > 0 {
 		welcome += fmt.Sprintf("\n↺ Resumed %d canonical message(s) from %s.", n, cfg.sessionPath)
 	}
@@ -1254,9 +1257,9 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 		w := provider.DefaultUsageWeights()
 		m.blocks = append(m.blocks, chatBlock{
 			kind: blkInfo,
-			text: fmt.Sprintf("Session Usage:\n  Input    : %s (uncached %s · cache_read %s · cache_write %s · hit %.1f%%)\n  Output   : %s (reasoning %s)\n  Weighted : %.0f units",
+			text: fmt.Sprintf("Session Usage:\n  Input    : %s (uncached %s · cache_read %s · cache_write %s · hit %.1f%%)\n  Output   : %s (reasoning %s)\n  Weighted : %.0f units\n  Harness  : %s",
 				fmtTokens(u.TotalInput()), fmtTokens(u.UncachedInput), fmtTokens(u.CacheRead), fmtTokens(u.CacheWrite), u.CacheHitRatio()*100,
-				fmtTokens(u.Output), fmtTokens(u.Reasoning), u.WeightedUnits(w)),
+				fmtTokens(u.Output), fmtTokens(u.Reasoning), u.WeightedUnits(w), m.harnessLine()),
 		})
 	case "/history":
 		h := m.cfg.sess.History()
@@ -1838,6 +1841,17 @@ func tickElapsedCmd() tea.Cmd {
 	return tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg {
 		return tuiTickElapsed(t)
 	})
+}
+
+func (m tuiModel) harnessLine() string {
+	src := m.cfg.harnessSource
+	if src == "" {
+		src = "embedded"
+	}
+	if m.cfg.harnessFP == "" {
+		return src
+	}
+	return fmt.Sprintf("%s · fp %s", src, m.cfg.harnessFP)
 }
 
 func runBubbleTeaTUI(cfg tuiConfig, bridge *tuiBridge) error {

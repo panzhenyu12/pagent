@@ -269,12 +269,13 @@ func main() {
 				return 0
 			}(),
 		},
-		WebSearch:        *webSearch,
-		ThinkingLevel:    parseThinkingLevel(*thinking),
-		OnEvent:          onEvent,
-		MaxOutputTokens:  *maxTokens,
-		MaxContinuations: continuationsFlag(*maxContinue),
-		OnDelta:          onDelta,
+		WebSearch:          *webSearch,
+		ThinkingLevel:      parseThinkingLevel(*thinking),
+		HarnessFingerprint: h.Fingerprint,
+		OnEvent:            onEvent,
+		MaxOutputTokens:    *maxTokens,
+		MaxContinuations:   continuationsFlag(*maxContinue),
+		OnDelta:            onDelta,
 	})
 	if err != nil {
 		ui.PrintError(fmt.Errorf("init session failed: %w", err))
@@ -306,6 +307,8 @@ func main() {
 			skills:          discoveredSkills,
 			skillCatalog:    skillCatalog,
 			basePrompt:      h.SystemPrompt,
+			harnessSource:   h.Source,
+			harnessFP:       h.Fingerprint,
 			skillsFlag:      *skillsDirs,
 			learnSkillsDir:  learnSkillsDir,
 			learnedCasesDir: learnedCasesDir,
