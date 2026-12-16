@@ -40,9 +40,7 @@
 1. **Tier-0 策展入口：`/learn` + Auto-Learn Drafts（一鱼三吃）**
    - 信号质量金字塔从高到低为：**`/learn` 人工策展（Tier-0） > HITL 拒绝与理由（Tier-1） > LoopGuard 拦截（需加 `cause` 分类） >> 连续工具报错 / git 撤回（高噪，须先 triage）**。
    - **手动 `/learn`**：解决完硬核线上 Bug 后顺手执行，直接读取刚完成的轨迹，一次完成三件事：① 提炼/合并结构化排错 SOP 到 `harness/skills/<topic>/SKILL.md`（走极简 Diff 卡片确认）；② 生成 1 条脱敏抽象模式微回归用例存入 `eval/learned/`（学过的永不遗忘）；③ 离线 Sidecar 打上 `curated_positive` 金标（直通后训练矿池，并标记排查弯路 vs 正确分叉为候选 Step-DPO 对）。
-   - **自动兜底 Auto-Learn（解决“老忘记”）**：绝不盲目按“工具数 ≥ 3 + 报错”触发，而是采用**会话 Delta 信号加权评分** + **廉价 `<200 token` 二分类预检**：
-     - 用户中途推翻/纠偏（`+2`）；出现 HITL 拒绝后流程仍完成（`+2`）；会话 > 20 分钟且含回退操作（`+1`）；用户最终回复含结论性总结（`+1`）。
-     - 总分 `≥ 3` 时先过 `<200 token` 预检（是否含可复用排查步骤？平均每会话开销 `<300 token`），确认 `yes` 后才在后台异步生成 **Learn Draft** 放入待审队列——**永远不静默直接修改 Skill**。
+   - **自动兜底 Auto-Learn（解决“老忘记”）**：Phase 1 先采用**零额外 Token 的静默记录模式**（只记录候选会话 Delta 信号，不调预检 LLM、不弹 Draft）；攒够 2 周真实会话后人工复盘 Top 会话反推权重与阈值，Phase 2 再开启 `<200 token` 预检 + 后台异步 **Learn Draft**，**永远不静默直接修改 Skill**。
 2. **失败模式分类学（Failure Mode Taxonomy）优先于无差别刷分**
    - 不盲目堆大题库：先对日常 Trace 做聚类，抽出 Top 3 高频失败模式（如压缩后丢关键符号、工具参数格式反复错、路径歧义），为每个模式写 2–3 条确定性专项 Train 题，单次改进就能打出 20%–30% 的清晰信号。
 3. **`SKILL.md` 蒸馏压缩 = 零 GPU 微型 Context Distillation**
@@ -57,7 +55,7 @@
 | **透明自动大小模型接力（Dynamic Escalation）** | 切模型瞬间击穿 `pagent` 的 Prefix Cache（20K 上下文从 `CacheRead×0.2` 变为 `UncachedInput×1.0`，单次成本暴涨 5×），且轻模型脏前缀会严重污染 SFT 正样本 | **砍掉透明自动切换**；保留现有显式 `/model` 命令，将“用户主动切大模型救场”记为高纯度偏好事件 |
 | **用本地 7B 替代全部 Critic** | 7B 抓不住“隐晦任务名泄漏 / 偷读 grader 逻辑”等语义作弊 | **分层**：`rsi lint`（确定性 AST）+ 可选 7B 做格式/预筛，语义红线审查必须保留强模型 |
 | **直接用几百条私有轨迹重训通用 35B** | 任务分布高度偏斜（70%+ 偏代码审查/排错），极易引发 pagent 工具格式过拟合与通用推理能力灾难性遗忘 | 定位为 **「定向失败模式外科手术 LoRA」** + 强制混配开源通用数据 + Hold-out 内置 **2–3 条无工具纯推理哨兵任务** |
-| **把 `eval/learned/` 存原始错误日志** | 正则脱敏漏掉内部服务名/集群拓扑/业务 ID 模式 | **从源头只存抽象模式（pattern + variables_removed），不存原文** + pre-commit 密钥/内网域名扫描 |
+| **把 `eval/learned/` 存原始错误日志或先抽再脱敏** | 正则事后脱敏挡不住 LLM 写入自然语言的内部服务名/集群拓扑/业务 ID | 个人本地 `~/.config/pagent/skills/` 与 git 仓库物理隔离；共享/入库 `eval/learned/` 必须**先将标识符替换为占位符（`<URL>`、`<IP_ADDR>`、`<SERVICE_A>`、`<REQ_ID>`）再让 LLM 概括模式**，叠加 pre-commit 扫描兜底 |
 
 ---
 
@@ -139,9 +137,9 @@ training_data/                # 一键导出的后训练资产（rsi export）
 
 ### 5.1 One-way Doors（必须在 M0–M2 一次性锁死，改动会导致历史资产报废）
 
-1. **Door 1：统一不可变 Trace Base Schema + `ext` 信封 + 精细 `origin` 分类**
+1. **Door 1：统一不可变 Trace Base Schema + `ext` 信封 + 旁路 `origin` 分类（不污染 `provider.Message`）**
    - 日常 `pagent` 会话与 `cmd/rsi` 评测共享同一 Base Schema（见 [RSI_DESIGN.md §5](RSI_DESIGN.md)），评测专用字段（`oracle_verdict`、`expected_output_hash`）装入可选 `ext` 对象（日常为 `null`）；
-   - 消息来源必须锁死两级标签：`origin`（`user` / `synthetic` / `hook` / `compaction`）+ `origin_subtype`（如 `continuation`、`guard_stop`、`tool_blocked`、`tool_denied`、`before_complete`、`user_model_switch`）；
+   - **明确拍板**：`origin`（`user` / `synthetic` / `hook` / `compaction`）+ `origin_subtype`（`continuation` / `guard_stop` / `tool_blocked` / `tool_denied` / `before_complete` / `user_model_switch`）**存在 Trace / SessionEvent 信封旁路层**，绝不向 `provider.Message` 塞入非 wire 字段，彻底保护四家官方 SDK 适配层与字节级请求重放；
    - 原始事件流**严格 Append-Only 不可变**，所有 `curated_positive` / Step-DPO 标注通过 `curation/` Sidecar 按 `event_id` 引用写入；主循环写内存 Ring Buffer、后台定时异步 flush，零阻塞交互体验。
 2. **Door 2：`eval/tasks/` 冻结契约与 `eval/learned/` 抽象模式原则**
    - 一旦跑完 `baseline`，已有 `task_id` 与 `fixture_hash` 永久冻结（只增不改，CI/冒烟运行 `rsi smoke --assert-fixture-unchanged` 强制校核）；
@@ -164,9 +162,10 @@ training_data/                # 一键导出的后训练资产（rsi export）
 
 ## 6. 后训练数据治理规范（Data Governance，面向 7B 预演 → Qwen4-35B）
 
-1. **分布防偏置配比**：
-   - 私有金标池内部按来源分层抽样，约束比例 **`daily_session : eval_curated : synthetic = 3 : 5 : 2`**，防止个人高频线上报错独占训练集；
-   - 正式 QLoRA/LoRA 训练时与高质量通用开源 Coding/Tool-Use 数据按 **70% 通用 : 30% 私有轨迹** 混配，守住通用基座能力。
+1. **数据供给速率现实账与分布防偏置配比**：
+   - **供给现实估算**：个人 `/learn` 约 `0.5–1 条/天`（3 个月 ~50–100 条高金样本）；日常测试转绿且无护栏熔断的干净完成会话约 `2–4 条/天`（3 个月 ~180–350 条）；HITL 拒绝 + 理由约 `1–3 条/天`（3 个月 ~100–250 条 Step-DPO 偏好对）。评测 `eval` 合成轨迹分布偏斜，**严禁占主导**。
+   - 私有金标池内部按来源分层抽样，约束比例 **`daily_session（含 /learn 上采样 ×3）: eval_curated : synthetic = 5 : 3 : 2`**；
+   - 正式 QLoRA/LoRA 训练时与高质量通用开源 Coding/Tool-Use 数据按 **70% 通用 : 30% 私有轨迹** 混配（总训练规模 $\ge 2000$ 条），守住通用基座能力。
 2. **三类训练样本导出规则（`cmd/rsi export`）**：
    - **SFT / Context Distillation**：过滤 `validity == ok` 且 `StoppedByGuard == false`；强制 **Assistant-only Loss Masking**（彻底 mask 掉工具输出）；按 `origin` 剥离 `synthetic`/`hook` 脚手架痕迹，并支持故意隐藏 `SKILL.md` 输入以实现把技能烧录进权重的上下文蒸馏。
    - **Step-Level DPO**：优先抽取**同前缀分叉对**（`tool_denied` + 用户理由纠正、显式 `/model` 救场分叉、同题 `k=3` 中 1 过 1 挂的首分叉步）。
@@ -179,7 +178,7 @@ training_data/                # 一键导出的后训练资产（rsi export）
 
 | 阶段 | 对应里程碑 | 目标周期 | 北极星验收指标 |
 | --- | --- | --- | --- |
-| **Phase 0：可观测与冻结底座** | **M0（已完成）+ M1** | 现在 ～ 2 周 | M0 版本化 Harness 上线；完成半天真实 Trace 失败模式聚类并建成 `6–8` 题 × `k=3` 专项 Train + `5–6` 题 Hold-out（含纯推理哨兵）；任意 Trace 字节级可重放、`origin` 100% 准确、baseline 通过率稳定在 25%–75% |
-| **Phase 1：人机协同 `/learn` + L2 安全笼** | **M2 + M3a + `/learn`** | ～ 1 个月 | `/learn`（含三道防腐闸 + 脱敏抽象模式）日常可用；L2 4 钩子 + `gatetests/` + `rsi lint` 全绿；纯函数 RRSI 引擎单测 100% 覆盖；完成首次零 GPU `SKILL.md` 蒸馏压缩验证 |
-| **Phase 2：L1/L2 自动演化与跨模型重验** | **M3b + M4 + Auto-Learn** | ～ 3 个月 | RSI 稳定产出 $\ge 3$ 个经 SIM 跨模型重验（切 Claude/GPT-6.3）仍保持正收益的 Harness 改进；晨间审批 $\le 10$ 分钟；累计净 SFT $\ge 500$ 条、Step-DPO 对 $\ge 200$ 条；在 Colab L4 上完成 7B/8B 预演闭环 |
+| **Phase 0：可观测与冻结底座** | **M0（已完成）+ M1a + M1b** | 现在 ～ 2–3 周 | M0 版本化 Harness 与 `/learn`+`read_skill` 基础版上线；M1a 锁定 Trace 旁路 `origin` Schema + Runner；M1b 完成真实 Trace 失败模式聚类并建成 `6–8` 题 × `k=3` 专项 Train + `5–6` 题 Hold-out（含纯推理哨兵），baseline 通过率稳定在 25%–75% |
+| **Phase 1：人机协同 `/learn` + L2 安全笼** | **M2 + M3a** | ～ 1 个月 | `/learn` 日常跑顺（Auto-Learn 先静默记信号 2 周以校准阈值）；L2 4 钩子 + `gatetests/` + `rsi lint` + `kernelCap` 钳制全绿；纯函数 RRSI 引擎单测 100% 覆盖；完成首次零 GPU `SKILL.md` 蒸馏压缩验证 |
+| **Phase 2：L1/L2 自动演化与跨模型重验** | **M3b + M4 + Auto-Learn 激活** | ～ 3 个月 | RSI 稳定产出 $\ge 3$ 个经 SIM 跨模型重验（切 Claude/GPT-6.3）仍保持正收益的 Harness 改进；晨间审批 $\le 10$ 分钟；累计私有高纯度净轨迹 $\ge 200$ 条（含 `/learn` $\ge 50$ 条）、Step-DPO 对 $\ge 150$ 条；在 Colab L4 上完成 7B/8B 混配预演闭环 |
 | **Phase 3：35B 专属小模型双飞轮闭环** | **M4+（35B LoRA + RLVR）** | ～ 5–6 个月 | 针对 Top 2 失败模式训出首版 35B 定向 LoRA，在 SIM Hold-out 上较基座提升 $\ge 10\%$ 且纯推理哨兵零退化；经 `rsi revalidate` 自动剪枝冗余旧 Skill，正式开启第二代螺旋上升 |

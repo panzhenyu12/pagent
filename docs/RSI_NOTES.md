@@ -1,6 +1,8 @@
 # Agent RSI（Harness 递归自我改进）论文调研与 pagent 落地映射
 
 > 核心前提：**冻结底层大模型权重，只递归进化外层的 Agent Harness（System Prompt、Skills、工具规则、护栏阈值与记忆）**——与 `pagent` 的「Thin Loop + Thick Harness」理念高度同构。
+>
+> **阅读说明**：本文为早期论文调研笔记；项目落地目录路径、架构边界与实施里程碑均以总纲 [RSI_BLUEPRINT.md](RSI_BLUEPRINT.md) 及工程详设 [RSI_DESIGN.md](RSI_DESIGN.md) 为准。
 
 ---
 

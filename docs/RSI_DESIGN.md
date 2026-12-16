@@ -150,7 +150,7 @@ type Pipeline interface {
 2. **禁包级 `var` 与 `func init()`**：所有状态必须通过 `NewPipeline()` 实例化在 struct 内部，彻底消灭全局状态篡改和跨 trial 隐蔽内存泄漏。
 3. **禁 `go ` 语句与裸 `time.Sleep`**：防止 goroutine 泄漏和 eval 进程悬挂（`-race` 抓不到泄漏）。
 4. **禁改删既有测试与冻结文件**：`gitops` 树哈希锁定 `harness/embed.go`、`internal/harness/hooks/contract.go`、`go.mod`、`go.sum`、`go.work`、`internal/harness/gatetests/`；diff 规则禁止修改/删除任何已有 `*_test.go`。
-5. **护栏参数内核钳制**：评测 Runner 启动候选二进制时显式通过 CLI flag 施加硬顶（`-max-steps` / `-budget` / `-max-repeat`），同时 `internal/harness` 对 `config.json` 中护栏/输出上限取 `min(config, kernelCap)`；Critic DEGENERATE 规则额外拒收放宽护栏方向的 diff。
+5. **护栏参数内核钳制（M2 实施）**：评测 Runner 启动候选二进制时显式通过 CLI flag 施加硬顶（`-max-steps` / `-budget` / `-max-repeat`），并在 **M2** 为 `internal/harness` 补齐对 `config.json` 护栏/输出上限的 `min(config, kernelCap)` 钳制（M0 仅含正数下界校验）；Critic DEGENERATE 规则额外拒收放宽护栏方向的 diff。
 
 ---
 
@@ -158,11 +158,11 @@ type Pipeline interface {
 
 针对个人实验的真实小样本尺度（**`6–8` 条 Train × `k=3` trials = `18–24` trials**，单次 trial 翻转量子 $q = \frac{1}{k|D|} \approx 0.042\text{–}0.056$），对原版 178-trial 参数作如下显式重标定：
 
-### 4.1 噪声带 $\delta$ 标定（防量子化与全对/全错退化）
-- 先用基线逐 trial 通过率做 Jeffreys 平滑估计 $\hat{p} = \frac{\text{passes} + 0.5}{k|D| + 1}$，计算二项标准差并与 Bootstrap 结果结合：
-  $$\delta = \max\!\left(z \cdot \sqrt{\frac{\hat{p}(1-\hat{p})}{k|D|}},\; 1.5 \cdot q\right), \quad q = \frac{1}{k|D|},\; z = 1.65\text{–}2.0$$
-- 语义明确：**仅靠 1 个 trial 翻转（$1q$）永远落在噪声带内，至少净翻转 2 个 trial（$\ge 2q$）才跨入真实增益区**。
-- **采样可控性**：反向给 `provider.TurnRequest` 补充可选 `Temperature *float64`，评测期固定低温（或显式记录），避免 Provider 采样抖动污染 $\delta$。
+### 4.1 噪声带 $\delta$ 标定（区分题内采样方差 vs 跨题泛化方差）
+- **固定 `evolve` 集上的题内采样噪声**（对齐 `google-research/rrsi/rrsi/calibrate.py:55`）：由于同一道题的 $k=3$ 次 rollout 共享题目难度（题间异质、题内条件独立），必须采用 **Within-task Trial Bootstrap**（在每道题内部对 $k$ 次 trial 有放回重采样 2000 次，计算 $\text{sd}_{\text{null}} = \sqrt{2}\cdot \text{se}_{\text{within}}$），并与量子下限取大值：
+  $$\delta = \max\!\left(z \cdot \text{sd}_{\text{null,within}},\; 1.5 \cdot q\right), \quad q = \frac{1}{k|D|},\; z = 1.65\text{–}2.0$$
+- **统计边界显式声明**：`within-task bootstrap` + $1.5q$ 下限确保 **至少净翻转 2 个 trial（$\ge 2q$）才跨入真实增益区**，但它**只防同题采样抖动，挡不住 6–8 题规模下的题目特异性过拟合**；后者由 Critic 语义防泄漏 + Hold-out 审计承担，绝不混为一谈（也不在 6–8 题上对 Selection 使用会把 $\delta$ 拉爆到 `0.30+` 的 task-cluster bootstrap）。
+- **采样可控性**：在 M1a 给 `provider.TurnRequest` 补充可选 `Temperature *float64`（注：`internal/provider/` 仅对 **RSI Proposer 永久冻结**，人类在 M1a 前可做此一次性接口扩展），评测期固定低温或显式记录。
 
 ### 4.2 成本与新颖度规则（按翻转量子重参数化 + `WeightedUnits`）
 - 成本指标 $C$ 改用 `pagent` 现成的 `provider.NormalizedUsage.WeightedUnits()` 均值（已按 `CacheRead × 0.2` 加权，消除缓存波动导致的原始 Token 噪声）。
@@ -216,8 +216,9 @@ type Pipeline interface {
 
 | 里程碑 | 核心产出 | 验收门槛 |
 | --- | --- | --- |
-| **M0（进行中）** | **L1 版本化 Harness 外置**：`harness/{system_prompt.md,config.json,embed.go}`、`internal/harness/`、`cmd/cli -harness` 与 `flag.Visit` 优先级、短 SHA-256 指纹 | `go test -race ./...` 全绿；禁 CWD 自动探测；未知字段与非法配置 Fail-Closed |
-| **M1（1.5–2 天）** | **评测引擎、Trace Schema 与任务集（兼完成 P3）**：<br>• `provider.TurnRequest` 补可选 `Temperature *float64`、`ArtifactStore` 补 `KeepOnClose`<br>• `internal/rsi/{task,trace,runner,grader,evaluate,calibrate}.go` + `cmd/rsi {eval,smoke,baseline,calibrate}`<br>• `eval/tasks/`（**6–8 Train × `k=3`**）+ `eval/heldout/`（**5–6 Hold-out × `k=3`**）+ 独立 fixtures + 确定性 grader 优先 | 完整落盘第 5 节 8 类 Trace 字段；用 `deepseek-flash` 并发跑通 `baseline` 与 `calibrate`；确认基线通过率在 **25%–75%** 区间且固定温度可复现 |
+| **M0（已完成）** | **L1 版本化 Harness 外置 + `/learn` 与 `read_skill`**：`harness/{system_prompt.md,config.json,embed.go}`、`internal/harness/`、`internal/learn/`、`internal/tool/read_skill.go`、`cmd/cli` `-harness`/`-learn-dir` 与 `/learn` 确认卡片 | `go test -race ./...` 全绿；禁 CWD 自动探测；未知字段与非法配置 Fail-Closed；个人 Skill 物理隔离在 `~/.config/pagent/skills/` |
+| **M1a（1 天）** | **Trace 旁路 Schema + Runner 引擎**：<br>• `provider.TurnRequest` 补可选 `Temperature *float64`、`ArtifactStore` 补 `KeepOnClose`<br>• 旁路 `origin` / `origin_subtype` 事件信封（不改动 `provider.Message` wire 结构）<br>• `internal/rsi/{task,trace,runner,grader,evaluate,calibrate}.go` + `cmd/rsi {eval,smoke,baseline,calibrate}` | 完整落盘第 5 节 8 类 Trace 字段；`rsi smoke --assert-fixture-unchanged` 与 within-task bootstrap 标定单测全绿 |
+| **M1b（1–1.5 天）** | **真实 Trace 聚类 + 失败模式任务集与基线标定**：<br>• 对真实历史会话聚类出 Top 3 失败模式<br>• 编写 `eval/tasks/`（**6–8 Train × `k=3`**）+ `eval/heldout/`（**5–6 Hold-out × `k=3`**，含 2–3 条无工具纯推理哨兵）+ 独立 fixtures + 确定性 grader | 用 `deepseek-flash` 并发跑通 `baseline` 与 `calibrate`；确认基线通过率稳定在 **25%–75%** 区间且固定温度可复现 |
 | **M2（1 天）** | **L2 最小钩子内核 + Go AST 守卫**：<br>• `internal/harness/hooks/{contract.go,pipeline.go}`（4 钩子 + `ToolRegistrar` + `NoopPipeline`）<br>• `internal/harness/substrate/read_skill.go`（只读技能披露，经 `path_guard`）<br>• `internal/harness/gatetests/`（外置不可写门控测试：panic/1s 超时/并发 `-race`/bounce 上限/Prefix Cache 不变性）<br>• `internal/rsi/lint.go`（`go/ast` 白名单与禁 `var`/`init`/`go`）+ 内核护栏 `min` 钳制<br>• *（`memory.go` 与 `subcall.go` 明确延后至 M3 稳定后）* | 默认 `NoopPipeline` 行为零回归；`rsi lint` 单测覆盖全部 7 条红线；`gatetests` 在 `-race` 下全绿 |
 | **M3a（1 天）** | **RRSI + SIM + Soft-HURT 纯函数内核**：`internal/rsi/{gitops,components,schedule,history,sim,selection}.go` + `cmd/rsi {status,readjudicate,reevaluate}` + 每 3 轮 incumbent 重测节奏 | 100% 无网络确定性单测覆盖（退火预算、diff 重打标、小样本 $\delta$/$\beta'_1$/`WeightedUnits`/Soft-HURT、Worktree 快进与树哈希校验） |
 | **M3b（1.5 天）** | **LLM 驱动演化环路**：`internal/rsi/{digester,analyst,propose,critic,loop}.go` + `eval/prompts/{SKILL.md,PATTERNS.md}` + `cmd/rsi {run,heldout}` | 端到端跑通 3–5 轮真实 L1+L2 演化（DeepSeek Policy + Claude/GPT 导师），至少稳定产出 1 个通过 Critic + `rsi lint` + `gatetests` + Selection 且 Hold-out 不退化的候选 |
