@@ -60,7 +60,8 @@
 ### 🧬 P5：Agent RSI — 双飞轮自我改进闭环（总纲见 `docs/RSI_BLUEPRINT.md`，详设见 `docs/RSI_DESIGN.md`，论文笔记见 `docs/RSI_NOTES.md`）
 
 - [x] **M0 — 版本化 Harness 表面外置**：`harness/{system_prompt.md,config.json,embed.go}` 作为单一事实来源内嵌并支持 `-harness` / `PAGENT_HARNESS_DIR` / `~/.config/pagent/harness` 覆盖（禁 CWD 探测），`flag.Visit` 严格优先级、`DisallowUnknownFields` + 全字段校验、短 SHA-256 指纹。
-- [ ] **M1 — 评测引擎、Trace Schema 与失败模式任务集**：`eval/tasks`（6–8 题 × `k=3`）+ `eval/heldout`（含纯推理哨兵）、统一 Base Schema + `ext` 信封 + `origin` 精细打标、`cmd/rsi {eval,smoke,baseline,calibrate}`。
+- [x] **M1a — Trace 旁路 Schema + 并发评测与标定引擎**：旁路 `origin`/`origin_subtype` + `EventStep`/`EventTurn` + `TurnRequest.Temperature` + `ArtifactStore.SetKeepOnClose`；`internal/rsi/{task,grader,trace,runner,evaluate,calibrate}.go` 与 `cmd/rsi {smoke,eval,baseline,calibrate}`。
+- [ ] **M1b — 真实 Trace 失败模式聚类与专项任务集**：聚类 Top 3 失败模式，编写 `eval/tasks`（6–8 题 × `k=3`）+ `eval/heldout`（5–6 题，含纯推理哨兵）+ 独立 fixtures，跑通 `baseline` 与 `calibrate`（基线通过率 25%–75%）。
 - [ ] **M2 — L2 安全钩子内核 + Go AST 守卫 + `/learn`**：4 钩子契约 + `ToolRegistrar` + `read_skill`、外置不可写 `gatetests/`、`rsi lint`（`go/ast` 导入白名单/禁 `var`/`init`/`go`）、内核护栏 `min` 钳制、`/learn`（含三道防腐闸与脱敏抽象模式）及 Auto-Learn Delta 草案。
 - [ ] **M3a / M3b — RRSI + GUARD + SIM 演化主循环**：纯函数引擎单测（退火预算/diff 重打标/小样本 $\delta$/`WeightedUnits`/Soft-HURT）+ LLM 驱动环路（三视角 Analyst/Digester、Proposer、双层 Critic + 有界修复、Worktree 编译冒烟与快进）。
 - [ ] **M4 — SIM 跨模型重验 & 后训练数据工厂**：`cmd/rsi revalidate`（换模型/新权重消融剪枝）+ `cmd/rsi export --format sft|dpo`（7B/8B Colab L4 预演 → 未来 Qwen4-35B 定向 LoRA + RLVR）。
