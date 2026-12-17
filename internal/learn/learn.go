@@ -126,14 +126,17 @@ Rules:
 3. INCREMENTAL MERGE RULE (CRITICAL when action="merge"):
    - Treat <existing_content> as the authoritative base playbook.
    - PRESERVE all existing sections, playbooks, query/syntax rules, code pointers, and operational constants from <existing_content> that are still valid — even if they were NOT used in the current session.
-   - Only ADD new findings, REFINE outdated steps, or reorganize cleanly without losing prior knowledge.
+   - Only ADD new findings, REFINE outdated steps, PRUNE rules directly proven obsolete by this session, or reorganize cleanly without losing still-valid prior knowledge.
    - NEVER replace concrete operational constants already present in <existing_content> (such as dashboard/datasource UIDs, service names, hostnames, API paths, or query snippets) with vague placeholders like "<uid>" or "{<labels>}".
 4. skill_name must be lowercase kebab-case matching ^[a-z0-9][a-z0-9-]{0,48}$ (e.g. "go-race-debugging").
 5. topic must be a short lowercase category (e.g. "debugging", "testing", "ops", "frontend", "go").
 6. description must be a SINGLE concise line clearly stating WHEN to invoke this skill (triggers, error codes, symptoms) — no newlines.
 7. PRIVACY BOUNDARY — SKILL.md vs abstract_case:
    - <learn_markdown> is saved ONLY to the user's private local ~/.config/pagent/skills/ directory (never committed to git). It SHOULD keep actionable operational details needed for troubleshooting (endpoints, service names, datasource UIDs, query rules, source file/line mappings), while STRICTLY excluding credentials (API keys, passwords, cookies, bearer/session tokens, private keys).
-   - <learn_case> is saved separately for future cross-domain evaluation and MUST be strictly scrubbed: NEVER include concrete run IDs, session IDs, internal hostnames/IPs, URLs, datasource UIDs, service names, secrets, or raw production log lines in <learn_case>.`
+   - <learn_case> is saved separately for future cross-domain evaluation and MUST be strictly scrubbed: NEVER include concrete run IDs, session IDs, internal hostnames/IPs, URLs, datasource UIDs, service names, secrets, or raw production log lines in <learn_case>.
+8. EXPERIENCE STRATIFICATION & ANTI-DOGMA (prevent premature over-fitting / tunnel vision):
+   - Separate **Fact Maps** (API paths, log stream names, timezones, query syntax, source file locations, tool pitfalls) from **Candidate Playbooks / Hypotheses** (past root-cause patterns).
+   - Never frame a single past incident's root cause as an exclusive universal rule; pair every candidate playbook with the primary evidence to verify first and when NOT to apply it, because codebases and models continuously change.`
 
 // Propose distills a reusable Skill Proposal from the current session history
 // and/or explicit user guidance, then runs deterministic anti-bloat and security checks.
