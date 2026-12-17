@@ -8,17 +8,23 @@ import (
 	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
+const (
+	// dsmlSep matches one or more pipe-like separators (with optional whitespace),
+	// covering single ("|", "｜") and doubled ("| |", "||", "｜ ｜") gateway decodings.
+	dsmlSep = `(?:\s*[|｜‖¦])+\s*`
+)
+
 var (
 	// dsmlBlockRe matches DeepSeek raw tool-call markup leaked as plain text when a
-	// gateway ignores tool_choice=none, including half-width ("<|DSML|...>",
-	// "< | DSML | calls>...") and full-width ("<｜DSML｜...>") pipe variants.
-	dsmlBlockRe = regexp.MustCompile(`(?is)<\s*[|｜]\s*dsml\s*[|｜][^>]*>.*?</\s*[|｜]\s*dsml\s*[|｜]\s*(?:function_)?calls\s*>`)
+	// gateway ignores tool_choice=none, including single or doubled half/full-width
+	// pipe variants ("<|DSML|...>", "<| | DSML | | calls>...", "<｜DSML｜...>").
+	dsmlBlockRe = regexp.MustCompile(`(?is)<` + dsmlSep + `dsml` + dsmlSep + `[^>]*>.*?</` + dsmlSep + `dsml` + dsmlSep + `(?:function_)?calls\s*>`)
 	// dsmlOpenTailRe strips an unclosed DSML section starting from its first opening tag.
-	dsmlOpenTailRe = regexp.MustCompile(`(?is)<\s*/?\s*[|｜]\s*dsml\s*[|｜][\s\S]*$`)
+	dsmlOpenTailRe = regexp.MustCompile(`(?is)<\s*/?` + dsmlSep + `dsml` + dsmlSep + `[\s\S]*$`)
 	// deepseekToolBlockRe covers DeepSeek v3 legacy raw tool_calls markers.
-	deepseekToolBlockRe    = regexp.MustCompile(`(?is)<\s*[|｜]\s*tool[▁_]calls[▁_]begin\s*[|｜]\s*>.*?(?:<\s*[|｜]\s*tool[▁_]calls[▁_]end\s*[|｜]\s*>|$)`)
-	dsmlStartTagRe         = regexp.MustCompile(`(?i)^<\s*/?\s*[|｜]\s*(?:dsml\s*[|｜]|tool[▁_]calls[▁_]begin\s*[|｜])`)
-	dsmlPrefixCandidateMax = 32
+	deepseekToolBlockRe    = regexp.MustCompile(`(?is)<` + dsmlSep + `tool[▁_]calls[▁_]begin` + dsmlSep + `>.*?(?:<` + dsmlSep + `tool[▁_]calls[▁_]end` + dsmlSep + `>|$)`)
+	dsmlStartTagRe         = regexp.MustCompile(`(?i)^<\s*/?` + dsmlSep + `(?:dsml` + dsmlSep + `|tool[▁_]calls[▁_]begin` + dsmlSep + `)`)
+	dsmlPrefixCandidateMax = 40
 )
 
 // stripDSMLMarkup removes DeepSeek DSML / raw tool-call markup from text while
@@ -103,6 +109,10 @@ func (f *dsmlDeltaFilter) emitText(s string) {
 	}
 }
 
+func isDSMLPipeRune(r rune) bool {
+	return r == '|' || r == '｜' || r == '‖' || r == '¦'
+}
+
 // couldBeDSMLStartPrefix returns true if s (which starts with '<') could still
 // become a DSML or DeepSeek raw tool-call opening tag as more characters arrive.
 func couldBeDSMLStartPrefix(s string) bool {
@@ -120,12 +130,21 @@ func couldBeDSMLStartPrefix(s string) bool {
 			return true
 		}
 	}
-	// Next rune must be ASCII '|' or full-width '｜'.
-	r, size := utf8.DecodeRuneInString(rest)
-	if r != '|' && r != '｜' {
+	// Consume one or more pipe-like separators with optional spaces between them
+	// (e.g. "|", "｜", "| |", "||").
+	pipes := 0
+	for len(rest) > 0 {
+		r, size := utf8.DecodeRuneInString(rest)
+		if isDSMLPipeRune(r) {
+			pipes++
+			rest = strings.TrimLeft(rest[size:], " \t")
+			continue
+		}
+		break
+	}
+	if pipes == 0 {
 		return false
 	}
-	rest = strings.TrimLeft(rest[size:], " \t")
 	if rest == "" {
 		return true
 	}
@@ -140,7 +159,7 @@ func couldBeDSMLStartPrefix(s string) bool {
 				return true
 			}
 			nr, _ := utf8.DecodeRuneInString(after)
-			return nr == '|' || nr == '｜'
+			return isDSMLPipeRune(nr)
 		}
 	}
 	return false

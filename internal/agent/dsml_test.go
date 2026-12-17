@@ -18,6 +18,12 @@ func TestStripDSMLMarkup(t *testing.T) {
 		wantStrip   bool
 	}{
 		{
+			name:      "doubled spaced ASCII pipe DSML block (actual deepseek-flash relay output)",
+			in:        `<| | DSML | | calls> <| | DSML | | invoke name="exec"> <| | DSML | | parameter name="command" string="true">ls</| | DSML | | parameter> </| | DSML | | invoke> </| | DSML | | calls>`,
+			wantClean: "",
+			wantStrip: true,
+		},
+		{
 			name:      "spaced ASCII pipe DSML block (deepseek-flash relay)",
 			in:        `< | DSML | calls> < | DSML | invoke name="exec"> < | DSML | parameter name="command" string="true">ls</ | DSML | parameter> </ | DSML | invoke> </ | DSML | calls>`,
 			wantClean: "",
@@ -70,9 +76,9 @@ func TestDSMLDeltaFilter_ChunkedStreaming(t *testing.T) {
 	chunks := []string{
 		"结论：a < b 且 <div>ok</div>\n",
 		"<",
-		" | ",
+		"| | ",
 		"DSML",
-		` | calls> < | DSML | invoke name="exec">ls</ | DSML | calls>`,
+		` | | calls> <| | DSML | | invoke name="exec">ls</| | DSML | | calls>`,
 	}
 	for _, c := range chunks {
 		f.OnDelta(provider.StreamDelta{Kind: provider.DeltaText, Text: c})
