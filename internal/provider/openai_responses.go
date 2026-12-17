@@ -93,6 +93,11 @@ func (p *OpenAIResponsesProvider) Complete(ctx context.Context, req TurnRequest)
 		params.Text = responses.ResponseTextConfigParam{}
 		resp, err = p.client.Responses.New(ctx, params)
 	}
+	// 若推理模型 / 中转网关拒绝自定义 temperature，自动去掉后重试（自愈，不中断任务）
+	if err != nil && !param.IsOmitted(params.Temperature) && strings.Contains(err.Error(), "temperature") {
+		params.Temperature = param.Opt[float64]{}
+		resp, err = p.client.Responses.New(ctx, params)
+	}
 	if err != nil {
 		return TurnResponse{}, fmt.Errorf("openai_responses request failed: %w", err)
 	}
@@ -126,6 +131,10 @@ func (p *OpenAIResponsesProvider) completeStreaming(ctx context.Context, params 
 	}
 	if err != nil && (strings.Contains(err.Error(), "reasoning") || strings.Contains(err.Error(), "summary")) {
 		params.Reasoning = shared.ReasoningParam{}
+		resp, err = p.runResponsesStream(ctx, params, req)
+	}
+	if err != nil && !param.IsOmitted(params.Temperature) && strings.Contains(err.Error(), "temperature") {
+		params.Temperature = param.Opt[float64]{}
 		resp, err = p.runResponsesStream(ctx, params, req)
 	}
 	return resp, err
@@ -297,6 +306,9 @@ func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnReque
 	}
 	if req.MaxTokens > 0 {
 		params.MaxOutputTokens = param.NewOpt(int64(req.MaxTokens))
+	}
+	if req.Temperature != nil {
+		params.Temperature = param.NewOpt(*req.Temperature)
 	}
 
 	if len(req.Tools) > 0 {

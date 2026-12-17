@@ -62,11 +62,12 @@ func (c OutputGuardConfig) withDefaults() OutputGuardConfig {
 // ArtifactStore 为单次 Session 管理超长工具输出的落盘文件。
 // 对模型仅暴露不透明 artifact_id（如 art_001_a3f9c2），严禁直接暴露或接受文件路径以防路径穿越。
 type ArtifactStore struct {
-	dir        string
-	persistent bool
-	mu         sync.RWMutex
-	counter    int
-	files      map[string]string // artifact_id -> absolute file path
+	dir         string
+	persistent  bool
+	keepOnClose bool
+	mu          sync.RWMutex
+	counter     int
+	files       map[string]string // artifact_id -> absolute file path
 }
 
 // NewArtifactStore 创建会话级临时落盘目录（Close 时自动清理）。
@@ -124,7 +125,22 @@ func NewPersistentArtifactStore(dir string) (*ArtifactStore, error) {
 
 // Dir 返回临时目录路径（便于调试/日志展示）。
 func (s *ArtifactStore) Dir() string {
+	if s == nil {
+		return ""
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	return s.dir
+}
+
+// SetKeepOnClose 控制 Close 时是否保留落盘目录（eval 模式需保留原始工具输出供 Digester 排查与训练校验）。
+func (s *ArtifactStore) SetKeepOnClose(keep bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.keepOnClose = keep
+	s.mu.Unlock()
 }
 
 // Save 将完整输出写入临时目录，返回不透明 artifact_id。
@@ -215,9 +231,15 @@ func (s *ArtifactStore) ReadLines(artifactID string, startLine, endLine int) (st
 	return b.String(), nil
 }
 
-// Close 清理临时目录；持久化 ArtifactStore（绑定 -session）保留磁盘文件以支持断点续跑。
+// Close 清理临时目录；持久化 ArtifactStore（绑定 -session）与 KeepOnClose 开启时保留磁盘文件。
+// 判定与删除都在写锁内完成，避免与并发的 SetKeepOnClose / Save 交错。
 func (s *ArtifactStore) Close() error {
-	if s == nil || s.dir == "" || s.persistent {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dir == "" || s.persistent || s.keepOnClose {
 		return nil
 	}
 	return os.RemoveAll(s.dir)

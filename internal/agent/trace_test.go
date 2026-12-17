@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -394,6 +395,83 @@ func TestTrace_StepRecordsRequestParamsAndUsage(t *testing.T) {
 	}
 	if second := steps[1]; second.HistoryLen != 3 || second.Usage.CacheRead != 50 {
 		t.Fatalf("step 2 = %+v, want history_len 3 and cache_read 50", second)
+	}
+}
+
+// 显式 0.0 既是发往 Provider 的请求参数，也必须原样落盘到 EventStep（omitempty 不能吞掉指针指向的零值）。
+func TestTrace_StepTemperatureZeroPassedAndPersisted(t *testing.T) {
+	store, path := openTraceStore(t)
+	mp := newMockProvider("mock", "m", provider.TurnResponse{Text: "答"})
+	temperature := 0.0
+	sess, err := NewSession(SessionConfig{Provider: mp, Store: store, Temperature: &temperature})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// NewSession 必须拷贝指针值：调用方之后再改原变量也不能影响会话内请求
+	temperature = 0.9
+	if _, err := sess.RunTurn(context.Background(), "问"); err != nil {
+		t.Fatal(err)
+	}
+	_ = sess.Close()
+
+	if len(mp.requests) != 1 {
+		t.Fatalf("expected 1 provider request, got %d", len(mp.requests))
+	}
+	if got := mp.requests[0].Temperature; got == nil {
+		t.Fatal("provider request temperature = nil, want explicit 0")
+	} else if *got != 0 {
+		t.Fatalf("provider request temperature = %v, want 0", *got)
+	}
+
+	steps := stepTraces(loadAllEvents(t, path))
+	if len(steps) != 1 {
+		t.Fatalf("expected 1 step trace, got %d", len(steps))
+	}
+	if got := steps[0].Temperature; got == nil {
+		t.Fatal("step trace temperature = nil, want explicit 0")
+	} else if *got != 0 {
+		t.Fatalf("step trace temperature = %v, want 0", *got)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"temperature":0`) {
+		t.Fatalf("step event JSONL must record explicit temperature 0, got: %s", raw)
+	}
+}
+
+func TestTrace_StepTemperatureOmittedWhenUnset(t *testing.T) {
+	store, path := openTraceStore(t)
+	mp := newMockProvider("mock", "m", provider.TurnResponse{Text: "答"})
+	sess, err := NewSession(SessionConfig{Provider: mp, Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sess.RunTurn(context.Background(), "问"); err != nil {
+		t.Fatal(err)
+	}
+	_ = sess.Close()
+
+	if len(mp.requests) != 1 {
+		t.Fatalf("expected 1 provider request, got %d", len(mp.requests))
+	}
+	if got := mp.requests[0].Temperature; got != nil {
+		t.Fatalf("provider request temperature = %v, want nil", *got)
+	}
+	steps := stepTraces(loadAllEvents(t, path))
+	if len(steps) != 1 {
+		t.Fatalf("expected 1 step trace, got %d", len(steps))
+	}
+	if steps[0].Temperature != nil {
+		t.Fatalf("step trace temperature = %v, want nil", *steps[0].Temperature)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"temperature"`) {
+		t.Fatalf("step event JSONL must omit temperature when unset, got: %s", raw)
 	}
 }
 

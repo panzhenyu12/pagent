@@ -304,6 +304,11 @@ func buildAnthropicParams(model string, req TurnRequest) (anthropic.MessageNewPa
 	// ThinkingAuto / ""：保持默认（不设置，由模型决定）
 	}
 
+	// Anthropic API 在启用扩展思考时只接受 temperature=1，会拒绝自定义 temperature，故仅在未启用思考时透传。
+	if req.Temperature != nil && params.Thinking.OfEnabled == nil {
+		params.Temperature = param.NewOpt(*req.Temperature)
+	}
+
 	return params, nil
 }
 

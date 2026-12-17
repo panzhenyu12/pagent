@@ -120,6 +120,7 @@ func stepTrace(stepNo int, phase string, p provider.Provider, req provider.TurnR
 		Phase:          phase,
 		Thinking:       string(req.ThinkingLevel),
 		MaxTokens:      req.MaxTokens,
+		Temperature:    req.Temperature,
 		WebSearch:      req.WebSearch,
 		DisableToolUse: req.DisableToolUse,
 		Tools:          toolNamesOf(req.Tools),

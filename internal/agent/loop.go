@@ -494,6 +494,7 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, p
 	}
 	req.MaxTokens = s.maxOutputTokens
 	req.ThinkingLevel = s.ThinkingLevel()
+	req.Temperature = s.temperature
 	// 原生联网搜索：收尾总结（DisableToolUse）时不再搜索，避免熔断后继续产生搜索费用
 	req.WebSearch = s.webSearch.Load() && !req.DisableToolUse
 	resp, err := p.Complete(ctx, req)

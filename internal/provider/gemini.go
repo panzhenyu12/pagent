@@ -268,6 +268,9 @@ func buildGeminiRequest(req TurnRequest) ([]*genai.Content, *genai.GenerateConte
 	if req.MaxTokens > 0 {
 		cfg.MaxOutputTokens = int32(req.MaxTokens)
 	}
+	if req.Temperature != nil {
+		cfg.Temperature = genai.Ptr(float32(*req.Temperature))
+	}
 	if len(req.Tools) > 0 {
 		decls := make([]*genai.FunctionDeclaration, 0, len(req.Tools))
 		for _, spec := range req.Tools {

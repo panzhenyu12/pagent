@@ -260,6 +260,8 @@ type TurnRequest struct {
 	MaxTokens  int               // 可选单次输出上限；<=0 时由 Provider 使用安全默认值
 	JSONSchema *JSONSchemaSpec   // 可选：启用协议级结构化 JSON 输出
 	OnDelta    func(StreamDelta) // 可选流式回调
+	// Temperature 可选采样温度：nil 表示沿用 Provider 默认值；非 nil（含 0.0）表示显式指定。
+	Temperature *float64
 	// ThinkingLevel 控制扩展思考档位；零值（""）等同于 ThinkingAuto，各 provider 保持现有默认行为。
 	ThinkingLevel ThinkingLevel
 }

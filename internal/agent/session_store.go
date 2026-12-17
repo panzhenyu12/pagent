@@ -146,6 +146,7 @@ type StepTrace struct {
 	Phase          string                   `json:"phase,omitempty"` // "loop" | "finish_without_tools"
 	Thinking       string                   `json:"thinking,omitempty"`
 	MaxTokens      int                      `json:"max_tokens,omitempty"`
+	Temperature    *float64                 `json:"temperature,omitempty"` // nil = Provider 默认值；0.0 等显式值照常落盘
 	WebSearch      bool                     `json:"web_search,omitempty"`
 	DisableToolUse bool                     `json:"disable_tool_use,omitempty"`
 	Tools          []string                 `json:"tools,omitempty"` // 有序工具名列表（Prefix Cache 漂移诊断）

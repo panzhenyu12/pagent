@@ -55,6 +55,8 @@ type SessionConfig struct {
 	MaxOutputTokens int
 	// ThinkingLevel 控制扩展思考档位（off/auto/low/medium/high）；零值等同于 auto。
 	ThinkingLevel provider.ThinkingLevel
+	// Temperature 可选采样温度；nil 使用 Provider 默认值，非 nil（含 0.0）显式指定。
+	Temperature *float64
 	// MaxContinuations 是输出被 max_tokens 截断后每次提问最多自动续写的次数（0 取默认值 2，<0 关闭续写）。
 	MaxContinuations int
 	// WebSearch 启用厂商原生联网搜索（仅 OpenAI Responses / Anthropic 生效，其余协议忽略）；可运行中通过 SetWebSearch 切换。
@@ -90,6 +92,7 @@ type Session struct {
 	lastInputTokens  int
 	maxOutputTokens  int
 	thinkingLevel    provider.ThinkingLevel
+	temperature      *float64
 	maxContinuations int
 	harnessFP        string
 	turnSeq          atomic.Uint64
@@ -124,6 +127,11 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 	}
 	s.maxOutputTokens = cfg.MaxOutputTokens
 	s.thinkingLevel = cfg.ThinkingLevel
+	// 拷贝指针值而非直接持有调用方的指针，避免调用方后续修改与回合内读取产生数据竞争
+	if cfg.Temperature != nil {
+		temperature := *cfg.Temperature
+		s.temperature = &temperature
+	}
 	s.harnessFP = cfg.HarnessFingerprint
 	s.webSearch.Store(cfg.WebSearch)
 	switch {

@@ -203,6 +203,9 @@ func buildOpenAIChatParams(model string, req TurnRequest) (openai.ChatCompletion
 	if req.MaxTokens > 0 {
 		params.MaxCompletionTokens = param.NewOpt(int64(req.MaxTokens))
 	}
+	if req.Temperature != nil {
+		params.Temperature = param.NewOpt(*req.Temperature)
+	}
 
 	if len(req.Tools) > 0 {
 		tools := make([]openai.ChatCompletionToolParam, 0, len(req.Tools))

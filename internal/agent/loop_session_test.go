@@ -49,6 +49,10 @@ func (m *mockProvider) Complete(ctx context.Context, req provider.TurnRequest) (
 		JSONSchema:     req.JSONSchema,
 		DisableToolUse: req.DisableToolUse,
 	}
+	if req.Temperature != nil {
+		temperature := *req.Temperature
+		reqCopy.Temperature = &temperature
+	}
 	if len(req.Messages) > 0 {
 		reqCopy.Messages = make([]provider.Message, len(req.Messages))
 		copy(reqCopy.Messages, req.Messages)
