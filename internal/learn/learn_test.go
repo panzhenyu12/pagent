@@ -61,8 +61,8 @@ func TestProposeAndApply_EndToEndWithRoundTripDiscover(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Propose failed: %v", err)
 	}
-	if p.lastReq.JSONSchema == nil || !p.lastReq.DisableToolUse {
-		t.Fatalf("expected JSONSchema + DisableToolUse on learn call")
+	if p.lastReq.JSONSchema != nil || !p.lastReq.DisableToolUse {
+		t.Fatalf("expected DisableToolUse=true and JSONSchema=nil (raw-markdown tagged protocol) on learn call")
 	}
 	if usage.Output != 80 {
 		t.Fatalf("expected usage propagated, got %+v", usage)
@@ -380,5 +380,89 @@ func TestProposeAndApply_StripsDuplicateFrontmatter(t *testing.T) {
 	}
 	if count := strings.Count(string(written), "\n---\n"); count != 1 {
 		t.Fatalf("expected exactly 1 YAML frontmatter closing delimiter, got %d:\n%s", count, string(written))
+	}
+}
+
+func TestPropose_TaggedRawMarkdownWithUnescapedQuotesAndLogQL(t *testing.T) {
+	// Reproduces the exact DeepSeek failure mode: Markdown full of unescaped quotes,
+	// double-encoded JSON logs, regex backslashes, and JS fetch snippets.
+	rawReply := `<learn_meta>
+{"action":"create","skill_name":"gateway-5xx-debug","topic":"ops","description":"Use when nginx/Loki alerts fire on 5xx for LLM gateway paths.","summary":"Captured 5xx relay triage playbook.","skip_reason":""}
+</learn_meta>
+<learn_markdown>
+# Gateway 5xx Debug
+
+1. Query Loki with unescaped quotes and backslashes:
+` + "```" + `logql
+{service_name="api-gateway"} |= "http-err" != "200," |~ "<[45][0-9]{2}"
+` + "```" + `
+2. Double-encoded JSON line example: ` + "`{\\\"status\\\":502,\\\"error\\\":\\\"upstream \\\\\\\"reset\\\\\\\"\\\"}`" + `
+3. JS fetch loop:
+` + "```js" + `
+const res = await fetch("/api/v1/debug?beta=true");
+if (!res.ok) throw new Error("http " + res.status);
+` + "```" + `
+</learn_markdown>
+<learn_case>
+{"pattern":"gateway 5xx triage via access logs and upstream error matching","variables_removed":["hostnames","paths"],"trigger_conditions":["5xx alert on relay path"],"checklist":["filter 5xx in access log","match upstream error"]}
+</learn_case>`
+
+	p := &stubProvider{reply: rawReply}
+	prop, _, err := Propose(context.Background(), p, nil, nil, "save 5xx playbook")
+	if err != nil {
+		t.Fatalf("Propose failed on tagged raw-markdown response: %v", err)
+	}
+	if prop.SkillName != "gateway-5xx-debug" || prop.Action != "create" {
+		t.Fatalf("unexpected proposal: %+v", prop)
+	}
+	if !strings.Contains(prop.MarkdownBody, `|= "http-err" != "200,"`) || !strings.Contains(prop.MarkdownBody, `{\"status\":502`) {
+		t.Fatalf("expected raw quotes/backslashes preserved verbatim in MarkdownBody, got:\n%s", prop.MarkdownBody)
+	}
+	if prop.AbstractCase == nil || len(prop.AbstractCase.Checklist) != 2 {
+		t.Fatalf("expected abstract_case parsed cleanly, got %+v", prop.AbstractCase)
+	}
+}
+
+func TestPropose_FormatRepairRetryAndBrokenCaseGracefulDegrade(t *testing.T) {
+	p := &stubProvider{
+		replies: []string{
+			// Attempt 1: broken JSON (unescaped quote inside markdown_body).
+			`{"action":"create","skill_name":"retry-skill","topic":"ops","description":"Test","summary":"Test","markdown_body":"line with "unescaped" quotes"}`,
+			// Attempt 2: valid tagged blocks, with malformed <learn_case> that should degrade gracefully.
+			`<learn_meta>
+{"action":"create","skill_name":"retry-skill","topic":"ops","description":"Use when testing retry.","summary":"Recovered via tagged format.","skip_reason":""}
+</learn_meta>
+<learn_markdown>
+# Retry Skill
+
+Works even with "quotes" and \backslashes\.
+</learn_markdown>
+<learn_case>
+{broken json here
+</learn_case>`,
+		},
+	}
+
+	prop, usage, err := Propose(context.Background(), p, nil, nil, "remember retry skill")
+	if err != nil {
+		t.Fatalf("Propose should have recovered via format-repair retry, got error: %v", err)
+	}
+	if len(p.reqs) != 2 {
+		t.Fatalf("expected 2 calls (initial + 1 format repair), got %d", len(p.reqs))
+	}
+	if !strings.Contains(p.reqs[1].Messages[0].Content, "Format Repair Reminder") {
+		t.Fatalf("expected retry prompt to contain Format Repair Reminder")
+	}
+	if prop.SkillName != "retry-skill" || !strings.Contains(prop.MarkdownBody, `with "quotes"`) {
+		t.Fatalf("unexpected repaired proposal: %+v", prop)
+	}
+	if prop.AbstractCase != nil {
+		t.Fatalf("expected broken <learn_case> to degrade to nil, got %+v", prop.AbstractCase)
+	}
+	if !strings.Contains(strings.Join(prop.Warnings, "\n"), "abstract_case JSON could not be parsed") {
+		t.Fatalf("expected warning for malformed abstract_case, got %v", prop.Warnings)
+	}
+	if usage.Output != 160 {
+		t.Fatalf("expected combined usage output=160 across retry, got %+v", usage)
 	}
 }

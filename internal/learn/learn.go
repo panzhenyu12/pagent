@@ -103,8 +103,22 @@ func DefaultDirs(overrideSkillsDir string) (skillsDir string, learnedCasesDir st
 const learnSystemPrompt = `You are a senior engineering knowledge distiller for an AI coding agent ("pagent").
 Your job is to distill reusable operational playbooks / debugging SOPs from the provided session history and/or user guidance into a crisp, high-signal SKILL.md.
 
+OUTPUT FORMAT (STRICT — put raw unescaped Markdown inside <learn_markdown>, NEVER escape Markdown inside JSON):
+<learn_meta>
+{"action":"create","skill_name":"kebab-case","topic":"ops","description":"single line trigger","summary":"one line summary","skip_reason":""}
+</learn_meta>
+<learn_markdown>
+# Title
+
+Raw, unescaped Markdown body here (code blocks, quotes, backslashes, LogQL, JSON snippets are all fine as-is).
+Do NOT include YAML frontmatter (--- ... ---). Leave empty if action is "skip".
+</learn_markdown>
+<learn_case>
+{"pattern":"abstract domain-neutral pattern","variables_removed":["..."],"trigger_conditions":["..."],"checklist":["..."]}
+</learn_case>
+
 Rules:
-1. Return STRICT JSON matching the provided schema. No markdown fences or extra prose outside JSON.
+1. Emit ONLY the three tagged blocks above (<learn_meta>, <learn_markdown>, <learn_case>). Keep <learn_meta> and <learn_case> as small, valid JSON objects; keep <learn_markdown> as plain unescaped Markdown.
 2. action:
    - "merge" if an existing skill already covers the same domain/workflow.
    - "create" if this is a distinct reusable workflow.
@@ -118,38 +132,8 @@ Rules:
 5. topic must be a short lowercase category (e.g. "debugging", "testing", "ops", "frontend", "go").
 6. description must be a SINGLE concise line clearly stating WHEN to invoke this skill (triggers, error codes, symptoms) — no newlines.
 7. PRIVACY BOUNDARY — SKILL.md vs abstract_case:
-   - markdown_body is saved ONLY to the user's private local ~/.config/pagent/skills/ directory (never committed to git). It SHOULD keep actionable operational details needed for troubleshooting (endpoints, service names, datasource UIDs, query rules, source file/line mappings), while STRICTLY excluding credentials (API keys, passwords, cookies, bearer/session tokens, private keys).
-   - abstract_case is saved separately for future cross-domain evaluation and MUST be strictly scrubbed: NEVER include concrete run IDs, session IDs, internal hostnames/IPs, URLs, datasource UIDs, service names, secrets, or raw production log lines in abstract_case.`
-
-var learnJSONSchema = &provider.JSONSchemaSpec{
-	Name:   "pagent_learn_proposal",
-	Strict: true,
-	Schema: json.RawMessage(`{
-		"type": "object",
-		"additionalProperties": false,
-		"properties": {
-			"action": {"type": "string", "enum": ["create", "merge", "skip"]},
-			"skill_name": {"type": "string"},
-			"topic": {"type": "string"},
-			"description": {"type": "string"},
-			"summary": {"type": "string"},
-			"markdown_body": {"type": "string"},
-			"skip_reason": {"type": "string"},
-			"abstract_case": {
-				"type": "object",
-				"additionalProperties": false,
-				"properties": {
-					"pattern": {"type": "string"},
-					"variables_removed": {"type": "array", "items": {"type": "string"}},
-					"trigger_conditions": {"type": "array", "items": {"type": "string"}},
-					"checklist": {"type": "array", "items": {"type": "string"}}
-				},
-				"required": ["pattern", "variables_removed", "trigger_conditions", "checklist"]
-			}
-		},
-		"required": ["action", "skill_name", "topic", "description", "summary", "markdown_body", "skip_reason", "abstract_case"]
-	}`),
-}
+   - <learn_markdown> is saved ONLY to the user's private local ~/.config/pagent/skills/ directory (never committed to git). It SHOULD keep actionable operational details needed for troubleshooting (endpoints, service names, datasource UIDs, query rules, source file/line mappings), while STRICTLY excluding credentials (API keys, passwords, cookies, bearer/session tokens, private keys).
+   - <learn_case> is saved separately for future cross-domain evaluation and MUST be strictly scrubbed: NEVER include concrete run IDs, session IDs, internal hostnames/IPs, URLs, datasource UIDs, service names, secrets, or raw production log lines in <learn_case>.`
 
 // Propose distills a reusable Skill Proposal from the current session history
 // and/or explicit user guidance, then runs deterministic anti-bloat and security checks.
@@ -169,21 +153,9 @@ func Propose(
 	}
 
 	userPrompt, includedBodies := buildLearnPrompt(history, existing, guidance, nil)
-	resp, err := p.Complete(ctx, provider.TurnRequest{
-		SystemPrompt:   learnSystemPrompt,
-		Messages:       []provider.Message{{Role: provider.RoleUser, Content: userPrompt}},
-		DisableToolUse: true,
-		MaxTokens:      8192,
-		JSONSchema:     learnJSONSchema,
-	})
+	prop, totalUsage, err := completeAndParseProposal(ctx, p, userPrompt)
 	if err != nil {
-		return nil, provider.NormalizedUsage{}, fmt.Errorf("learn model call failed: %w", err)
-	}
-	totalUsage := resp.Usage
-
-	prop, err := parseProposalJSON(resp.Text)
-	if err != nil {
-		return nil, totalUsage, fmt.Errorf("parse learn proposal: %w", err)
+		return nil, totalUsage, err
 	}
 
 	// Safety net: if the proposal targets an existing skill whose full SKILL.md body
@@ -195,24 +167,55 @@ func Propose(
 			forceInclude := map[string]bool{targetSkill.Name: true}
 			retryPrompt, _ := buildLearnPrompt(history, existing, guidance, forceInclude)
 			retryPrompt += fmt.Sprintf("\n\n## Merge Target Instruction\nYou selected existing skill %q. Perform a lossless incremental merge with <existing_content name=%q> above, preserving all still-valid sections and operational constants.\n", targetSkill.Name, targetSkill.Name)
-			retryResp, retryErr := p.Complete(ctx, provider.TurnRequest{
-				SystemPrompt:   learnSystemPrompt,
-				Messages:       []provider.Message{{Role: provider.RoleUser, Content: retryPrompt}},
-				DisableToolUse: true,
-				MaxTokens:      8192,
-				JSONSchema:     learnJSONSchema,
-			})
-			if retryErr == nil {
-				totalUsage = addUsage(totalUsage, retryResp.Usage)
-				if retryProp, parseErr := parseProposalJSON(retryResp.Text); parseErr == nil {
-					prop = retryProp
-				}
+			retryProp, retryUsage, retryErr := completeAndParseProposal(ctx, p, retryPrompt)
+			totalUsage = addUsage(totalUsage, retryUsage)
+			if retryErr == nil && retryProp != nil {
+				prop = retryProp
 			}
 		}
 	}
 
 	if err := validateAndAnnotate(prop, existing); err != nil {
 		return nil, totalUsage, err
+	}
+	return prop, totalUsage, nil
+}
+
+func completeAndParseProposal(ctx context.Context, p provider.Provider, userPrompt string) (*Proposal, provider.NormalizedUsage, error) {
+	resp, err := p.Complete(ctx, provider.TurnRequest{
+		SystemPrompt:   learnSystemPrompt,
+		Messages:       []provider.Message{{Role: provider.RoleUser, Content: userPrompt}},
+		DisableToolUse: true,
+		MaxTokens:      8192,
+	})
+	if err != nil {
+		return nil, provider.NormalizedUsage{}, fmt.Errorf("learn model call failed: %w", err)
+	}
+	totalUsage := resp.Usage
+
+	prop, parseErr := parseProposalResponse(resp.Text)
+	if parseErr == nil {
+		return prop, totalUsage, nil
+	}
+
+	// One automatic format-repair retry when a weak/relay model returns malformed output.
+	repairPrompt := userPrompt + fmt.Sprintf(
+		"\n\n## Format Repair Reminder\nYour previous output could not be parsed (%v). Respond ONLY with the three blocks <learn_meta>{small JSON}</learn_meta>, <learn_markdown>raw unescaped Markdown</learn_markdown>, and <learn_case>{small JSON}</learn_case>. Do NOT put Markdown inside JSON.\n",
+		parseErr,
+	)
+	retryResp, retryErr := p.Complete(ctx, provider.TurnRequest{
+		SystemPrompt:   learnSystemPrompt,
+		Messages:       []provider.Message{{Role: provider.RoleUser, Content: repairPrompt}},
+		DisableToolUse: true,
+		MaxTokens:      8192,
+	})
+	if retryErr != nil {
+		return nil, totalUsage, fmt.Errorf("parse learn proposal: %w (retry call failed: %v)", parseErr, retryErr)
+	}
+	totalUsage = addUsage(totalUsage, retryResp.Usage)
+	prop, retryParseErr := parseProposalResponse(retryResp.Text)
+	if retryParseErr != nil {
+		return nil, totalUsage, fmt.Errorf("parse learn proposal: %w", retryParseErr)
 	}
 	return prop, totalUsage, nil
 }
@@ -402,12 +405,76 @@ func formatHistoryForLearn(history []provider.Message) string {
 	return b.String()
 }
 
-func parseProposalJSON(raw string) (*Proposal, error) {
-	cleaned := strings.TrimSpace(raw)
-	if cleaned == "" {
+// parseProposalResponse parses either the preferred raw-Markdown tagged envelope
+// (<learn_meta> + <learn_markdown> + <learn_case>) or a legacy single-JSON payload.
+func parseProposalResponse(raw string) (*Proposal, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
 		return nil, fmt.Errorf("empty model response")
 	}
-	// Strip optional markdown code fences if a relay gateway ignored JSONSchema.
+	if metaRaw, ok := extractXMLBlock(trimmed, "learn_meta", false); ok {
+		return parseTaggedProposal(trimmed, metaRaw)
+	}
+	return parseProposalJSON(trimmed)
+}
+
+func parseTaggedProposal(full, metaRaw string) (*Proposal, error) {
+	var prop Proposal
+	metaJSON := cleanJSONFragment(metaRaw)
+	if err := json.Unmarshal([]byte(metaJSON), &prop); err != nil {
+		return nil, fmt.Errorf("invalid <learn_meta> JSON (%w): %.200s", err, metaJSON)
+	}
+
+	if mdBody, ok := extractXMLBlock(full, "learn_markdown", true); ok {
+		prop.MarkdownBody = strings.TrimSpace(mdBody)
+	} else if start := strings.Index(full, "<learn_markdown>"); start >= 0 {
+		// Tolerate missing </learn_markdown> closing tag if <learn_case> follows or EOF.
+		rest := full[start+len("<learn_markdown>"):]
+		if caseStart := strings.Index(rest, "<learn_case>"); caseStart >= 0 {
+			rest = rest[:caseStart]
+		}
+		prop.MarkdownBody = strings.TrimSpace(rest)
+	}
+	if strings.ToLower(strings.TrimSpace(prop.Action)) != "skip" && prop.MarkdownBody == "" {
+		return nil, fmt.Errorf("missing <learn_markdown> block for action %q", prop.Action)
+	}
+
+	if caseRaw, ok := extractXMLBlock(full, "learn_case", false); ok {
+		caseJSON := cleanJSONFragment(caseRaw)
+		if caseJSON != "" {
+			var lc LearnedCase
+			if err := json.Unmarshal([]byte(caseJSON), &lc); err != nil {
+				prop.Warnings = append(prop.Warnings, fmt.Sprintf("abstract_case JSON could not be parsed (%v); skill will still be saved without abstract_case", err))
+			} else {
+				prop.AbstractCase = &lc
+			}
+		}
+	}
+	return &prop, nil
+}
+
+func extractXMLBlock(s, tag string, useLastClose bool) (string, bool) {
+	openTag := "<" + tag + ">"
+	closeTag := "</" + tag + ">"
+	start := strings.Index(s, openTag)
+	if start < 0 {
+		return "", false
+	}
+	rest := s[start+len(openTag):]
+	var end int
+	if useLastClose {
+		end = strings.LastIndex(rest, closeTag)
+	} else {
+		end = strings.Index(rest, closeTag)
+	}
+	if end < 0 {
+		return "", false
+	}
+	return rest[:end], true
+}
+
+func cleanJSONFragment(raw string) string {
+	cleaned := strings.TrimSpace(raw)
 	if strings.HasPrefix(cleaned, "```") {
 		if idx := strings.Index(cleaned, "\n"); idx >= 0 {
 			cleaned = cleaned[idx+1:]
@@ -421,6 +488,14 @@ func parseProposalJSON(raw string) (*Proposal, error) {
 	end := strings.LastIndexByte(cleaned, '}')
 	if start >= 0 && end > start {
 		cleaned = cleaned[start : end+1]
+	}
+	return cleaned
+}
+
+func parseProposalJSON(raw string) (*Proposal, error) {
+	cleaned := cleanJSONFragment(raw)
+	if cleaned == "" {
+		return nil, fmt.Errorf("empty model response")
 	}
 
 	var prop Proposal
