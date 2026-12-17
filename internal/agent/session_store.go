@@ -48,7 +48,7 @@ type Origin string
 const (
 	// OriginUser 是真实用户（或任务指令）输入。
 	OriginUser Origin = "user"
-	// OriginSynthetic 是内核注入的脚手架消息：continuationPrompt、guardStopNoticeFmt。
+	// OriginSynthetic 是内核注入的脚手架消息：目前只有 continuationPrompt。
 	OriginSynthetic Origin = "synthetic"
 	// OriginCompaction 是 Compact() 生成的 [Conversation Summary] 摘要对。
 	OriginCompaction Origin = "compaction"
@@ -62,7 +62,7 @@ type OriginSubtype string
 const (
 	SubtypeNone           OriginSubtype = ""
 	SubtypeContinuation   OriginSubtype = "continuation"    // max_tokens 截断后的自动续写指令
-	SubtypeGuardStop      OriginSubtype = "guard_stop"      // 步数/预算熔断后的无工具收尾指令
+	SubtypeGuardStop      OriginSubtype = "guard_stop"      // 旧版本写入的熔断收尾通知；已不再产生，回放时丢弃
 	SubtypeCompaction     OriginSubtype = "compaction"      // 压缩摘要
 	SubtypeBeforeComplete OriginSubtype = "before_complete" // 预留给 L2 BeforeComplete 钩子
 )
@@ -386,12 +386,19 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 				sessionID = ev.SessionID
 			}
 		case EventMessage:
-			if ev.Message != nil {
-				if ev.Message.Role != provider.RoleTool {
-					history = healDanglingToolCalls(history)
-				}
-				history = append(history, *ev.Message)
+			if ev.Message == nil {
+				continue
 			}
+			// 旧版本在熔断收尾时往 history 追加过 "[SYSTEM NOTICE: ... Tool use is now disabled]"，
+			// 之后每一轮模型都照做、不再调用工具。现在熔断只由代码收口，不再产生这条消息；
+			// 这里按 origin 标签把历史文件里的残留通知摘掉，让被污染的会话续跑时恢复工具能力。
+			if ev.Origin == OriginSynthetic && ev.OriginSubtype == SubtypeGuardStop {
+				continue
+			}
+			if ev.Message.Role != provider.RoleTool {
+				history = healDanglingToolCalls(history)
+			}
+			history = append(history, *ev.Message)
 		case EventUsage:
 			if ev.Usage != nil {
 				totalUsage = totalUsage.Add(*ev.Usage)

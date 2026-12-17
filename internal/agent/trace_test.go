@@ -186,13 +186,16 @@ func TestTrace_ContinuationTaggedSynthetic(t *testing.T) {
 	}
 }
 
-func TestTrace_GuardStopNoticeTaggedSynthetic(t *testing.T) {
+func TestTrace_GuardStopInjectsNoNoticeAndNextTurnKeepsTools(t *testing.T) {
 	store, path := openTraceStore(t)
 	reg := newEchoRegistry(t, tool.RiskReadOnly)
 	mp := newMockProvider("mock", "m",
 		provider.TurnResponse{StopReason: provider.StopToolUse, ToolCalls: []provider.ToolCall{{ID: "c1", Name: "echo", Arguments: json.RawMessage(`{"n":1}`)}}},
 		provider.TurnResponse{StopReason: provider.StopToolUse, ToolCalls: []provider.ToolCall{{ID: "c2", Name: "echo", Arguments: json.RawMessage(`{"n":2}`)}}},
 		provider.TurnResponse{StopReason: provider.StopEndTurn, Text: "总结"},
+		// 第二轮：预算与步数全新，模型必须能再次发起工具调用
+		provider.TurnResponse{StopReason: provider.StopToolUse, ToolCalls: []provider.ToolCall{{ID: "c3", Name: "echo", Arguments: json.RawMessage(`{"n":3}`)}}},
+		provider.TurnResponse{StopReason: provider.StopEndTurn, Text: "第二轮答"},
 	)
 	sess, err := NewSession(SessionConfig{Provider: mp, Registry: reg, Store: store, GuardConfig: LoopGuardConfig{MaxSteps: 2}})
 	if err != nil {
@@ -205,20 +208,22 @@ func TestTrace_GuardStopNoticeTaggedSynthetic(t *testing.T) {
 	if !res.StoppedByGuard {
 		t.Fatal("expected guard stop")
 	}
-	_ = sess.Close()
 
+	// 回归：熔断曾往 history 追加 "[SYSTEM NOTICE: ... Tool use is now disabled]"，之后每一轮模型都
+	// 照做、不再调用工具。熔断必须只由代码收口（tool_choice=none + 退出循环），不得污染上下文。
 	events := loadAllEvents(t, path)
 	msgs := messageEventsOf(events)
-	// user / asst(c1) / tool / asst(c2) / tool / guard-notice / asst(final)
-	if len(msgs) != 7 {
-		t.Fatalf("expected 7 message events, got %d", len(msgs))
+	// user / asst(c1) / tool / asst(c2) / tool / asst(final)
+	if len(msgs) != 6 {
+		t.Fatalf("expected 6 message events, got %d", len(msgs))
 	}
-	notice := msgs[5]
-	if !strings.Contains(notice.Message.Content, "Tool use is now disabled") {
-		t.Fatalf("expected guard notice at index 5, got %+v", notice.Message)
-	}
-	if notice.Origin != OriginSynthetic || notice.OriginSubtype != SubtypeGuardStop {
-		t.Fatalf("guard notice tag = %q/%q, want synthetic/guard_stop", notice.Origin, notice.OriginSubtype)
+	for i, ev := range msgs {
+		if strings.Contains(ev.Message.Content, "Tool use is now disabled") {
+			t.Fatalf("guard stop must not write a notice into the session, found at message %d", i)
+		}
+		if ev.Origin == OriginSynthetic || ev.OriginSubtype == SubtypeGuardStop {
+			t.Fatalf("message %d carries synthetic/guard_stop tag %q/%q", i, ev.Origin, ev.OriginSubtype)
+		}
 	}
 
 	turn := findTurn(t, events)
@@ -240,6 +245,40 @@ func TestTrace_GuardStopNoticeTaggedSynthetic(t *testing.T) {
 	}
 	if len(last.Tools) != 1 || last.Tools[0] != "echo" {
 		t.Fatalf("final step tools = %v, want [echo] (declarations kept)", last.Tools)
+	}
+
+	// 下一轮：历史里没有那条通知，工具能力必须恢复。
+	res2, err := sess.RunTurn(context.Background(), "再查一次")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res2.StoppedByGuard {
+		t.Fatal("second turn must not be stopped by guard")
+	}
+	if res2.Answer != "第二轮答" {
+		t.Fatalf("second turn answer = %q, want 第二轮答", res2.Answer)
+	}
+	_ = sess.Close()
+
+	all := loadAllEvents(t, path)
+	for i, ev := range messageEventsOf(all) {
+		if strings.Contains(ev.Message.Content, "Tool use is now disabled") {
+			t.Fatalf("notice leaked into message event %d", i)
+		}
+	}
+	// 第二轮确实执行了工具：c3 的结果在 history 里
+	var sawC3 bool
+	for _, ev := range messageEventsOf(all) {
+		if ev.Message.Role == provider.RoleTool {
+			for _, tr := range ev.Message.ToolResults {
+				if tr.CallID == "c3" && !tr.IsError {
+					sawC3 = true
+				}
+			}
+		}
+	}
+	if !sawC3 {
+		t.Fatal("second turn did not execute tool call c3; tools were still disabled after guard stop")
 	}
 }
 
@@ -792,6 +831,34 @@ func TestTrace_LegacyEventsStillReplay(t *testing.T) {
 	}
 	if usage.UncachedInput != 7 || usage.Output != 3 {
 		t.Fatalf("legacy usage = %+v", usage)
+	}
+}
+
+func TestTrace_LegacyGuardStopNoticeDroppedOnReplay(t *testing.T) {
+	// 旧版本把熔断通知当普通消息写进了 history。续跑这类会话时必须按 origin 标签摘掉它，
+	// 否则之后的每一轮模型都会认为工具已被禁用。
+	events := []SessionEvent{
+		{Type: EventMessage, Message: &provider.Message{Role: provider.RoleUser, Content: "问"}, Origin: OriginUser},
+		{Type: EventMessage, Message: &provider.Message{Role: provider.RoleAssistant, Content: "查过了"}},
+		{
+			Type:          EventMessage,
+			Message:       &provider.Message{Role: provider.RoleUser, Content: "[SYSTEM NOTICE: max steps reached (2/2). Tool use is now disabled. ...]"},
+			Origin:        OriginSynthetic,
+			OriginSubtype: SubtypeGuardStop,
+		},
+		{Type: EventMessage, Message: &provider.Message{Role: provider.RoleAssistant, Content: "总结"}},
+	}
+	_, history, _ := ReplaySessionEvents(events)
+	if len(history) != 3 {
+		t.Fatalf("replayed history = %d messages, want 3 (notice dropped): %+v", len(history), history)
+	}
+	for i, msg := range history {
+		if strings.Contains(msg.Content, "Tool use is now disabled") {
+			t.Fatalf("legacy guard notice survived replay at %d", i)
+		}
+	}
+	if history[2].Role != provider.RoleAssistant || history[2].Content != "总结" {
+		t.Fatalf("history tail = %+v, want the final assistant answer", history[2])
 	}
 }
 

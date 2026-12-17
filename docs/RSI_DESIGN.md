@@ -200,7 +200,7 @@ type Pipeline interface {
 2. **“模型所见”与“原始保真”双轨存储**：Trace 记录经 `OutputGuard` + Hook 处理后的模型可见预览及 `artifact_id`；`ArtifactStore` 为 eval 模式提供 `KeepOnClose` 开关，完整保留原始工具输出供 Digester 排查与训练校验。
 3. **消息来源打标（`origin`，防脚手架污染）**：
    - `"user"`：真实用户 / 任务指令；
-   - `"synthetic"`：内核 `continuationPrompt`、`guardStopNoticeFmt` 注入消息；
+   - `"synthetic"`：内核 `continuationPrompt` 注入消息（熔断收尾提示词改为瞬态附加在收尾请求末尾，不写入 history/JSONL，并配 DSML 过滤与纯文本总结重试，避免污染后续轮次）；
    - `"hook"`：L2 `BeforeModelCall` / `BeforeComplete` 注入指令；
    - `"compaction"`：`Compact()` 生成的 `[Conversation Summary]` 摘要对。
    > 导出 SFT / Context Distillation 集时可一键剥离或筛选，绝不与真实对话混淆。

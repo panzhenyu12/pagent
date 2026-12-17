@@ -285,15 +285,36 @@ func TestRunTurn_GuardTriggersFinishWithoutToolsWithIntactPairing(t *testing.T) 
 		t.Fatalf("finishWithoutTools must not rewrite SystemPrompt (breaks prefix cache), got %q", finalReq.SystemPrompt)
 	}
 
-	// 关键断言 2：收尾指令以 user 消息追加在配对完整的 RoleTool 之后（c2 已有结果，绝无孤儿 tool_call）
+	// 关键断言 2：收尾请求的最后一条消息是配对完整的 RoleTool（c2 已有结果，绝无孤儿 tool_call），
+	// 熔断不向请求注入任何提示词——停止调用工具只由 DisableToolUse（tool_choice=none）保证。
+	// 收尾请求末尾必须是瞬态收尾指令（仅发给本次模型调用，绝不写进 canonical history），
+	// 前面紧邻已配对的 c2 RoleTool，且保留 Tools 声明以命中 Prefix Cache。
 	n := len(finalReq.Messages)
-	notice := finalReq.Messages[n-1]
-	if notice.Role != provider.RoleUser || !strings.Contains(notice.Content, "Tool use is now disabled") {
-		t.Fatalf("expected guard-stop notice as last user message, got %+v", notice)
+	if n < 2 {
+		t.Fatalf("expected at least 2 messages in final finish request, got %d", n)
 	}
 	lastTool := finalReq.Messages[n-2]
 	if lastTool.Role != provider.RoleTool || len(lastTool.ToolResults) != 1 || lastTool.ToolResults[0].CallID != "c2" {
-		t.Fatalf("expected paired RoleTool for c2 before finishWithoutTools, got %+v", lastTool)
+		t.Fatalf("expected paired RoleTool for c2 before ephemeral guard notice, got %+v", lastTool)
+	}
+	ephemeral := finalReq.Messages[n-1]
+	if ephemeral.Role != provider.RoleUser || !strings.Contains(ephemeral.Content, "Tool execution is paused") {
+		t.Fatalf("expected ephemeral guard-stop user notice at tail of finalReq, got %+v", ephemeral)
+	}
+	// 关键不变量：瞬态收尾指令绝不写入 sess.History()，防止污染后续轮次。
+	hist := sess.History()
+	for i, msg := range hist {
+		if strings.Contains(msg.Content, "Tool execution is paused") || strings.Contains(msg.Content, "Tool use is now disabled") {
+			t.Fatalf("guard stop notice leaked into canonical history at index %d: %+v", i, msg)
+		}
+	}
+	if got, want := len(finalReq.Messages)-1, len(hist)-1; got != want {
+		t.Fatalf("final request base messages = %d, want %d (canonical history before reply)", got, want)
+	}
+	for i := 0; i < len(finalReq.Messages)-1; i++ {
+		if finalReq.Messages[i].Role != hist[i].Role || finalReq.Messages[i].Content != hist[i].Content {
+			t.Fatalf("final request message %d = %s/%q, want canonical history %s/%q", i, finalReq.Messages[i].Role, finalReq.Messages[i].Content, hist[i].Role, hist[i].Content)
+		}
 	}
 }
 

@@ -177,10 +177,10 @@ Anthropic 的 `pause_turn` 也映射到 `StopMaxTokens` 触发相同路径。
 | 字段 | 取值 | 含义 |
 |------|------|------|
 | `origin` | `user` | 真实用户输入 |
-| | `synthetic` | 内核注入的脚手架消息（`continuationPrompt`、`guardStopNoticeFmt`） |
+| | `synthetic` | 内核注入的脚手架消息（目前只有 `continuationPrompt`） |
 | | `compaction` | `Compact()` 生成的摘要对 |
 | | `hook` | 预留给 L2 钩子注入的消息 |
-| `origin_subtype` | `continuation` / `guard_stop` / `compaction` / `before_complete` | 细分脚手架触发原因 |
+| `origin_subtype` | `continuation` / `compaction` / `before_complete` | 细分脚手架触发原因；`guard_stop` 只用于识别并丢弃旧版本写入的熔断通知 |
 | `tool_results[].outcome` | `executed` / `guard_blocked` / `user_denied` / `ai_denied` / `readonly_denied` / `canceled` | 每条 ToolResult 的处置来源 |
 
 模型输出与工具结果消息不带 `origin`（零值即未标注）；旧文件没有这些字段时

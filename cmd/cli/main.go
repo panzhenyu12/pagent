@@ -32,7 +32,7 @@ func main() {
 		sessionPath  = flag.String("session", "", "optional JSONL file path for append-only session persistence & resume")
 		envPath      = flag.String("env", ".env", "path to .env file")
 		harnessDir   = flag.String("harness", "", "explicit harness directory overriding embedded defaults (system_prompt.md + config.json)")
-		maxSteps     = flag.Int("max-steps", 50, "max model steps per user turn")
+		maxSteps     = flag.Int("max-steps", 150, "max model steps per user turn")
 		budget       = flag.Float64("budget", 5_000_000, "max weighted token budget per turn")
 		maxRepeat    = flag.Int("max-repeat", 4, "max identical tool calls per turn before LoopGuard blocks")
 		maxTokens    = flag.Int("max-tokens", 0, "max output tokens per model call (0 = provider default, e.g. 8192 for claude)")

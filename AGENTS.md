@@ -12,7 +12,7 @@
 - **Prefix Cache Stability**: Never iterate Go `map` directly when building LLM tool specs, skill prompt sections, or MCP tool registrations — always sort or maintain explicit slice order.
 
 ## Guard Defaults & Local Install Workflow
-- Keep personal-use CLI guard defaults generous (`max_steps 50`, `max_weighted_budget 5000000`, `max_repeat_calls 4`) so multi-file refactors do not prematurely trigger `guard_stop`. These defaults now live in `harness/config.json` (the single source of truth, embedded into the binary); `-max-steps` / `-budget` / `-max-repeat` override them per run, and a present-but-broken harness file must fail closed rather than silently fall back.
+- Keep personal-use CLI guard defaults generous (`max_steps 150`, `max_weighted_budget 5000000`, `max_repeat_calls 4`) so multi-file refactors do not prematurely trigger `guard_stop`. These defaults now live in `harness/config.json` (the single source of truth, embedded into the binary); `-max-steps` / `-budget` / `-max-repeat` override them per run, and a present-but-broken harness file must fail closed rather than silently fall back.
 - Local `$PATH` includes `~/.local/bin` (not `~/go/bin`). After modifying `pagent`, install binaries and verify:
   - `go vet ./... && go test -race -count=1 ./...`
   - `go build -o ./bin/pagent ./cmd/cli && go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server`

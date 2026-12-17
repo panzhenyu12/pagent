@@ -280,20 +280,29 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 const (
 	phaseLoop   = "loop"
 	phaseFinish = "finish_without_tools"
+
+	// guardStopNoticeFmt 是熔断收尾时临时追加给模型的一次性 user 指令。
+	// 关键不变量：该消息仅附加在本次收尾请求的 req.Messages 末尾，绝不写入 s.history 或 JSONL，
+	// 既保持 system + tools + 历史前缀不变（Prefix Cache 命中）、让模型明确输出纯文本总结，
+	// 又彻底避免残留指令污染后续轮次的工具调用能力。
+	guardStopNoticeFmt = "[SYSTEM NOTICE: %s. Tool execution is paused for this final summary step. " +
+		"Do NOT call any tools or emit any tool-call/DSML markup. " +
+		"Write a clear, structured final answer for the user based strictly on the evidence already gathered so far, " +
+		"and briefly note any remaining open questions or next steps.]"
+
+	guardPlainSummarySystemPrompt = "You are a helpful engineering assistant summarizing work already performed. " +
+		"Tool use is unavailable. Respond ONLY in clear, structured plain text/Markdown for the user. " +
+		"Never output tool-call syntax or DSML markup."
+
+	maxGuardSummaryTranscriptBytes = 80_000
 )
 
-// guardStopNoticeFmt 是熔断收尾时追加的一次性 user 指令。
-// 以 user 消息而非改写 SystemPrompt 的方式注入：system + tools 前缀保持字节级不变，Prefix Cache 与
-// Responses previous_response_id 续接都不会因收尾而失效。
-const guardStopNoticeFmt = "[SYSTEM NOTICE: %s. Tool use is now disabled. " +
-	"Write the final answer for the user in plain prose, strictly from the information already gathered, " +
-	"and note any remaining gaps concisely. Do NOT emit any tool-call syntax or markup.]"
-
-// finishWithoutTools 在触发步数/预算熔断后，禁用工具调用（保留工具声明 + tool_choice=none）并追加一次性收尾指令，
-// 强制模型基于已收集信息输出最终纯文本总结；若总结被 max_tokens 截断，自动续写至多 maxContinuations 次。
-//
-// 为什么不直接摘掉 Tools：历史中已有大量工具调用，若本次请求不再声明工具，部分模型/网关（如 DeepSeek 的
-// Anthropic 兼容端点）会把原生工具调用标记（DSML）当正文吐出，导致最终回答变成一堆无法执行的调用语法。
+// finishWithoutTools 在触发步数/预算熔断后收口：
+//  1. 保留工具声明 + tool_choice=none，并在本次请求的 Messages 末尾附加瞬态收尾指令（不进 history/JSONL），
+//     让模型基于已收集信息输出最终纯文本总结；
+//  2. 流式与结果双层过滤 DSML 标记（防部分 DeepSeek 中转网关无视 tool_choice=none 把原始工具调用当正文吐出）；
+//  3. 若清洗 DSML 后未剩有效正文，自动降级重试 1 次无 Tools 纯文本摘要请求，确保由 AI 产出真实总结；
+//  4. 仅在重试仍无有效文本时，由代码输出明确兜底说明，绝不留空或落盘 DSML。
 func (s *Session) finishWithoutTools(
 	ctx context.Context,
 	guard *LoopGuard,
@@ -317,13 +326,8 @@ func (s *Session) finishWithoutTools(
 		return TurnResult{}, err
 	}
 
-	if err := s.appendTaggedMessage(provider.NewUserMessage(fmt.Sprintf(guardStopNoticeFmt, reason)), messageTag{
-		origin:        OriginSynthetic,
-		originSubtype: SubtypeGuardStop,
-	}); err != nil {
-		return fail(err)
-	}
 	toolSpecs := s.registry.Specs()
+	ephemeralNotice := provider.NewUserMessage(fmt.Sprintf(guardStopNoticeFmt, reason))
 
 	var answer strings.Builder
 	truncated := false
@@ -333,18 +337,64 @@ func (s *Session) finishWithoutTools(
 		if attempt > 0 {
 			label = fmt.Sprintf("continuing truncated final answer (%s)", s.provider.Model())
 		}
+
+		reqMsgs := s.History()
+		if attempt == 0 {
+			reqMsgs = append(reqMsgs, ephemeralNotice)
+		}
+
+		filter := newDSMLDeltaFilter(s.onDelta)
 		resp, err := s.callModel(ctx, guard, stepNo, phaseFinish, label, provider.TurnRequest{
 			SystemPrompt:   s.SystemPrompt(),
-			Messages:       s.History(),
+			Messages:       reqMsgs,
 			Tools:          toolSpecs,
 			DisableToolUse: true,
+			OnDelta:        filter.OnDelta,
 		})
+		filter.Flush()
 		if err != nil {
 			return fail(fmt.Errorf("finishWithoutTools failed (%s): %w", reason, err))
 		}
 
-		// 收尾响应只保留纯文本；即便网关无视 tool_choice=none 返回了工具调用也一律丢弃，避免悬挂未配对调用
+		// 收尾响应只保留纯文本；即便网关无视 tool_choice=none 返回了工具调用或 DSML 标记也一律清除。
 		resp.ToolCalls = nil
+		cleaned, _ := stripDSMLMarkup(resp.Text)
+		resp.Text = cleaned
+
+		// 若首轮收尾仅吐出 DSML / 空正文（或被清空的工具调用），不敷衍报错，
+		// 而是自动降级为 1 次无 Tools、无 RoleTool 的纯文本总结请求，让 AI 真正总结已查到的进展。
+		if attempt == 0 && strings.TrimSpace(resp.Text) == "" {
+			retryStep := guard.Stats().Steps + 1
+			retryFilter := newDSMLDeltaFilter(s.onDelta)
+			retryResp, retryErr := s.callModel(ctx, guard, retryStep, phaseFinish,
+				fmt.Sprintf("retrying plain-text final summary (%s)", s.provider.Model()),
+				provider.TurnRequest{
+					SystemPrompt:   guardPlainSummarySystemPrompt,
+					Messages:       []provider.Message{provider.NewUserMessage(formatGuardPlainSummaryPrompt(s.History(), reason))},
+					Tools:          nil,
+					DisableToolUse: true,
+					OnDelta:        retryFilter.OnDelta,
+				},
+			)
+			retryFilter.Flush()
+			if retryErr == nil {
+				retryClean, _ := stripDSMLMarkup(retryResp.Text)
+				if strings.TrimSpace(retryClean) != "" {
+					retryResp.ToolCalls = nil
+					retryResp.Text = retryClean
+					resp = retryResp
+				}
+			}
+		}
+
+		if attempt == 0 && strings.TrimSpace(resp.Text) == "" {
+			fallback := fmt.Sprintf("已触发护栏熔断（%s），模型在收尾阶段未能输出有效文字总结；已收集的上下文仍保留在当前会话中，你可以直接发送「总结以上排查结论」继续。", reason)
+			resp.Text = fallback
+			if s.onDelta != nil {
+				s.onDelta(provider.StreamDelta{Kind: provider.DeltaText, Text: fallback})
+			}
+		}
+
 		if err := s.appendMessage(provider.NewAssistantMessage(resp)); err != nil {
 			return fail(err)
 		}
@@ -401,6 +451,31 @@ func (s *Session) finishWithoutTools(
 	}, nil
 }
 
+// formatGuardPlainSummaryPrompt renders the current canonical history as a bounded
+// plain-text transcript (no tool_calls / role:tool messages) for the fallback
+// plain-text summary retry when a gateway ignores tool_choice=none and emits DSML.
+func formatGuardPlainSummaryPrompt(history []provider.Message, reason string) string {
+	transcript := formatHistoryForCompaction(history)
+	if len(transcript) > maxGuardSummaryTranscriptBytes {
+		// Keep the opening user request + the most recent findings within budget.
+		headBudget := 8_000
+		tailBudget := maxGuardSummaryTranscriptBytes - headBudget - 128
+		head := truncateHeadUTF8(transcript, headBudget)
+		tail := truncateTailUTF8(transcript, tailBudget)
+		transcript = head + "\n\n...(middle steps omitted for summary budget)...\n\n" + tail
+	}
+	return fmt.Sprintf(
+		"The previous investigation stopped due to guard stop (%s). "+
+			"Based ONLY on the conversation transcript below, write a clear, structured final summary in the user's language covering:\n"+
+			"1. Key findings and confirmed facts/root causes (with concrete evidence).\n"+
+			"2. Actions already taken or verified.\n"+
+			"3. Remaining open questions or recommended next steps.\n"+
+			"Do NOT call any tools or emit any tool-call/DSML markup.\n\n"+
+			"--- Transcript ---\n%s",
+		reason, transcript,
+	)
+}
+
 // callModel 发起单步模型调用：发出 step_start/step_done 事件、注入流式回调与输出上限，并记账 Usage。
 // 用量通过 EventStep 落盘（携带请求参数与 stop_reason），与 EventUsage 互斥，避免重放时重复记账。
 func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, phase, label string, req provider.TurnRequest) (provider.TurnResponse, error) {
@@ -414,7 +489,9 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, p
 		Message:  label,
 	})
 
-	req.OnDelta = s.onDelta
+	if req.OnDelta == nil {
+		req.OnDelta = s.onDelta
+	}
 	req.MaxTokens = s.maxOutputTokens
 	req.ThinkingLevel = s.ThinkingLevel()
 	// 原生联网搜索：收尾总结（DisableToolUse）时不再搜索，避免熔断后继续产生搜索费用

@@ -174,3 +174,14 @@ func truncateHeadUTF8(s string, maxBytes int) string {
 	}
 	return s[:cut]
 }
+
+func truncateTailUTF8(s string, maxBytes int) string {
+	if maxBytes <= 0 || len(s) <= maxBytes {
+		return s
+	}
+	start := len(s) - maxBytes
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return s[start:]
+}

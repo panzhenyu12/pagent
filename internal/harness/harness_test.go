@@ -38,8 +38,8 @@ func TestLoadEmbedded_Defaults(t *testing.T) {
 	if cfg.Guard.MaxWeightedBudget == nil || *cfg.Guard.MaxWeightedBudget != 5_000_000 {
 		t.Errorf("guard.max_weighted_budget want 5000000")
 	}
-	if cfg.Guard.MaxSteps == nil || *cfg.Guard.MaxSteps != 50 {
-		t.Errorf("guard.max_steps want 50")
+	if cfg.Guard.MaxSteps == nil || *cfg.Guard.MaxSteps != 150 {
+		t.Errorf("guard.max_steps want 150")
 	}
 	if cfg.Guard.MaxRepeatCalls == nil || *cfg.Guard.MaxRepeatCalls != 4 {
 		t.Errorf("guard.max_repeat_calls want 4")
@@ -252,8 +252,8 @@ func TestLoadDir_PartialConfigMergesEmbeddedDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDir: %v", err)
 	}
-	if h.Config.Guard.MaxSteps == nil || *h.Config.Guard.MaxSteps != 50 {
-		t.Fatalf("expected merged embedded guard.max_steps=50, got %v", h.Config.Guard.MaxSteps)
+	if h.Config.Guard.MaxSteps == nil || *h.Config.Guard.MaxSteps != 150 {
+		t.Fatalf("expected merged embedded guard.max_steps=150, got %v", h.Config.Guard.MaxSteps)
 	}
 	if h.Config.Compaction.KeepRecentMessages == nil || *h.Config.Compaction.KeepRecentMessages != 8 {
 		t.Fatalf("expected merged embedded keep_recent_messages=8, got %v", h.Config.Compaction.KeepRecentMessages)

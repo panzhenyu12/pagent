@@ -6,7 +6,7 @@
   "max_continuations": null,
   "tool_timeout_seconds": 30,
   "guard": {
-    "max_steps": 50,
+    "max_steps": 150,
     "max_weighted_budget": 5000000,
     "max_repeat_calls": 4
   },
