@@ -88,6 +88,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M3a 自动筛选](docs/M3a.md) 提供离线判定、历史账本和故障重测。构建 `go build -o ./bin/rsi ./cmd/rsi` 后运行 `python3 -B eval/replay_selection.py`，可离线复算前三轮实验。10 组对照中只有 RSI 02 通过筛选。
 
+[M3b 自动演化](docs/M3b.md) 用 `rsi run` 在独立工作树中完成分析、提案、审查、修订、评测和有条件的本地快进。首轮专项集从 12/18 提高至 14/18，加权用量下降 14.62%，通过降本筛选。运行 `python3 -B eval/replay_m3b.py` 可离线复算。启动新一轮会调用真实模型。
+
 ### 4. 单次非交互实测示例（完整保留 `-p` 一次性命令）
 ```bash
 ./bin/pagent -provider responses -root . -skills skills -mcp mcp.example.json \

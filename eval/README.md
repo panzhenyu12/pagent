@@ -6,6 +6,8 @@
 
 ## 后续实验
 
+[M3b 首轮自动演化](../docs/M3b.md) 记录提案修订、专项筛选和留出审计。用 `python3 -B eval/replay_m3b.py` 重算通过率与 Token 用量，追加 `--verify-runs` 核对本地轨迹。
+
 [M3a 筛选回放](../docs/M3a.md) 用 10 组对照检验晋级条件。运行 `python3 -B eval/replay_selection.py` 使用仓库内的脱敏快照，加 `--verify-runs` 可额外核对本地原始记录。
 
 [RSI 03 收尾复核](review-experiment.md) 对比两版 `BeforeComplete` 的纠错、误改与 Token 开销。另有三道独立时序迁移题。候选保留在实验目录，未改变默认行为。

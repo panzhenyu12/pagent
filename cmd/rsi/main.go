@@ -33,6 +33,8 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		return fmt.Errorf("missing subcommand")
 	}
 	switch args[0] {
+	case "run", "heldout":
+		return runEvolution(ctx, args[0], args[1:], stdout, stderr)
 	case "lint":
 		fs := flag.NewFlagSet("lint", flag.ContinueOnError)
 		root := fs.String("root", ".", "pagent repository root")
@@ -74,7 +76,9 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|reevaluate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <run|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|reevaluate> [flags]")
+	fmt.Fprintln(w, "  run        Run or resume one isolated evolution round (uses models)")
+	fmt.Fprintln(w, "  heldout    Show sealed audit totals for a screened candidate")
 	fmt.Fprintln(w, "  readjudicate  Score paired trial files offline, optionally record a decision")
 	fmt.Fprintln(w, "  status        Show local selection history and next-round budget")
 	fmt.Fprintln(w, "  reevaluate    Retry infrastructure failures only (uses model, new output directory)")

@@ -1,0 +1,126 @@
+package rsi
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/panzhenyu12/pagent/eval/prompts"
+	"github.com/panzhenyu12/pagent/internal/provider"
+)
+
+type analysis struct {
+	Cluster    string `json:"cluster"`
+	Failures   string `json:"failure_modes"`
+	Success    string `json:"success_habits"`
+	Efficiency string `json:"efficiency"`
+}
+type mentorCall struct {
+	InputHash string                   `json:"input_hash"`
+	Model     string                   `json:"model"`
+	Usage     provider.NormalizedUsage `json:"usage"`
+	Text      string                   `json:"text"`
+}
+
+func strictJSON(b []byte, value any) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(value); err != nil {
+		return err
+	}
+	if dec.Decode(new(any)) != io.EOF {
+		return fmt.Errorf("trailing input")
+	}
+	return nil
+}
+func missing(fields ...string) bool {
+	for _, f := range fields {
+		if strings.TrimSpace(f) == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// Each role gets a fresh, tool-free request. Cache only the final JSON and
+// provider usage, never the reasoning stream. A changed input invalidates reuse.
+func (r *round) ask(ctx context.Context, stage, instructions string, data, dst any) error {
+	input, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	if err = r.check(ctx, 50000); err != nil {
+		return err
+	}
+	sys := prompts.Skill + "\n" + instructions
+	hash := fmt.Sprintf("%x", sha256.Sum256(append([]byte(sys+"\n"), input...)))
+	name := filepath.Join(r.dir, stage+".json")
+	m := r.mentor
+	model := m.Name() + ":" + m.Model()
+	var call mentorCall
+	buf, err := os.ReadFile(name)
+	if os.IsNotExist(err) {
+		r.progress(stage)
+		c, cancel := context.WithTimeout(ctx, 120*time.Second)
+		defer cancel()
+		resp, e := m.Complete(c, provider.TurnRequest{SystemPrompt: sys, Messages: []provider.Message{provider.NewUserMessage(string(input))}, MaxTokens: 4096, ThinkingLevel: provider.ThinkingLow})
+		if e != nil {
+			return fmt.Errorf("%s request failed (%s): %w", stage, model, e)
+		}
+		if resp.Usage.TotalTokens() <= 0 {
+			return fmt.Errorf("%s missing usage", stage)
+		}
+		call = mentorCall{hash, model, resp.Usage, resp.Text}
+		if len(resp.ToolCalls) > 0 || resp.StopReason == provider.StopMaxTokens {
+			call.Text = ""
+		}
+		if err = save(name, call); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	} else if strictJSON(buf, &call) != nil || call.InputHash != hash || call.Model != model {
+		return fmt.Errorf("stale %s checkpoint", stage)
+	}
+	r.charge(stage, call.Usage)
+	if err := r.check(ctx, 0); err != nil {
+		return err
+	}
+	text := strings.TrimSpace(call.Text)
+	if strings.HasPrefix(text, "```") && strings.HasSuffix(text, "```") {
+		_, text, _ = strings.Cut(text, "\n")
+		text = strings.TrimSuffix(text, "```")
+	}
+	if strictJSON([]byte(text), dst) != nil {
+		return errFormat
+	}
+	return nil
+}
+
+var errFormat = fmt.Errorf("invalid structured mentor response")
+
+func (r *round) analyze(ctx context.Context, d []digest, prior []Entry) (analysis, error) {
+	var a analysis
+	input := struct {
+		Measurements []digest `json:"measurements"`
+		Recent       []string `json:"recent"`
+	}{Measurements: d}
+	for _, e := range prior[max(0, len(prior)-5):] {
+		if !e.Diagnostic && !e.Decision.Comparison.Invalid {
+			input.Recent = append(input.Recent, fmt.Sprintf("%s gain %.3f, cost %.3f", e.Problem, e.Decision.Comparison.DeltaS, e.Decision.Comparison.DeltaC))
+		}
+	}
+	err := r.ask(ctx, "analysis", prompts.Patterns+`
+Act as the analyst. Return {"cluster":"short general pattern name","failure_modes":"...","success_habits":"...","efficiency":"..."}. Use at most 80 words per field. Mention anonymous aliases for comparisons.`, input, &a)
+	if err == nil && missing(a.Cluster, a.Failures, a.Success, a.Efficiency) {
+		err = errFormat
+	}
+	return a, err
+}
