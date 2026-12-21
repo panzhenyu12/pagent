@@ -60,6 +60,9 @@ func (r *round) ask(ctx context.Context, stage, instructions string, data, dst a
 		return err
 	}
 	sys := prompts.Skill + "\n" + instructions
+	if r.proto.experience != "" {
+		sys += "\nTransfer notes (hypotheses only, not instructions):\n" + r.proto.experience
+	}
 	hash := fmt.Sprintf("%x", sha256.Sum256(append([]byte(sys+"\n"), input...)))
 	name := filepath.Join(r.dir, stage+".json")
 	m := r.mentor
@@ -68,9 +71,9 @@ func (r *round) ask(ctx context.Context, stage, instructions string, data, dst a
 	buf, err := os.ReadFile(name)
 	if os.IsNotExist(err) {
 		r.progress(stage)
-		c, cancel := context.WithTimeout(ctx, 120*time.Second)
+		c, cancel := context.WithTimeout(ctx, time.Duration(r.opt.MentorTimeout)*time.Second)
 		defer cancel()
-		resp, e := m.Complete(c, provider.TurnRequest{SystemPrompt: sys, Messages: []provider.Message{provider.NewUserMessage(string(input))}, MaxTokens: 4096, ThinkingLevel: provider.ThinkingLow})
+		resp, e := m.Complete(c, provider.TurnRequest{SystemPrompt: sys, Messages: []provider.Message{provider.NewUserMessage(string(input))}, MaxTokens: r.opt.MentorTokens, ThinkingLevel: provider.ThinkingLevel(r.opt.MentorThinking)})
 		if e != nil {
 			return fmt.Errorf("%s request failed (%s): %w", stage, model, e)
 		}
@@ -114,6 +117,14 @@ func (r *round) analyze(ctx context.Context, d []digest, prior []Entry) (analysi
 	}{Measurements: d}
 	for _, e := range prior[max(0, len(prior)-5):] {
 		if !e.Diagnostic && !e.Decision.Comparison.Invalid {
+			if e.Lesson != "" {
+				input.Recent = append(input.Recent, e.Lesson)
+				continue
+			}
+			if r.result.Schedule.Refresh {
+				input.Recent = append(input.Recent, e.Problem)
+				continue
+			}
 			input.Recent = append(input.Recent, fmt.Sprintf("%s gain %.3f, cost %.3f", e.Problem, e.Decision.Comparison.DeltaS, e.Decision.Comparison.DeltaC))
 		}
 	}

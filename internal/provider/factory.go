@@ -89,10 +89,9 @@ func NewFromSpec(ctx context.Context, spec string, env EnvConfig) (Provider, err
 		})
 	case "responses", "response", "openai_responses":
 		model := firstNonEmpty(modelOverride, env.OpenAIResponsesModel, "gpt-4.1")
-		// Flash exposes both APIs on the same endpoint. Keep the URL and
-		// credential together; leave the default GPT route untouched.
+		// Match an explicitly configured shared gateway as a URL/key pair.
 		base, key := env.OpenAIResponsesBaseURL, env.OpenAIResponsesAPIKey
-		if model == "deepseek-flash" && env.OpenAIResponsesModel != model && env.OpenAIChatModel == model && env.OpenAIChatBaseURL != "" {
+		if env.responsesViaChat(model) {
 			base, key = env.OpenAIChatBaseURL, env.OpenAIChatAPIKey
 		}
 		return NewOpenAIResponsesProvider(OpenAIResponsesConfig{
@@ -128,6 +127,29 @@ func firstNonEmpty(vals ...string) string {
 		if strings.TrimSpace(v) != "" {
 			return strings.TrimSpace(v)
 		}
+	}
+	return ""
+}
+
+// A model explicitly configured on the chat gateway can also be requested
+// via Responses. A dedicated Responses mapping always takes precedence.
+func (env EnvConfig) responsesViaChat(model string) bool {
+	return model != "" && env.OpenAIResponsesModel != model && env.OpenAIChatModel == model && env.OpenAIChatBaseURL != ""
+}
+
+func (env EnvConfig) PolicyKey(name, model string) string {
+	switch name {
+	case "openai_chat":
+		return "OPENAI_CHAT_API_KEY"
+	case "openai_responses":
+		if env.responsesViaChat(model) {
+			return "OPENAI_CHAT_API_KEY"
+		}
+		return "OPENAI_RESPONSES_API_KEY"
+	case "anthropic":
+		return "ANTHROPIC_API_KEY"
+	case "gemini":
+		return "GEMINI_API_KEY"
 	}
 	return ""
 }

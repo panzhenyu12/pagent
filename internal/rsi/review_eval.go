@@ -66,6 +66,13 @@ func inspectDraft(ctx context.Context, t TaskSpec, row TrialResult, rule string,
 	var step *agent.StepTrace
 	var seen, ready bool
 	steps := 0
+	guard := agent.DefaultLoopGuardConfig()
+	if row.Limits != "" {
+		var repeat, tokens int
+		if n, err := fmt.Sscanf(row.Limits, "%d/%f/%d/%d", &guard.MaxSteps, &guard.MaxWeightedBudget, &repeat, &tokens); err != nil || n != 4 {
+			return nil, check, fmt.Errorf("invalid review limits")
+		}
+	}
 	for _, e := range events {
 		if e.HookFailure != "" {
 			return nil, check, fmt.Errorf("hook failure")
@@ -118,7 +125,7 @@ func inspectDraft(ctx context.Context, t TaskSpec, row TrialResult, rule string,
 				continue
 			}
 			answer += m.Content
-			ready = step.Phase == "loop" && step.StopReason != string(provider.StopMaxTokens) && steps < 10 && cost(billed).Units < 90000*.85
+			ready = step.Phase == "loop" && step.StopReason != string(provider.StopMaxTokens) && steps < guard.MaxSteps && cost(billed).Units < guard.MaxWeightedBudget*(1-guard.ReserveRatio)
 		}
 	}
 	if billed != row.Usage {
@@ -209,7 +216,7 @@ func (r *round) assessReview(ctx context.Context, d *Decision, a, b []TrialResul
 	if !slices.Equal(r.result.Changes.Added, []string{"BeforeComplete"}) {
 		return fmt.Errorf("missing approved BeforeComplete hook")
 	}
-	tasks, err := loadSuite(r.inc, r.opt.Split, false)
+	tasks, err := loadSuite(r.inc, r.opt.Split, false, false)
 	if err != nil {
 		return err
 	}
@@ -225,6 +232,15 @@ func (r *round) assessReview(ctx context.Context, d *Decision, a, b []TrialResul
 // ReplayReview rechecks only the fixed reconciliation template. This keeps
 // offline readjudication from awarding a never-triggered review a promotion.
 func ReplayReview(ctx context.Context, root, split, candidateFile string, changes Changes, a, b []TrialResult, d *Decision) error {
+	if slices.Equal(changes.Added, []string{"RegisterExtraTools"}) {
+		enabled, err := approvedCalculator(root, changes.Head)
+		if err != nil {
+			return err
+		}
+		if enabled {
+			return d.calculator(ctx, a, b, filepath.Dir(candidateFile))
+		}
+	}
 	if !slices.Equal(changes.Added, []string{"BeforeComplete"}) || d.Comparison.Invalid || d.Diagnostic {
 		return nil
 	}
@@ -245,10 +261,10 @@ func ReplayReview(ctx context.Context, root, split, candidateFile string, change
 	if err != nil || string(expected) != src {
 		return fmt.Errorf("unrecognized reconciliation template")
 	}
-	if !slices.Contains(trainingSplits(), split) {
+	if !splitName.MatchString(split) {
 		return fmt.Errorf("unknown review split")
 	}
-	tasks, err := loadSuite(root, split, false)
+	tasks, err := loadSuite(root, split, false, false)
 	if err != nil {
 		return err
 	}

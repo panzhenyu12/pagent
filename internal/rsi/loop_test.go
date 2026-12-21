@@ -131,13 +131,14 @@ func TestAuditBatchRedactsAndRechecks(t *testing.T) {
 	row.TracePath = filepath.Join(dir, "traces", "private-value_t0.jsonl")
 	row.Answer = "private-value"
 	row.Truncated = true
+	row.Steps = 1
 	f, err := os.Create(row.TracePath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	enc := json.NewEncoder(f)
 	for _, ev := range []agent.SessionEvent{
-		{Step: &agent.StepTrace{Model: row.PolicyModel, Provider: row.PolicyProvider, Thinking: "high", Usage: row.Usage}},
+		{Step: &agent.StepTrace{Model: row.PolicyModel, Provider: row.PolicyProvider, Thinking: "high", MaxTokens: 8192, Usage: row.Usage}},
 		{Message: &provider.Message{Role: provider.RoleTool, ToolResults: []provider.ToolResult{{ToolName: "rg_search", Content: "[rg_search truncated: private-value]"}}}},
 		{Turn: &agent.TurnTrace{Answer: row.Answer}},
 	} {
@@ -150,7 +151,7 @@ func TestAuditBatchRedactsAndRechecks(t *testing.T) {
 		if err := WriteTrialsJSONL(filepath.Join(dir, "trials.jsonl"), []TrialResult{row}); err != nil {
 			t.Fatal(err)
 		}
-		_, d, err := auditBatch(context.Background(), dir, "12345678", "h", []TaskSpec{task}, 1, task.Diagnostic)
+		_, d, err := auditBatch(context.Background(), dir, "12345678", "h", []TaskSpec{task}, 1, task.Diagnostic, protocol{run: RunConfig{PolicyProvider: "openai_responses", PolicyModel: "deepseek-flash", ThinkingLevel: provider.ThinkingHigh, MaxSteps: 10, Budget: 90000, MaxRepeat: 4, MaxOutputTokens: 8192}})
 		return d, err
 	}
 	d, err := run()

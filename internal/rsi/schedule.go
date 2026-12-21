@@ -29,13 +29,15 @@ func NextRound(history []Entry, total int) Schedule {
 	var s Schedule
 	tried, failed := map[string]bool{}, map[string]int{}
 	consecutive := 0
+	lastSuite := ""
 	for _, e := range history {
 		if e.Diagnostic || e.Decision.Comparison.Invalid {
 			continue
 		}
-		if s.Completed%3 == 0 {
+		if s.Completed%3 == 0 || lastSuite != e.Suite {
 			s.BestScore = e.Decision.Comparison.IncumbentScore
 		}
+		lastSuite = e.Suite
 		s.Completed++
 		if e.Decision.Accepted {
 			s.BestScore = max(s.BestScore, e.Decision.Comparison.CandidateScore)

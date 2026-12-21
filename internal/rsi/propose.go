@@ -31,12 +31,12 @@ func (r *round) propose(ctx context.Context, n int, a analysis, aliases []string
 		Schedule       Schedule
 	}{a, aliases, current, allowHook, previous, repair, r.result.Schedule}
 	var p proposal
-	if r.opt.Hook == reconcileHook {
-		err := r.ask(ctx, fmt.Sprintf("proposal-%d", n), reconcileProposal, data, &p)
+	if r.opt.Skill != "" {
+		err := r.ask(ctx, fmt.Sprintf("proposal-%d", n), skillProposal, data, &p)
 		return p, err
 	}
-	if r.opt.Hook == groupHook {
-		err := r.ask(ctx, fmt.Sprintf("proposal-%d", n), groupProposal, data, &p)
+	if ex, ok := experiments[r.opt.Hook]; ok {
+		err := r.ask(ctx, fmt.Sprintf("proposal-%d", n), ex.proposal, data, &p)
 		return p, err
 	}
 	err := r.ask(ctx, fmt.Sprintf("proposal-%d", n), `Act as proposer. Produce exactly one transferable edit. No abort. Prefer improving the general reasoning procedure for the largest failure cluster. Never claim to know a hidden correct answer. Choose component "prompt" for a single English instruction appended to the system prompt, or "control_flow" only if AllowHook is true AND multiline formatting errors under a single-line constraint are the main issue. That hook issues your instruction once when such a mismatch is observed. No arbitrary code. Use no example values, domain literals, dataset names, task aliases or file names inside the rule. Limit rule to one line, at most 420 characters, ideally 35-55 words. Do not restate existing rules; give a concrete operation. Avoid additional calls or verbose output. Return {"component":"prompt","rule":"...","hypothesis":"...","predicted_affected":["T01"],"corrective":"how it corrects a failure","preservative":"why a success stays correct","transfer":"how it helps a different domain"}. All predictions must refer to available aliases. If given a repair note, address it.`, data, &p)
@@ -60,15 +60,12 @@ func (singleLineReview) BeforeComplete(_ context.Context,v CompleteView) Complet
 `
 
 func renderEdit(p proposal, current, hook string) (string, []byte, error) {
-	if hook == reconcileHook {
-		return renderReview(p)
-	}
-	if hook == groupHook {
-		if p.Component != "control_flow" {
-			return "", nil, fmt.Errorf("expected control_flow for grouped totals")
+	if hook != "" {
+		ex, ok := experiments[hook]
+		if !ok || p.Component != ex.component {
+			return "", nil, fmt.Errorf("unexpected hook or component")
 		}
-		b, err := format.Source([]byte(fmt.Sprintf(groupTemplate, strconv.Quote(groupPattern), strconv.Quote(totalPattern), strconv.Quote(p.Rule))))
-		return hookDir + "/pipeline.go", b, err
+		return ex.render(p)
 	}
 	switch p.Component {
 	case "prompt":

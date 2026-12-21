@@ -14,12 +14,18 @@ import (
 
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/harness"
+	"github.com/panzhenyu12/pagent/internal/harness/hooks"
+	"github.com/panzhenyu12/pagent/internal/harness/substrate"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
 // RunConfig configures a concurrent headless evaluation run over a task suite.
 type RunConfig struct {
+	SkillRoot       string
+	skills          []skill.Skill
+	Calculator      bool
 	Tasks           []TaskSpec
 	BaseDir         string // base dir for resolving relative TaskSpec.FixtureDir
 	OutDir          string // run output dir (traces/, artifacts/, trials.jsonl)
@@ -75,6 +81,13 @@ func RunEval(ctx context.Context, cfg RunConfig) ([]TrialResult, error) {
 			return nil, fmt.Errorf("load embedded harness: %w", err)
 		}
 		cfg.Harness = h
+	}
+	if cfg.SkillRoot != "" {
+		skills, err := skill.Discover(cfg.SkillRoot, "skills")
+		if err != nil {
+			return nil, err
+		}
+		cfg.skills = skills
 	}
 	// Never mutate a shared harness when applying evaluation limits.
 	limited := *cfg.Harness
@@ -266,11 +279,24 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 		res.PolicyModel = p.Model()
 	}
 
+	sys := cfg.Harness.SystemPrompt
 	reg := tool.NewRegistry()
 	mode := agent.ModeReadOnly
 	if !j.task.ToolFree {
 		ogCfg := outputGuardFromHarness(cfg.Harness.Config)
 		defs := []tool.ToolDef{tool.NewRGSearchToolWithGuard(workDir, ogCfg), tool.NewReadFileTool(workDir)}
+		if len(cfg.skills) > 0 {
+			sys += skill.FormatPromptSection(cfg.skills)
+			defs = append(defs, substrate.ReadSkill(skill.NewCatalog(cfg.skills), []string{filepath.Join(cfg.SkillRoot, "skills")}))
+		}
+		if j.task.ReadOnly && cfg.Calculator {
+			def, e := calculationTool(hooks.NewPipeline())
+			if e != nil {
+				res.Error = e.Error()
+				return res
+			}
+			defs = append(defs, def)
+		}
 		if !j.task.ReadOnly {
 			mode = agent.ModeYOLO
 			defs = append(defs, tool.NewWriteFileTool(workDir), tool.NewExecTool(workDir))
@@ -306,7 +332,7 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 	sess, err := agent.NewSession(agent.SessionConfig{
 		MaxContinuations: continuations, ToolTimeout: timeout,
 		ID:                 trialName,
-		SystemPrompt:       cfg.Harness.SystemPrompt,
+		SystemPrompt:       sys,
 		Provider:           p,
 		Registry:           reg,
 		OutputGuard:        outputGuardFromHarness(cfg.Harness.Config),

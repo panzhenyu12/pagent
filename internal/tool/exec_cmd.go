@@ -1,6 +1,8 @@
 package tool
 
 import (
+	"github.com/panzhenyu12/pagent/internal/childenv"
+
 	"bytes"
 	"context"
 	"encoding/json"
@@ -90,6 +92,7 @@ func NewExecTool(rootDir string) ToolDef {
 			}
 
 			cmd := exec.CommandContext(ctx, "sh", "-c", in.Command)
+			cmd.Env = childenv.Public()
 			cmd.Dir = dir
 			// 放入独立进程组，超时/取消时向整个进程组 (-pid) 发送 SIGKILL，防止后台子进程继承管道导致阻塞。
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

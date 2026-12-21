@@ -201,8 +201,10 @@ func runEvalCmd(ctx context.Context, args []string, stdout io.Writer, name strin
 	baseDir := fs.String("base-dir", "", "optional base directory for resolving relative fixture_dir paths")
 	outDir := fs.String("out", "", "output directory (defaults to runs/eval/<timestamp>)")
 	harnessDir := fs.String("harness", "", "optional harness directory overriding embedded defaults")
+	calculator := fs.Bool("calculator", false, "project the approved calculator onto a read-only evaluation")
+	envOnly := fs.Bool("env-only", false, "use only the supplied process environment")
 	envPath := fs.String("env", ".env", "path to .env file")
-	policySpec := fs.String("policy", "auto", "policy provider spec (e.g. auto, chat:deepseek-flash, claude:claude-sonnet-5-5)")
+	policySpec := fs.String("policy", "auto", "policy provider spec (auto or provider:model)")
 	k := fs.Int("k", 3, "trials per task")
 	concurrency := fs.Int("concurrency", 4, "max concurrent trials")
 	tempFlag := fs.Float64("temperature", -1, "explicit sampling temperature (>=0); <0 uses provider default")
@@ -256,9 +258,11 @@ func runEvalCmd(ctx context.Context, args []string, stdout io.Writer, name strin
 		}
 	}
 
-	_ = provider.LoadEnvFile(*envPath)
-	if home, hErr := os.UserHomeDir(); hErr == nil {
-		_ = provider.LoadEnvFile(filepath.Join(home, ".config", "pagent", ".env"))
+	if !*envOnly {
+		_ = provider.LoadEnvFile(*envPath)
+		if home, hErr := os.UserHomeDir(); hErr == nil {
+			_ = provider.LoadEnvFile(filepath.Join(home, ".config", "pagent", ".env"))
+		}
 	}
 	envCfg := provider.ReadEnvConfig()
 	var tempPtr *float64
@@ -287,12 +291,13 @@ func runEvalCmd(ctx context.Context, args []string, stdout io.Writer, name strin
 	}
 	commit := currentGitHead()
 	trials, err := rsi.RunEval(ctx, rsi.RunConfig{
-		Retry:           retry,
+		Retry: retry, Calculator: *calculator,
 		PolicyProvider:  p.Name(),
 		PolicyModel:     p.Model(),
 		Tasks:           tasks,
 		BaseDir:         *baseDir,
 		OutDir:          *outDir,
+		SkillRoot:       *harnessDir,
 		TrialsPerTask:   *k,
 		Concurrency:     *concurrency,
 		Harness:         h,

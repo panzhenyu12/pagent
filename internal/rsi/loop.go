@@ -18,6 +18,7 @@ import (
 )
 
 type EvolutionOptions struct {
+	Execution
 	Domain string `json:"domain"`
 	Split  string `json:"split"`
 	Round  int    `json:"round"`
@@ -58,6 +59,8 @@ type round struct {
 	opt                      EvolutionOptions
 	dir, home, inc, cand, id string
 	mentor                   provider.Provider
+	proto                    protocol
+	engine                   string
 	result                   RoundResult
 	log                      io.Writer
 }
@@ -104,13 +107,11 @@ func (r *round) charge(stage string, u provider.NormalizedUsage) {
 
 var domainName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,47}$`)
 
-func trainingSplits() []string { return []string{"focused-v2", "focused", "trace-cases", "tasks"} }
-
 func (o EvolutionOptions) validate() error {
-	if o.Hook != "" && o.Hook != groupHook && o.Hook != reconcileHook {
+	if o.Hook != "" && experiments[o.Hook].component == "" {
 		return fmt.Errorf("unknown hook experiment")
 	}
-	if !domainName.MatchString(o.Domain) || !slices.Contains(trainingSplits(), o.Split) || o.K < 1 || o.K > 6 || o.Round < 1 || o.Round > o.Rounds || o.Rounds > 12 || o.Limit <= 0 || o.Limit > 10000000 || o.Mentor == "" {
+	if !domainName.MatchString(o.Domain) || !splitName.MatchString(o.Split) || o.K < 1 || o.K > 6 || o.Round < 1 || o.Round > o.Rounds || o.Rounds > 12 || o.Limit <= 0 || o.Limit > 10000000 || o.Mentor == "" {
 		return fmt.Errorf("invalid domain, split, mentor, sample size, round or budget")
 	}
 	return nil
@@ -154,7 +155,14 @@ func RunEvolution(ctx context.Context, o EvolutionOptions, m provider.Provider, 
 	r := &round{opt: o, dir: dir, home: home, id: id, inc: filepath.Join(home, "incumbent"), cand: filepath.Join(dir, "tree"), mentor: m, log: log}
 	receipt := filepath.Join(dir, "result.json")
 	if b, e := os.ReadFile(receipt); e == nil {
-		if strictJSON(b, &r.result) != nil || r.result.Options != o {
+		if strictJSON(b, &r.result) != nil {
+			return nil, fmt.Errorf("invalid result")
+		}
+		expected := o
+		if r.result.Options.Execution == (Execution{}) {
+			expected.Execution = Execution{}
+		}
+		if r.result.Options != expected {
 			return nil, fmt.Errorf("incompatible result")
 		}
 		return &r.result, nil
@@ -162,6 +170,10 @@ func RunEvolution(ctx context.Context, o EvolutionOptions, m provider.Provider, 
 		return nil, e
 	}
 	if err = r.check(ctx, 0); err != nil {
+		return nil, err
+	}
+	r.proto, err = o.protocol(ctx)
+	if err != nil {
 		return nil, err
 	}
 	branch := "pzy/evolve/" + o.Domain
@@ -182,8 +194,14 @@ func RunEvolution(ctx context.Context, o EvolutionOptions, m provider.Provider, 
 		Options EvolutionOptions
 		Base    string
 		Model   string
+		Policy  string
+		Engine  string
 	}
-	expected := plan{o, base, m.Name() + ":" + m.Model()}
+	rev, err := resolve(root, "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	expected := plan{o, base, m.Name() + ":" + m.Model(), r.proto.run.PolicyProvider + ":" + r.proto.run.PolicyModel, rev}
 	if raw, e := os.ReadFile(manifest); e == nil {
 		var saved plan
 		if strictJSON(raw, &saved) != nil {
@@ -194,7 +212,8 @@ func RunEvolution(ctx context.Context, o EvolutionOptions, m provider.Provider, 
 		if _, e := os.Lstat(filepath.Join(dir, "analysis.json")); os.IsNotExist(e) {
 			saved.Options.Mentor, saved.Model = o.Mentor, expected.Model
 		}
-		if saved.Options != o || saved.Model != expected.Model {
+		expected.Engine = saved.Engine
+		if saved.Options != o || saved.Model != expected.Model || saved.Policy != expected.Policy {
 			return nil, fmt.Errorf("round parameters changed")
 		}
 		if saved.Base != base {
@@ -228,6 +247,18 @@ func RunEvolution(ctx context.Context, o EvolutionOptions, m provider.Provider, 
 			return nil, fmt.Errorf("incumbent does not match preceding round")
 		}
 	}
+	if o.Hook == reconcileHook && o.Engineering {
+		return nil, fmt.Errorf("draft review requires answer-only grading")
+	}
+	if _, err = loadSuite(r.inc, o.Split, false, o.Engineering); err != nil {
+		return nil, err
+	}
+	if _, err = loadSuite(r.inc, o.HeldoutSplit, true, o.HeldoutEngineering); err != nil {
+		return nil, err
+	}
+	if err = r.prepareEngine(root, expected.Engine); err != nil {
+		return nil, err
+	}
 	if err = save(manifest, expected); err != nil {
 		return nil, err
 	}
@@ -240,8 +271,17 @@ func RunEvolution(ctx context.Context, o EvolutionOptions, m provider.Provider, 
 
 func (r *round) execute(ctx context.Context, prior []Entry, history string) error {
 	if r.opt.Hook != "" {
-		if err := r.checkGroupBase(); err != nil {
+		if err := r.checkHookBase(); err != nil {
 			return err
+		}
+	}
+	if r.opt.Skill != "" {
+		s, e := gitRead(r.inc, "show", "HEAD:"+skillPath(r.opt.Skill))
+		if e != nil {
+			return e
+		}
+		if _, _, e = skillParts(s); e != nil {
+			return e
 		}
 	}
 	if err := r.build(ctx, r.inc, "control"); err != nil {
@@ -256,9 +296,13 @@ func (r *round) execute(ctx context.Context, prior []Entry, history string) erro
 	}
 	suite, control := Evidence(a)
 	for _, e := range prior {
-		if e.Suite != suite || r.result.Schedule.Refresh && e.Control == control {
+		if e.TaskSet != "" && e.TaskSet != TaskSet(a) || r.result.Schedule.Refresh && e.Control == control {
 			return fmt.Errorf("wrong suite or stale control")
 		}
+	}
+	if len(prior) > 0 && prior[len(prior)-1].Suite != suite {
+		r.result.Schedule.BestScore = 0
+		r.result.Schedule.Refresh = true
 	}
 	if err = save(filepath.Join(r.dir, "digests.json"), d); err != nil {
 		return err
@@ -287,6 +331,17 @@ func (r *round) execute(ctx context.Context, prior []Entry, history string) erro
 	if err != nil {
 		return err
 	}
+	if r.opt.Hook == aggregateHook {
+		if !slices.Equal(r.result.Changes.Added, []string{"RegisterExtraTools"}) {
+			return fmt.Errorf("missing client tool registration")
+		}
+		if err = decision.calculator(ctx, a, b, filepath.Join(r.dir, "candidate")); err != nil {
+			return err
+		}
+		if decision.Tool != nil {
+			r.result.HookTrials = decision.Tool.Used.Pairs
+		}
+	}
 	if r.opt.Hook == reconcileHook {
 		if err = r.assessReview(ctx, &decision, a, b, p.Rule); err != nil {
 			return err
@@ -296,7 +351,7 @@ func (r *round) execute(ctx context.Context, prior []Entry, history string) erro
 	if decision.Comparison.Invalid || decision.Diagnostic {
 		return fmt.Errorf("invalid training comparison")
 	}
-	e := Attribute(Entry{ID: r.id, Model: b[0].PolicyModel, Commit: r.result.Changes.Head, Suite: suite, Control: control, Problem: cluster, Hypothesis: p.Hypothesis, Predicted: predicted, Changes: r.result.Changes, Decision: decision})
+	e := Attribute(Entry{ID: r.id, Lesson: p.Rule, TaskSet: TaskSet(a), Model: b[0].PolicyModel, Commit: r.result.Changes.Head, Suite: suite, Control: control, Problem: cluster, Hypothesis: p.Hypothesis, Predicted: predicted, Changes: r.result.Changes, Decision: decision})
 	if err = save(filepath.Join(r.dir, "selection.json"), e); err != nil {
 		return err
 	}
@@ -348,7 +403,11 @@ func (r *round) design(ctx context.Context, d []digest, rows []TrialResult, prio
 	if err != nil {
 		return p, nil, "", err
 	}
-	current, err := gitRead(r.inc, "show", "HEAD:harness/system_prompt.md")
+	target := "harness/system_prompt.md"
+	if r.opt.Skill != "" {
+		target = skillPath(r.opt.Skill)
+	}
+	current, err := gitRead(r.inc, "show", "HEAD:"+target)
 	if err != nil {
 		return p, nil, "", err
 	}
@@ -369,8 +428,11 @@ func (r *round) design(ctx context.Context, d []digest, rows []TrialResult, prio
 			return p, nil, "", err
 		}
 		predicted, reason := preflight(p, deny, aliases, allowHook, current)
-		if r.opt.Hook != "" && p.Component != "control_flow" {
-			reason = "This experiment only accepts control_flow."
+		if (r.opt.Skill != "") != (p.Component == "skill") || p.Component == "client_tool" && r.opt.Hook == "" {
+			reason = "Use only the requested component."
+		}
+		if r.opt.Hook != "" && p.Component != experiments[r.opt.Hook].component {
+			reason = "This experiment only accepts " + experiments[r.opt.Hook].component + "."
 		}
 		if err != nil {
 			reason = "Invalid JSON. Return only the requested fields."

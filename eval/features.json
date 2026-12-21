@@ -1,0 +1,95 @@
+{
+  "ordered_events": [
+    "先",
+    "之前",
+    "之后",
+    "顺序",
+    "升序",
+    "before",
+    "after"
+  ],
+  "repeated_updates": [
+    "重复",
+    "重复激活",
+    "repeated"
+  ],
+  "reversal": [
+    "撤销",
+    "移除",
+    "undo",
+    "revert"
+  ],
+  "conditional_exclusion": [
+    "忽略",
+    "排除",
+    "ignore",
+    "exclude"
+  ],
+  "timing": [
+    "秒",
+    "时刻",
+    "截止",
+    "deadline"
+  ],
+  "first_occurrence": [
+    "首次",
+    "第一次",
+    "first"
+  ],
+  "most_recent": [
+    "最近",
+    "最后一次",
+    "most recent"
+  ],
+  "latest_state": [
+    "最后",
+    "最新",
+    "最大",
+    "latest"
+  ],
+  "boundary": [
+    "超过",
+    "以内",
+    "小于",
+    "大于",
+    "不含",
+    "含边界",
+    "截止"
+  ],
+  "grouped_total": [
+    "总和",
+    "合计",
+    "求和",
+    "分组",
+    "sum"
+  ],
+  "exact_output": [
+    "一行",
+    "分隔",
+    "仅输出",
+    "single line"
+  ],
+  "debugging": [
+    "bug",
+    "fix",
+    "debug",
+    "错误",
+    "修复",
+    "排查"
+  ],
+  "testing": [
+    "test",
+    "测试",
+    "回归",
+    "验收"
+  ],
+  "refactoring": [
+    "refactor",
+    "重构"
+  ],
+  "implementation": [
+    "implement",
+    "实现",
+    "功能"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "policy": "auto",
+  "thinking": "inherit",
+  "mentor": "policy",
+  "mentor_thinking": "low",
+  "mentor_max_tokens": 4096,
+  "mentor_timeout_sec": 120,
+  "split": "focused-v2",
+  "heldout_split": "heldout",
+  "engineering": false,
+  "heldout_engineering": false,
+  "k": 3,
+  "concurrency": 3,
+  "max_steps": 10,
+  "max_repeat": 4,
+  "max_tokens": 8192,
+  "task_budget": 90000,
+  "rounds": 12,
+  "limit": 6500000,
+  "experience": "eval/experience.md",
+  "features": "eval/features.json"
+}

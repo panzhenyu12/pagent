@@ -1,6 +1,8 @@
 package rsi
 
 import (
+	"github.com/panzhenyu12/pagent/internal/childenv"
+
 	"bytes"
 	"context"
 	"errors"
@@ -192,6 +194,7 @@ func runGraderCommand(ctx context.Context, workDir, command string, timeout time
 	defer cancel()
 
 	cmd := exec.Command("sh", "-c", command)
+	cmd.Env = childenv.Public()
 	cmd.Dir = workDir
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 

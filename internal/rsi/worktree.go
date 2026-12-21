@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/panzhenyu12/pagent/internal/childenv"
 	"github.com/panzhenyu12/pagent/internal/harness"
 )
 
@@ -57,7 +58,14 @@ func cleanTree(root, branch string) (string, error) {
 func (r *round) candidate(p proposal, current string) (Changes, error) {
 	var none Changes
 	dir := r.cand
-	path, data, err := renderEdit(p, current, r.opt.Hook)
+	var path string
+	var data []byte
+	var err error
+	if r.opt.Skill != "" {
+		path, data, err = renderSkill(r.opt.Skill, current, p)
+	} else {
+		path, data, err = renderEdit(p, current, r.opt.Hook)
+	}
 	if err != nil {
 		return none, err
 	}
@@ -118,15 +126,11 @@ func (r *round) command(ctx context.Context, dir, stage string, timeout time.Dur
 	defer cancel()
 	cmd := exec.CommandContext(c, args[0], args[1:]...)
 	cmd.Dir = dir
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		// Evaluation needs only the policy credentials. Never forward the
-		// configured mentor keys to builds or gate tests.
-		if strings.HasSuffix(key, "_API_KEY") && (!strings.HasPrefix(stage, "measure-") || (key != "OPENAI_CHAT_API_KEY" && key != "OPENAI_RESPONSES_API_KEY")) {
-			continue
-		}
-		cmd.Env = append(cmd.Env, entry)
+	key := ""
+	if strings.HasPrefix(stage, "measure-") {
+		key = r.proto.key
 	}
+	cmd.Env = childenv.Filter(os.Environ(), key)
 	cmd.Env = append(cmd.Env, "GOWORK=off", "GOPROXY=off", "GOFLAGS=-mod=readonly")
 	log, err := os.OpenFile(filepath.Join(r.dir, stage+".log"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
 	if err != nil {
@@ -141,28 +145,33 @@ func (r *round) command(ctx context.Context, dir, stage string, timeout time.Dur
 	return nil
 }
 
-func (r *round) build(ctx context.Context, dir, side string) error {
-	if side == "candidate" {
-		if err := r.command(ctx, dir, "gate", 3*time.Minute, "go", "test", "-race", "-count=1", "./internal/harness/hooks", "./internal/harness/gatetests"); err != nil {
+// Pin one evaluator revision per round. A historical incumbent keeps its
+// prompt, config and hook source without forcing an obsolete evaluator.
+func (r *round) prepareEngine(root, rev string) error {
+	r.engine = filepath.Join(r.dir, "engine")
+	if _, err := os.Lstat(r.engine); os.IsNotExist(err) {
+		if _, err = gitRead(root, "worktree", "add", "--detach", "--", r.engine, rev); err != nil {
 			return err
 		}
 	}
-	return r.command(ctx, dir, "build-"+side, 3*time.Minute, "go", "build", "-o", filepath.Join(r.dir, "rsi-"+side), "./cmd/rsi")
-}
-
-// Only trusted, read-only, regex-graded suites may be used by this loop.
-func loadSuite(dir, split string, diagnostic bool) ([]TaskSpec, error) {
-	tasks, err := LoadTasks(filepath.Join(dir, "eval", split))
-	if err != nil {
-		return nil, err
+	id, err := cleanTree(r.engine, "HEAD")
+	if err != nil || id != rev || !sameRepository(root, r.engine) {
+		return fmt.Errorf("unexpected evaluator tree")
 	}
-	for _, t := range tasks {
-		if (!t.ReadOnly && !t.ToolFree) || t.Diagnostic != diagnostic || t.Grader.Command != "" || len(t.Grader.FilesExist)+len(t.Grader.FileContains) > 0 || len(t.Grader.AnswerRegex) == 0 {
-			return nil, fmt.Errorf("unsupported evaluation suite")
+	return nil
+}
+func (r *round) build(ctx context.Context, dir, side string) error {
+	file := filepath.Join(r.dir, side+"-overlay.json")
+	pipeline := hookDir + "/pipeline.go"
+	if err := save(file, map[string]any{"Replace": map[string]string{filepath.Join(r.engine, pipeline): filepath.Join(dir, pipeline)}}); err != nil {
+		return err
+	}
+	if side == "candidate" {
+		if err := r.command(ctx, r.engine, "gate", 3*time.Minute, "go", "test", "-overlay="+file, "-race", "-count=1", "./internal/harness/hooks", "./internal/harness/gatetests"); err != nil {
+			return err
 		}
 	}
-	_, err = VerifyFixtures(tasks, "", true)
-	return tasks, err
+	return r.command(ctx, r.engine, "build-"+side, 3*time.Minute, "go", "build", "-overlay="+file, "-o", filepath.Join(r.dir, "rsi-"+side), "./cmd/rsi")
 }
 
 func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialResult, []digest, error) {
@@ -172,12 +181,16 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 	}
 	if held {
 		name = "audit-" + side
-		split = "heldout"
+		split = r.opt.HeldoutSplit
 	}
 	if head, err := cleanTree(dir, branch); err != nil || head != ref {
 		return nil, nil, fmt.Errorf("dirty or unexpected %s checkout: %v", name, err)
 	}
-	tasks, err := loadSuite(dir, split, held)
+	engineering := r.opt.Engineering
+	if held {
+		engineering = r.opt.HeldoutEngineering
+	}
+	tasks, err := loadSuite(dir, split, held, engineering)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -186,7 +199,7 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 		return nil, nil, err
 	}
 	exe := filepath.Join(r.dir, "rsi-"+side)
-	if err = r.command(ctx, dir, "smoke-"+name, time.Minute, exe, "smoke", "-tasks", "eval/"+split, "-assert-fixture-unchanged"); err != nil {
+	if err = r.command(ctx, dir, "smoke-"+name, time.Minute, exe, "smoke", "-tasks", "eval/"+split, "-assert-fixture-unchanged", "-harness", "harness"); err != nil {
 		return nil, nil, err
 	}
 	out := filepath.Join(r.dir, name)
@@ -194,26 +207,38 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 		if _, err = os.Lstat(out); !os.IsNotExist(err) {
 			return nil, nil, fmt.Errorf("incomplete stage %s, refusing to overwrite or rebill", name)
 		}
-		if err = r.check(ctx, float64(90000*len(tasks)*r.opt.K)); err != nil {
+		if err = r.check(ctx, r.opt.TaskBudget*float64(len(tasks)*r.opt.K)); err != nil {
 			return nil, nil, err
 		}
 		mode := "eval"
 		if side == "control" {
 			mode = "baseline"
 		}
-		err = r.command(ctx, dir, "measure-"+name, 30*time.Minute, exe, mode, "-tasks", "eval/"+split, "-policy", "responses:deepseek-flash", "-thinking", "high", "-k", strconv.Itoa(r.opt.K), "-concurrency", "3", "-max-steps", "10", "-max-tokens", "8192", "-budget", "90000", "-out", out)
+		args := []string{exe, mode, "-tasks", "eval/" + split, "-out", out}
+		args = append(args, r.proto.arguments(r.opt)...)
+		if enabled, e := approvedCalculator(dir, "HEAD"); e != nil {
+			return nil, nil, e
+		} else if enabled {
+			args = append(args, "-calculator")
+		}
+		maxDuration := 0
+		for _, t := range tasks {
+			maxDuration = max(maxDuration, t.EffectiveTimeoutSec()+t.Grader.EffectiveTimeoutSec())
+		}
+		waves := (len(tasks)*r.opt.K-1)/r.opt.Concurrency + 1
+		err = r.command(ctx, dir, "measure-"+name, time.Duration(maxDuration*waves)*time.Second+time.Minute, args...)
 		if err != nil {
 			return nil, nil, err
 		}
 	}
-	rows, d, err := auditBatch(ctx, out, ref, h.Fingerprint, tasks, r.opt.K, held)
+	rows, d, err := auditBatch(ctx, out, ref, h.Fingerprint, tasks, r.opt.K, held, r.proto)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s audit: %w", name, err)
 	}
 	// Preserve the old digest and mentor checkpoint hashes outside this opt-in experiment.
 	if r.opt.Hook != "" {
 		for i := range d {
-			d[i].GroupTarget = r.opt.target(tasks[i/r.opt.K].Prompt)
+			d[i].GroupTarget = experiments[r.opt.Hook].eligible(tasks[i/r.opt.K].Prompt)
 		}
 	}
 	for _, v := range rows {
@@ -223,4 +248,25 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 		return nil, nil, err
 	}
 	return rows, d, nil
+}
+
+func approvedCalculator(dir, ref string) (bool, error) {
+	src, err := gitRead(dir, "show", ref+":"+hookDir+"/pipeline.go")
+	if err != nil {
+		return false, err
+	}
+	_, tail, ok := strings.Cut(src, "\nconst usageTip = ")
+	if !ok {
+		return false, nil
+	}
+	literal, _, _ := strings.Cut(tail, "\n")
+	note, err := strconv.Unquote(literal)
+	if err != nil {
+		return false, err
+	}
+	_, want, err := renderAggregate(proposal{Component: "client_tool", Rule: note})
+	if err != nil || src != string(want) {
+		return false, fmt.Errorf("unexpected calculator template")
+	}
+	return true, nil
 }

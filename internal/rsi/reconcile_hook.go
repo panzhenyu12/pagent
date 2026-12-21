@@ -6,8 +6,6 @@ import (
 	"go/format"
 	"strconv"
 	"strings"
-
-	"github.com/panzhenyu12/pagent/internal/rsi/reconcile"
 )
 
 const reconcileHook = "reconcile-totals"
@@ -44,11 +42,4 @@ func renderReview(p proposal) (string, []byte, error) {
 	src := strings.Replace(reconcileSource, "package reconcile", "package hooks\nimport \"context\"", 1)
 	b, err := format.Source([]byte(src + fmt.Sprintf(reviewTemplate, strconv.Quote(p.Rule))))
 	return hookDir + "/pipeline.go", b, err
-}
-
-func (o EvolutionOptions) target(prompt string) bool {
-	if o.Hook == reconcileHook {
-		return reconcile.Eligible(prompt)
-	}
-	return isGroupTarget(prompt)
 }

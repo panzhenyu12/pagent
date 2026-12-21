@@ -17,15 +17,30 @@ func runEvolution(ctx context.Context, cmd string, args []string, out, progress 
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.SetOutput(progress)
 	var opt rsi.EvolutionOptions
+	var config string
 	fs.StringVar(&opt.Domain, "domain", "", "experiment name in runs/ (required)")
 	fs.IntVar(&opt.Round, "round", 1, "one-based round to start or resume")
 	if cmd == "run" {
-		fs.StringVar(&opt.Mentor, "mentor", "responses", "mentor for analysis, proposal and independent critique")
-		fs.StringVar(&opt.Split, "split", "focused-v2", "frozen read-only training suite name under eval/")
-		fs.StringVar(&opt.Hook, "hook", "", "run a targeted L2 experiment (grouped-totals or reconcile-totals), otherwise let the mentor choose")
-		fs.IntVar(&opt.K, "k", 3, "trials per task")
-		fs.IntVar(&opt.Rounds, "rounds", 12, "planned rounds for scheduling (only one is run)")
-		fs.IntVar(&opt.Limit, "round-budget", 6500000, "weighted unit limit including control, mentors and optional heldout")
+		fs.StringVar(&config, "config", "rsi.json", "experiment configuration")
+		fs.StringVar(&opt.Mentor, "mentor", "", "mentor provider:model or policy")
+		fs.StringVar(&opt.Policy, "policy", "", "policy provider:model")
+		fs.StringVar(&opt.Thinking, "thinking", "", "policy thinking level")
+		fs.StringVar(&opt.Split, "split", "", "training suite directory under eval/")
+		fs.StringVar(&opt.HeldoutSplit, "heldout-split", "", "separate diagnostic suite under eval/")
+		fs.BoolVar(&opt.Engineering, "engineering", false, "allow trusted writable or workspace-graded training tasks")
+		fs.BoolVar(&opt.HeldoutEngineering, "heldout-engineering", false, "allow trusted engineering audits")
+		fs.StringVar(&opt.Hook, "hook", "", "target a registered experiment: "+rsi.HookNames())
+		fs.StringVar(&opt.Skill, "skill", "", "revise an existing harness skill")
+		fs.StringVar(&opt.Experience, "experience", "", "portable experience notes for the mentor")
+		fs.StringVar(&opt.Features, "features", "", "domain feature lexicon")
+		fs.IntVar(&opt.K, "k", 0, "trials per task")
+		fs.IntVar(&opt.Rounds, "rounds", 0, "total plan length")
+		fs.IntVar(&opt.Limit, "round-budget", 0, "weighted limit for the entire round")
+		fs.IntVar(&opt.Concurrency, "concurrency", 0, "parallel policy trials")
+		fs.IntVar(&opt.MaxSteps, "max-steps", 0, "model steps per task")
+		fs.IntVar(&opt.MaxRepeat, "max-repeat", 0, "repeated tool calls per task")
+		fs.IntVar(&opt.MaxTokens, "max-tokens", 0, "output tokens per call")
+		fs.Float64Var(&opt.TaskBudget, "task-budget", 0, "weighted limit per task")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -41,6 +56,25 @@ func runEvolution(ctx context.Context, cmd string, args []string, out, progress 
 			return err
 		}
 		return enc.Encode(a)
+	}
+	// Load a complete profile first, then reapply only explicit flags.
+	settings, err := rsi.LoadOptions(config)
+	if err != nil {
+		return err
+	}
+	var overrides []struct{ name, value string }
+	fs.Visit(func(f *flag.Flag) {
+		overrides = append(overrides, struct{ name, value string }{f.Name, f.Value.String()})
+	})
+	opt = settings
+	opt.Round = 1
+	for _, v := range overrides {
+		if err = fs.Set(v.name, v.value); err != nil {
+			return err
+		}
+	}
+	if opt.Mentor == "policy" {
+		opt.Mentor = opt.Policy
 	}
 	if err := provider.LoadEnvFile(".env"); err != nil {
 		return err

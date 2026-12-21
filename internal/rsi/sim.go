@@ -9,6 +9,8 @@ import (
 
 // Entry stores numerical evidence and attribution only, never model answers.
 type Entry struct {
+	Lesson     string   `json:"lesson,omitempty"`
+	TaskSet    string   `json:"task_set,omitempty"`
 	ID         string   `json:"id"`
 	Problem    string   `json:"problem_cluster,omitempty"`
 	Hypothesis string   `json:"hypothesis,omitempty"`
@@ -50,4 +52,16 @@ func Attribute(e Entry) Entry {
 		}
 	}
 	return e
+}
+
+// TaskSet identifies the frozen cases independently of inference settings.
+func TaskSet(rows []TrialResult) string {
+	sorted := slices.Clone(rows)
+	slices.SortFunc(sorted, trialOrder)
+	h := sha256.New()
+	enc := json.NewEncoder(h)
+	for _, r := range sorted {
+		_ = enc.Encode([]any{r.TaskID, r.TrialIdx, r.FixtureHash, r.TaskFingerprint, r.Critical, r.ToolFree})
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
 }

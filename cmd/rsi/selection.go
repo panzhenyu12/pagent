@@ -79,6 +79,17 @@ func runSelection(name string, args []string, w io.Writer) error {
 			}
 		}
 	}
+	suite, control := rsi.Evidence(a)
+	tasks := rsi.TaskSet(a)
+	for i := len(log) - 1; i >= 0; i-- {
+		if log[i].Diagnostic || log[i].Decision.Comparison.Invalid {
+			continue
+		}
+		if log[i].Suite != suite {
+			opt.BestScore = 0
+		}
+		break
+	}
 	d, err := rsi.Select(a, b, opt)
 	if err != nil {
 		return err
@@ -86,21 +97,21 @@ func runSelection(name string, args []string, w io.Writer) error {
 	if err := rsi.ReplayReview(context.Background(), root, split, cand, opt.Changes, a, b, &d); err != nil {
 		return err
 	}
-	suite, control := rsi.Evidence(a)
+
 	if !d.Diagnostic {
 		for _, old := range log {
 			if old.Diagnostic || old.Decision.Comparison.Invalid {
 				continue
 			}
-			if old.Suite != suite {
-				return fmt.Errorf("use a separate decision log for each policy and suite")
+			if old.TaskSet != "" && old.TaskSet != tasks || old.TaskSet == "" && old.Suite != suite && old.Model == b[0].PolicyModel {
+				return fmt.Errorf("use a separate decision log for each frozen task set")
 			}
 			if next.Refresh && old.Control == control {
 				return fmt.Errorf("refresh incumbent after three rounds before reusing this log")
 			}
 		}
 	}
-	e := rsi.Entry{ID: id, Suite: suite, Control: control, Problem: problem, Hypothesis: hypothesis, Model: b[0].PolicyModel, Commit: b[0].HarnessCommit, Diagnostic: d.Diagnostic, Changes: opt.Changes, Decision: d}
+	e := rsi.Entry{ID: id, TaskSet: tasks, Suite: suite, Control: control, Problem: problem, Hypothesis: hypothesis, Model: b[0].PolicyModel, Commit: b[0].HarnessCommit, Diagnostic: d.Diagnostic, Changes: opt.Changes, Decision: d}
 	if predicted != "" {
 		e.Predicted = strings.Split(predicted, ",")
 	}

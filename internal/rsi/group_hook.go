@@ -42,7 +42,7 @@ func (p groupReview) BeforeModelCall(_ context.Context,v ModelCallView) ModelCal
 }
 `
 
-func (r *round) checkGroupBase() error {
+func (r *round) checkHookBase() error {
 	src, err := gitRead(r.inc, "show", "HEAD:"+hookDir+"/pipeline.go")
 	if err != nil {
 		return err
@@ -50,16 +50,16 @@ func (r *round) checkGroupBase() error {
 	if !strings.Contains(src, "func NewPipeline() Pipeline { return NoopPipeline{} }") {
 		return fmt.Errorf("%s needs an unused pipeline", r.opt.Hook)
 	}
-	tasks, err := loadSuite(r.inc, r.opt.Split, false)
+	tasks, err := loadSuite(r.inc, r.opt.Split, false, r.opt.Engineering)
 	if err != nil {
 		return err
 	}
 	for _, task := range tasks {
-		if r.opt.target(task.Prompt) {
+		if experiments[r.opt.Hook].eligible(task.Prompt) {
 			return nil
 		}
 	}
-	return fmt.Errorf("no eligible grouped calculation in this split")
+	return fmt.Errorf("no eligible task for this hook")
 }
 
 // A structural bonus requires evidence that the edit ran. Also reject a
