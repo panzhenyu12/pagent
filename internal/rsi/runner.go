@@ -37,6 +37,11 @@ type RunConfig struct {
 	MaxRepeat       int
 	MaxOutputTokens int
 	Weights         provider.UsageWeights
+	Retry           []TrialResult // when non-nil, keep all non-infrastructure rows
+}
+
+func (cfg RunConfig) limits() string {
+	return fmt.Sprintf("%d/%g/%d/%d", cfg.MaxSteps, cfg.Budget, cfg.MaxRepeat, cfg.MaxOutputTokens)
 }
 
 type trialJob struct {
@@ -123,10 +128,38 @@ func RunEval(ctx context.Context, cfg RunConfig) ([]TrialResult, error) {
 	}
 
 	results := make([]TrialResult, len(jobs))
+	if cfg.Retry != nil {
+		if len(cfg.Retry) != len(jobs) {
+			return nil, fmt.Errorf("reevaluate requires the same task set and k")
+		}
+		byKey := map[string]TrialResult{}
+		for _, r := range cfg.Retry {
+			if err := validateTrial(r); err != nil {
+				return nil, err
+			}
+			key := fmt.Sprintf("%s#%d", r.TaskID, r.TrialIdx)
+			if _, found := byKey[key]; found {
+				return nil, fmt.Errorf("reevaluate: duplicate trial %s", key)
+			}
+			byKey[key] = r
+		}
+		for i, j := range jobs {
+			r, ok := byKey[fmt.Sprintf("%s#%d", j.task.ID, j.trialIdx)]
+			if !ok || r.TaskFingerprint != j.task.fingerprint() || r.FixtureHash != j.fixtureHash || r.HarnessFingerprint != cfg.Harness.Fingerprint || r.HarnessCommit != cfg.HarnessCommit ||
+				r.Critical != j.task.Critical || r.ToolFree != j.task.ToolFree || r.Diagnostic != j.task.Diagnostic ||
+				!samePolicy(r, TrialResult{PolicyModel: cfg.PolicyModel, PolicyProvider: cfg.PolicyProvider, Thinking: cfg.ThinkingLevel, Temperature: cfg.Temperature, Limits: cfg.limits()}) {
+				return nil, fmt.Errorf("reevaluate: mismatched or legacy trial %s#%d", j.task.ID, j.trialIdx)
+			}
+			results[i] = r
+		}
+	}
 	sem := make(chan struct{}, cfg.Concurrency)
 	var wg sync.WaitGroup
 
 	for i, job := range jobs {
+		if cfg.Retry != nil && results[i].Validity != ValidityInfraFailure {
+			continue
+		}
 		wg.Add(1)
 		go func(idx int, j trialJob) {
 			defer wg.Done()
@@ -158,6 +191,10 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 	artParent := filepath.Join(cfg.OutDir, "artifacts", trialName)
 
 	res := TrialResult{
+		TaskFingerprint:    j.task.fingerprint(),
+		Thinking:           cfg.ThinkingLevel,
+		Limits:             cfg.limits(),
+		Diagnostic:         j.task.Diagnostic,
 		SchemaVersion:      TrialSchemaVersion,
 		TaskID:             j.task.ID,
 		TrialIdx:           j.trialIdx,
@@ -319,6 +356,10 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 
 func canceledTrialResult(cfg RunConfig, j trialJob, err error) TrialResult {
 	return TrialResult{
+		TaskFingerprint:    j.task.fingerprint(),
+		Thinking:           cfg.ThinkingLevel,
+		Limits:             cfg.limits(),
+		Diagnostic:         j.task.Diagnostic,
 		SchemaVersion:      TrialSchemaVersion,
 		TaskID:             j.task.ID,
 		TrialIdx:           j.trialIdx,

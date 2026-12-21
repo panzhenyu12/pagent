@@ -147,6 +147,7 @@ func main() {
 			log.Fatalf("%s t%d invalid replay (%s), inspect local trace", task.ID, t.TrialIdx, r.Validity)
 		}
 		r.TrialIdx = t.TrialIdx
+		r.Diagnostic = true
 		results = append(results, r)
 		fmt.Printf("%s t%d reviewed=%t pass %t -> %t\n", task.ID, t.TrialIdx, p.started, t.Grade.Passed, r.Grade.Passed)
 	}

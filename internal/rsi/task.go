@@ -32,6 +32,7 @@ type TaskSpec struct {
 	FixtureDir  string     `json:"fixture_dir,omitempty"`
 	FixtureHash string     `json:"fixture_hash,omitempty"`
 	Critical    bool       `json:"critical,omitempty"`
+	Diagnostic  bool       `json:"diagnostic,omitempty"`
 	ReadOnly    bool       `json:"read_only,omitempty"` // restrict the agent to fixture reads and searches
 	ToolFree    bool       `json:"tool_free,omitempty"` // true for pure-reasoning sentinel tasks (no tools)
 	TimeoutSec  int        `json:"timeout_sec,omitempty"`
@@ -40,6 +41,11 @@ type TaskSpec struct {
 
 	// SourcePath records the JSON file path this task was loaded from (for relative FixtureDir resolution).
 	SourcePath string `json:"-"`
+}
+
+func (t TaskSpec) fingerprint() string {
+	data, _ := json.Marshal(t)
+	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
 // EffectiveTimeoutSec returns the positive per-trial timeout in seconds.
@@ -225,6 +231,9 @@ func loadTaskFile(path string) (TaskSpec, error) {
 		return TaskSpec{}, fmt.Errorf("task %q (%s): grader must configure at least one check", path, spec.ID)
 	}
 	spec.SourcePath = path
+	if filepath.Base(filepath.Dir(path)) == "heldout" {
+		spec.Diagnostic = true
+	}
 	return spec, nil
 }
 

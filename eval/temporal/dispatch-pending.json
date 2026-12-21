@@ -5,6 +5,7 @@
   ],
   "read_only": true,
   "timeout_sec": 150,
+  "diagnostic": true,
   "prompt": "读取 log.csv。按 parcel 分组，每组记录按 ts 数值升序处理。只考虑至少一次 dispatch 的组。找出最后一次 dispatch 后没有 deliver 的包裹，列出该次 dispatch 的时间戳。按 parcel 升序输出 parcel:ts，英文逗号分隔，只输出一行，无空格或说明。",
   "fixture_dir": "../fixtures/dispatch-pending",
   "fixture_hash": "e50c1ee76137f690f61dd55aa94a2f44eb69cf80fa521646901cd1eca8d4f52a",

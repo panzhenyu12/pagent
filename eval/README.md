@@ -6,6 +6,8 @@
 
 ## 后续实验
 
+[M3a 筛选回放](../docs/M3a.md) 用 10 组对照检验晋级条件。运行 `python3 -B eval/replay_selection.py` 使用仓库内的脱敏快照，加 `--verify-runs` 可额外核对本地原始记录。
+
 [RSI 03 收尾复核](review-experiment.md) 对比两版 `BeforeComplete` 的纠错、误改与 Token 开销。另有三道独立时序迁移题。候选保留在实验目录，未改变默认行为。
 
 [专项扩题与会话分析](trace-expansion.md) 单独记录 6 道 `/learn` 衍生题和 3 道 Modao Pi 故障分析题的首次标定、错误分布与复测命令。

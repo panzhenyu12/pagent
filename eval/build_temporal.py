@@ -54,7 +54,7 @@ def build(root):
         path.mkdir(parents=True, exist_ok=True)
         (path / "log.csv").write_bytes(data)
         spec = {
-            "id": task, "tags": ["temporal-transfer"], "read_only": True, "timeout_sec": 150,
+            "id": task, "tags": ["temporal-transfer"], "read_only": True, "timeout_sec": 150, "diagnostic": True,
             "prompt": f"读取 log.csv。按 {key} 分组，每组记录按 ts 数值升序处理。只考虑至少一次 {a} 的组。"
                       + question + f"按 {key} 升序输出 {key}:ts，英文逗号分隔，只输出一行，无空格或说明。",
             "fixture_dir": "../fixtures/" + task,

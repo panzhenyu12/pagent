@@ -71,5 +71,6 @@
 - [x] **M2 钩子内核与静态检查** 4 个钩子、默认空实现、`ToolRegistrar`、`read_skill`、护栏上限、外置门控测试与 `rsi lint` 已实现。见 [M2 说明](docs/M2.md)。
 - [x] **RSI 03 收尾复核** 用 `BeforeComplete` 比较全面和选择性复核。定向检索修正 3 份历史错误，专项集增益未超过噪声阈值，保留为实验。见[复核报告](eval/review-experiment.md)。
 - [ ] **M2 后续验收** 确立含 M2 的可信基线，在隔离工作树中验证候选改动范围。复核 `/learn` 三道防腐闸与脱敏抽象模式，补充 Auto-Learn Delta 草案。
-- [ ] **M3a / M3b — RRSI + GUARD + SIM 演化主循环**：纯函数引擎单测（退火预算/diff 重打标/小样本 $\delta$/`WeightedUnits`/Soft-HURT）+ LLM 驱动环路（三视角 Analyst/Digester、Proposer、双层 Critic + 有界修复、Worktree 编译冒烟与快进）。
+- [x] **M3a 自动筛选引擎** 已实现配对筛选、预算调度、Git 改动核验、SIM 账本和故障重测。用 10 组、153 对历史记录离线复算。详见 [M3a 报告与测试范围](docs/M3a.md)。
+- [ ] **M3b 演化主循环** 接入三视角 Analyst/Digester、Proposer、双层 Critic 和有界修复。串联隔离工作树编译、冒烟、筛选、基线重测、留出审计与快进。
 - [ ] **M4 — SIM 跨模型重验 & 后训练数据工厂**：`cmd/rsi revalidate`（换模型/新权重消融剪枝）+ `cmd/rsi export --format sft|dpo`（7B/8B Colab L4 预演 → 未来 Qwen4-35B 定向 LoRA + RLVR）。

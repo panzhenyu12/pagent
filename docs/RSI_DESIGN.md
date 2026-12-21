@@ -172,7 +172,7 @@ type Pipeline interface {
   （免费容忍 10% 成本波动，每净多通过 1 个 trial 允许多花 10% 加权成本；降成本恒通过）。
 - **噪声带内**（$\Delta S \le \delta$）：
   $$w_s \Delta S - w_c \Delta C + w_n \nu(l') > 0, \quad w_s = 0.0,\; w_c = 5.0,\; w_n = 0.5$$
-  （允许首次引入合法 $K_{\text{str}}$ 结构原语消耗最多 $\Delta C \le 10\%$ 成本；普通改动在噪声带内唯有**剪枝降本**能通过）。
+  首次引入合法 $K_{\text{str}}$ 结构原语时，上式要求 $\Delta C < 10\%$。正好增加 10% 时效用为零。普通改动在噪声带内需要降本。
 - **停滞探索槽**：$w = 3$，且仅当 $U_t \neq \emptyset$ 且 $t \le \lfloor 2T/3 \rfloor$ 时占 1 个槽位。
 
 ### 4.3 GUARD 双层 Grader 与 trial 级 Soft-HURT 守卫
@@ -220,7 +220,7 @@ type Pipeline interface {
 | **M1a（1 天）** | **Trace 旁路 Schema + Runner 引擎**：<br>• `provider.TurnRequest` 补可选 `Temperature *float64`、`ArtifactStore` 补 `KeepOnClose`<br>• 旁路 `origin` / `origin_subtype` 事件信封（不改动 `provider.Message` wire 结构）<br>• `internal/rsi/{task,trace,runner,grader,evaluate,calibrate}.go` + `cmd/rsi {eval,smoke,baseline,calibrate}` | 完整落盘第 5 节 8 类 Trace 字段；`rsi smoke --assert-fixture-unchanged` 与 within-task bootstrap 标定单测全绿 |
 | **M1b（1–1.5 天）** | **真实 Trace 聚类 + 失败模式任务集与基线标定**：<br>• 对真实历史会话聚类出 Top 3 失败模式<br>• 编写 `eval/tasks/`（**6–8 Train × `k=3`**）+ `eval/heldout/`（**5–6 Hold-out × `k=3`**，含 2–3 条无工具纯推理哨兵）+ 独立 fixtures + 确定性 grader | 用 `deepseek-flash` 并发跑通 `baseline` 与 `calibrate`；固定模型和思考档位，重复测量基线波动，目标通过率为 **25%–75%**。[DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/) 下 temperature 不生效 |
 | **M2（1 天）** | **L2 最小钩子内核 + Go AST 守卫**：<br>• `internal/harness/hooks/{contract.go,pipeline.go}`（4 钩子 + `ToolRegistrar` + `NoopPipeline`）<br>• `internal/harness/substrate/read_skill.go`（只读技能披露，经 `path_guard`）<br>• `internal/harness/gatetests/`（外置不可写门控测试：panic/1s 超时/并发 `-race`/bounce 上限/Prefix Cache 不变性）<br>• `internal/rsi/lint.go`（`go/ast` 白名单与禁 `var`/`init`/`go`）+ 内核护栏 `min` 钳制<br>• *（`memory.go` 与 `subcall.go` 明确延后至 M3 稳定后）* | 默认 `NoopPipeline` 行为零回归；`rsi lint` 单测覆盖全部 7 条红线；`gatetests` 在 `-race` 下全绿 |
-| **M3a（1 天）** | **RRSI + SIM + Soft-HURT 纯函数内核**：`internal/rsi/{gitops,components,schedule,history,sim,selection}.go` + `cmd/rsi {status,readjudicate,reevaluate}` + 每 3 轮 incumbent 重测节奏 | 100% 无网络确定性单测覆盖（退火预算、diff 重打标、小样本 $\delta$/$\beta'_1$/`WeightedUnits`/Soft-HURT、Worktree 快进与树哈希校验） |
+| [**M3a 实现与验证**](M3a.md) | **RRSI + SIM + Soft-HURT 纯函数内核**，含 `internal/rsi/{gitops,components,schedule,history,sim,selection}.go`、`cmd/rsi {status,readjudicate,reevaluate}` 和每 3 轮 incumbent 重测节奏 | 100% 无网络确定性单测覆盖（退火预算、diff 重打标、小样本 $\delta$/$\beta'_1$/`WeightedUnits`/Soft-HURT、Worktree 快进与树哈希校验） |
 | **M3b（1.5 天）** | **LLM 驱动演化环路**：`internal/rsi/{digester,analyst,propose,critic,loop}.go` + `eval/prompts/{SKILL.md,PATTERNS.md}` + `cmd/rsi {run,heldout}` | 端到端跑通 3–5 轮真实 L1+L2 演化（DeepSeek Policy + Claude/GPT 导师），至少稳定产出 1 个通过 Critic + `rsi lint` + `gatetests` + Selection 且 Hold-out 不退化的候选 |
 | **M4（1 天）** | **SIM 跨模型重验 + 后训练数据导出原型**：<br>• `cmd/rsi revalidate --policy claude:claude-sonnet-5-5`<br>• `cmd/rsi export --format sft\|dpo`（自动按 `origin` 去脚手架、按 `StoppedByGuard/validity` 过滤、输出 Assistant-only 标准 JSONL） | 完成 DeepSeek → Claude 跨模型重验剪枝；导出的 SFT/DPO JSONL 可直接送入 Colab L4 7B/8B（及未来 Qwen4-35B）后训练管线 |
 

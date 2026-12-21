@@ -19,8 +19,12 @@ const TrialSchemaVersion = 1
 type TrialResult struct {
 	SchemaVersion      int                      `json:"schema_version"`
 	TaskID             string                   `json:"task_id"`
+	TaskFingerprint    string                   `json:"task_fingerprint,omitempty"`
+	Thinking           provider.ThinkingLevel   `json:"thinking,omitempty"`
+	Limits             string                   `json:"eval_limits,omitempty"`
 	TrialIdx           int                      `json:"trial_idx"`
 	Critical           bool                     `json:"critical,omitempty"`
+	Diagnostic         bool                     `json:"diagnostic,omitempty"`
 	ToolFree           bool                     `json:"tool_free,omitempty"`
 	HarnessCommit      string                   `json:"harness_commit,omitempty"`
 	HarnessFingerprint string                   `json:"harness_fingerprint,omitempty"`

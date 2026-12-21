@@ -86,6 +86,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [RSI 03 复核实验](eval/review-experiment.md) 用同一条轨迹对比首稿与最终答案，并回放历史合成题。全面复核、选择性复核及收紧后的规则均可单独构建，日常默认关闭。
 
+[M3a 自动筛选](docs/M3a.md) 提供离线判定、历史账本和故障重测。构建 `go build -o ./bin/rsi ./cmd/rsi` 后运行 `python3 -B eval/replay_selection.py`，可离线复算前三轮实验。10 组对照中只有 RSI 02 通过筛选。
+
 ### 4. 单次非交互实测示例（完整保留 `-p` 一次性命令）
 ```bash
 ./bin/pagent -provider responses -root . -skills skills -mcp mcp.example.json \

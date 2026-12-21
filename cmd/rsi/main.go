@@ -30,7 +30,7 @@ func main() {
 func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		printUsage(stderr)
-		return fmt.Errorf("missing subcommand (want: analyze | lint | smoke | eval | baseline | calibrate)")
+		return fmt.Errorf("missing subcommand")
 	}
 	switch args[0] {
 	case "lint":
@@ -58,10 +58,10 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		return runAnalyze(args[1:], stdout)
 	case "smoke":
 		return runSmoke(args[1:], stdout)
-	case "eval":
-		return runEvalCmd(ctx, args[1:], stdout, false)
-	case "baseline":
-		return runEvalCmd(ctx, args[1:], stdout, true)
+	case "eval", "baseline", "reevaluate":
+		return runEvalCmd(ctx, args[1:], stdout, args[0])
+	case "readjudicate", "status":
+		return runSelection(args[0], args[1:], stdout)
 	case "calibrate":
 		return runCalibrate(args[1:], stdout)
 	case "-h", "--help", "help":
@@ -74,7 +74,10 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <analyze|lint|smoke|eval|baseline|calibrate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|reevaluate> [flags]")
+	fmt.Fprintln(w, "  readjudicate  Score paired trial files offline, optionally record a decision")
+	fmt.Fprintln(w, "  status        Show local selection history and next-round budget")
+	fmt.Fprintln(w, "  reevaluate    Retry infrastructure failures only (uses model, new output directory)")
 	fmt.Fprintln(w, "  lint       Check hook AST and, with -base, frozen paths against a trusted Git revision")
 	fmt.Fprintln(w, "  analyze    Summarize local traces without displaying message content (0 LLM tokens)")
 	fmt.Fprintln(w, "  smoke      Validate task specs, harness load, and frozen fixture hashes (0 LLM tokens)")
@@ -183,12 +186,13 @@ func runSmoke(args []string, stdout io.Writer) error {
 	return enc.Encode(report)
 }
 
-func runEvalCmd(ctx context.Context, args []string, stdout io.Writer, isBaseline bool) error {
-	name := "eval"
-	if isBaseline {
-		name = "baseline"
-	}
+func runEvalCmd(ctx context.Context, args []string, stdout io.Writer, name string) error {
+	isBaseline := name == "baseline"
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	var prior string
+	if name == "reevaluate" {
+		fs.StringVar(&prior, "in", "", "original trials.jsonl, identical tasks and flags required")
+	}
 	tasksDir := fs.String("tasks", "eval/tasks", "directory containing *.json task definitions")
 	baseDir := fs.String("base-dir", "", "optional base directory for resolving relative fixture_dir paths")
 	outDir := fs.String("out", "", "output directory (defaults to runs/eval/<timestamp>)")
@@ -217,6 +221,22 @@ func runEvalCmd(ctx context.Context, args []string, stdout io.Writer, isBaseline
 	tasks, err := rsi.LoadTasks(*tasksDir)
 	if err != nil {
 		return err
+	}
+	if fs.NArg() != 0 {
+		return fmt.Errorf("unexpected arguments")
+	}
+	var retry []rsi.TrialResult
+	if name == "reevaluate" {
+		if prior == "" || *outDir == "" {
+			return fmt.Errorf("reevaluate requires -in and a new -out")
+		}
+		retry, err = rsi.ReadTrialsJSONL(prior)
+		if err != nil {
+			return err
+		}
+		if len(retry) == 0 {
+			return fmt.Errorf("empty retry input")
+		}
 	}
 	checks, err := rsi.VerifyFixtures(tasks, *baseDir, false)
 	if err != nil {
@@ -254,8 +274,18 @@ func runEvalCmd(ctx context.Context, args []string, stdout io.Writer, isBaseline
 		return provider.NewFromSpec(callCtx, spec, envCfg)
 	}
 
+	if _, err := os.Lstat(filepath.Join(*outDir, "trials.jsonl")); !os.IsNotExist(err) {
+		return fmt.Errorf("use a fresh output directory")
+	}
+	p, err := providerFactory(ctx)
+	if err != nil {
+		return err
+	}
 	commit := currentGitHead()
 	trials, err := rsi.RunEval(ctx, rsi.RunConfig{
+		Retry:           retry,
+		PolicyProvider:  p.Name(),
+		PolicyModel:     p.Model(),
 		Tasks:           tasks,
 		BaseDir:         *baseDir,
 		OutDir:          *outDir,
