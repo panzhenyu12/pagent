@@ -246,7 +246,9 @@ type passive struct{ hooks.NoopPipeline }
 
 func TestNoopMatchesUnmodifiedRequest(t *testing.T) {
 	var reference string
-	for i, pipe := range []hooks.Pipeline{nil, hooks.NoopPipeline{}, passive{}} {
+	// A nil pipeline runs the installed candidate, which may legitimately
+	// add tools or advice. Compare two explicit no-op implementations here.
+	for i, pipe := range []hooks.Pipeline{hooks.NoopPipeline{}, passive{}} {
 		p := &policy{answers: []provider.TurnResponse{calls("unknown"), text("done")}}
 		s, _ := session(t, agent.SessionConfig{Provider: p, Pipeline: pipe, SystemPrompt: "stable"})
 		r, err := s.RunTurn(context.Background(), "input")
@@ -268,6 +270,38 @@ func TestNoopMatchesUnmodifiedRequest(t *testing.T) {
 			reference = wire.String()
 		} else if wire.String() != reference {
 			t.Fatal("noop changed model inputs")
+		}
+	}
+}
+
+func TestDefaultPipelineRegistration(t *testing.T) {
+	// Exercise the real factory in both CLI and read-only evaluator modes.
+	for _, disabled := range []bool{false, true} {
+		var reference string
+		for i, pipe := range []hooks.Pipeline{nil, hooks.NewPipeline()} {
+			store, err := tool.NewArtifactStore(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			reg := tool.NewRegistry()
+			p := &policy{answers: []provider.TurnResponse{text("done"), text("done"), text("done")}}
+			s, _ := session(t, agent.SessionConfig{Provider: p, Registry: reg, Pipeline: pipe, Artifacts: store, DisableExtraTools: disabled})
+			if disabled && len(reg.Names()) != 0 {
+				t.Fatal("extra tool escaped disabled mode")
+			}
+			if _, err := s.RunTurn(context.Background(), "input"); err != nil {
+				t.Fatal(err)
+			}
+			req := p.requests[0]
+			wire, err := json.Marshal([]any{req.SystemPrompt, req.Tools, req.Messages})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i == 0 {
+				reference = string(wire)
+			} else if string(wire) != reference {
+				t.Fatal("default pipeline differs from explicit factory")
+			}
 		}
 	}
 }
