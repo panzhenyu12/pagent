@@ -1,0 +1,15 @@
+{
+  "id": "gate-inspection",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "按 seq 数值升序处理 events.csv。每个 zone+gate 初始关闭。仅忽略 actor=robot 且 op 完全等于 open 的行。open 开始新一轮未检查的开放，重复 open 也重置开放序号和检查状态。open+inspect 同时开放并设为已检查。inspect 只对已开放的门标为已检查，close 关闭并清空状态。最终排除 blocked.csv 中的 zone+gate，只列仍开放且未检查的门，按本轮开放序号升序，格式 zone:gate:序号。 Return only one comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/gate-inspection",
+  "fixture_hash": "fd22bf7782c5e40dd110c1c1358422261ec92877cf054a3900e46acce70d5b47",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*F:g11:113,F:g13:150,E:g04:171,E:g15:193\\s*$"
+    ]
+  }
+}

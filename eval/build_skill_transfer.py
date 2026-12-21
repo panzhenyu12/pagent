@@ -96,9 +96,13 @@ def cases():
 
 
 def build(root):
-    suite = root / "skill-transfer"
+    write_suite(root, "skill-transfer", cases())
+
+
+def write_suite(root, name, probes):
+    suite = root / name
     suite.mkdir(parents=True, exist_ok=True)
-    for task, prompt, tables, expected, sql in cases():
+    for task, prompt, tables, expected, sql in probes:
         folder = root / "fixtures" / task
         folder.mkdir(parents=True, exist_ok=True)
         digest = sha256()

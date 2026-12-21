@@ -1,0 +1,15 @@
+{
+  "id": "billing-revisions",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Reconcile bills.csv with credits.csv by (shop, invoice). Keep only bills dated through day 20 inclusive, then select the greatest numeric version for each key, regardless of day order. Discard the selected bill unless paid. Use the highest numeric rev from credits for that same key, across all credits. Net equals gross minus credit. Keep net of at least 15. For each nonempty team from the chosen credits, return team:invoice_count:total_net sorted by team ascending. Return only one comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/billing-revisions",
+  "fixture_hash": "1fed1893298cae79505dd834c5350939e640abccd5c32b25d0f23479d45742ea",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*east:13:644,north:9:484,west:7:293\\s*$"
+    ]
+  }
+}
