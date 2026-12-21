@@ -1,4 +1,4 @@
-// Replay the fixed synthetic trace-cases controls up to their first complete
+// Replay the fixed synthetic controls up to their first complete
 // answer. Only calls after BeforeComplete reach the configured model. Historical
 // steps retain their original usage so the normal guard budget is enforced.
 package main
@@ -18,7 +18,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/rsi"
 )
 
-const source = "runs/m1b/trace-cases"
+const ledgerDir = "runs/m3b-first/r04/probe"
 
 type replay struct {
 	provider.Provider
@@ -50,7 +50,7 @@ func (p *replay) Complete(ctx context.Context, req provider.TurnRequest) (provid
 	return p.Provider.Complete(ctx, req)
 }
 
-func load(t rsi.TrialResult, task rsi.TaskSpec, fp string) (*replay, error) {
+func load(source string, t rsi.TrialResult, task rsi.TaskSpec, fp string) (*replay, error) {
 	if !task.ReadOnly || task.Grader.Command != "" || task.Grader.Kind != "regex" || task.ID != t.TaskID ||
 		task.FixtureHash != t.FixtureHash || fp != t.HarnessFingerprint || t.Validity != rsi.ValidityOK || t.Temperature != nil {
 		return nil, fmt.Errorf("unmatched baseline")
@@ -85,9 +85,10 @@ func load(t rsi.TrialResult, task rsi.TaskSpec, fp string) (*replay, error) {
 func main() {
 	out := flag.String("out", "", "new directory for synthetic replay results (incurs model charges)")
 	check := flag.String("audit", "", "offline review-decision check on an existing run directory")
+	faults := flag.Bool("ledger-faults", false, "run the M3b synthetic fault diagnostic only (requires the round-four candidate build)")
 	flag.Parse()
 	if *check != "" {
-		if *out != "" || flag.NArg() != 0 {
+		if *faults || *out != "" || flag.NArg() != 0 {
 			log.Fatal("use -audit alone")
 		}
 		if err := audit(*check); err != nil {
@@ -105,7 +106,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	tasks, err := rsi.LoadTasks("eval/trace-cases")
+	source, split := "runs/m1b/trace-cases", "eval/trace-cases"
+	if *faults {
+		source, split = ledgerDir+"/candidate", ledgerDir+"/tasks"
+	}
+	tasks, err := rsi.LoadTasks(split)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -124,9 +129,26 @@ func main() {
 		if t.TrialIdx != i%3 {
 			log.Fatal("unexpected trial order")
 		}
-		p, err := load(t, task, h.Fingerprint)
+		p, err := load(source, t, task, h.Fingerprint)
 		if err != nil {
 			log.Fatal(err)
+		}
+		if *faults {
+			if !t.Diagnostic || !task.Diagnostic || !t.Grade.Passed || t.HarnessCommit != "7c997ff" {
+				log.Fatal("expected clean diagnostic drafts from the round-four candidate")
+			}
+			last := &p.messages[len(p.messages)-1]
+			last.Content, err = perturb(t.Answer, t.TrialIdx)
+			if err != nil {
+				log.Fatal(err)
+			}
+			// Never replay the original reasoning or response ID alongside a modified draft.
+			last.ProviderMeta = nil
+			t.Answer = last.Content
+			t.Grade = rsi.Grade(context.Background(), task.Grader, "", t.Answer)
+			if t.Grade.Passed {
+				log.Fatal("ineffective perturbation")
+			}
 		}
 		res, err := rsi.RunEval(context.Background(), rsi.RunConfig{
 			Tasks: []rsi.TaskSpec{task}, TrialsPerTask: 1, Concurrency: 1, Harness: h,

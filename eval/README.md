@@ -6,6 +6,8 @@
 
 ## 后续实验
 
+[M3b 第 4 轮](../docs/M3b-round-4.md) 比较自然采样、首稿和复核成本。运行 `python3 -B eval/replay_m3b_r04.py` 离线复算，追加 `--verify-runs` 校验本机原始轨迹和四轮判定。
+
 [M3b 第 2–3 轮](../docs/M3b-rounds-2-3.md) 包含同期原版复测、`retry-origin` 逐键复算和 L2 触发成本。运行 `python3 -B eval/replay_m3b_followup.py` 读取脱敏快照，追加 `--verify-runs` 核对本地试验、轨迹、候选提交和晋级判定。
 
 [M3b 首轮自动演化](../docs/M3b.md) 记录提案修订、专项筛选和留出审计。用 `python3 -B eval/replay_m3b.py` 重算通过率与 Token 用量，追加 `--verify-runs` 核对本地轨迹。

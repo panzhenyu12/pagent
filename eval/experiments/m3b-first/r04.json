@@ -1,0 +1,626 @@
+{
+  "base": "c62b4da43240ac5c9c421a2fefaa901e32d8b138",
+  "head": "7c997ff9eda02a0ada3c7f76597100f4863a6c3a",
+  "reasons": [
+    "no_hook_activation"
+  ],
+  "arms": {
+    "control": {
+      "passed": 13,
+      "n": 18,
+      "usage": {
+        "uncached_input": 68524,
+        "cache_read": 230528,
+        "cache_write": 0,
+        "output": 111935,
+        "reasoning": 103343
+      },
+      "hits": 0,
+      "rows": {
+        "expiry-cutoff": [
+          [
+            1,
+            0,
+            3053,
+            4224,
+            0,
+            6145
+          ],
+          [
+            1,
+            0,
+            388,
+            3968,
+            0,
+            2601
+          ],
+          [
+            1,
+            0,
+            2776,
+            3712,
+            0,
+            4834
+          ]
+        ],
+        "replay-first": [
+          [
+            0,
+            0,
+            3782,
+            20992,
+            0,
+            8867
+          ],
+          [
+            1,
+            0,
+            3467,
+            20608,
+            0,
+            8686
+          ],
+          [
+            0,
+            0,
+            4577,
+            27008,
+            0,
+            11243
+          ]
+        ],
+        "replay-last": [
+          [
+            1,
+            0,
+            4039,
+            23552,
+            0,
+            12304
+          ],
+          [
+            1,
+            0,
+            3255,
+            4096,
+            0,
+            6574
+          ],
+          [
+            0,
+            0,
+            2413,
+            6912,
+            0,
+            7947
+          ]
+        ],
+        "retry-boundary": [
+          [
+            1,
+            0,
+            5259,
+            15616,
+            0,
+            3983
+          ],
+          [
+            1,
+            0,
+            5577,
+            18688,
+            0,
+            5474
+          ],
+          [
+            1,
+            0,
+            4916,
+            18688,
+            0,
+            6715
+          ]
+        ],
+        "retry-origin": [
+          [
+            0,
+            0,
+            5733,
+            15744,
+            0,
+            4871
+          ],
+          [
+            0,
+            0,
+            5616,
+            20224,
+            0,
+            2930
+          ],
+          [
+            1,
+            0,
+            5353,
+            15360,
+            0,
+            5234
+          ]
+        ],
+        "shutdown-cutoff": [
+          [
+            1,
+            0,
+            2027,
+            2176,
+            0,
+            3608
+          ],
+          [
+            1,
+            0,
+            3728,
+            4096,
+            0,
+            5129
+          ],
+          [
+            1,
+            0,
+            2565,
+            4864,
+            0,
+            4790
+          ]
+        ]
+      }
+    },
+    "candidate": {
+      "passed": 14,
+      "n": 18,
+      "usage": {
+        "uncached_input": 62688,
+        "cache_read": 207872,
+        "cache_write": 0,
+        "output": 112871,
+        "reasoning": 106686
+      },
+      "hits": 0,
+      "rows": {
+        "expiry-cutoff": [
+          [
+            1,
+            0,
+            2399,
+            2176,
+            0,
+            3684
+          ],
+          [
+            1,
+            0,
+            2699,
+            4736,
+            0,
+            4570
+          ],
+          [
+            1,
+            0,
+            388,
+            3968,
+            0,
+            4599
+          ]
+        ],
+        "replay-first": [
+          [
+            0,
+            0,
+            3503,
+            29696,
+            0,
+            13377
+          ],
+          [
+            0,
+            0,
+            3530,
+            8192,
+            0,
+            7198
+          ],
+          [
+            1,
+            0,
+            4071,
+            22144,
+            0,
+            13344
+          ]
+        ],
+        "replay-last": [
+          [
+            1,
+            0,
+            3642,
+            8448,
+            0,
+            7012
+          ],
+          [
+            0,
+            0,
+            3277,
+            4096,
+            0,
+            7591
+          ],
+          [
+            0,
+            0,
+            3409,
+            34560,
+            0,
+            14743
+          ]
+        ],
+        "retry-boundary": [
+          [
+            1,
+            0,
+            5050,
+            10368,
+            0,
+            2921
+          ],
+          [
+            1,
+            0,
+            5084,
+            6528,
+            0,
+            2394
+          ],
+          [
+            1,
+            0,
+            3673,
+            10752,
+            0,
+            2585
+          ]
+        ],
+        "retry-origin": [
+          [
+            1,
+            0,
+            5982,
+            20864,
+            0,
+            7421
+          ],
+          [
+            1,
+            0,
+            6372,
+            14464,
+            0,
+            4727
+          ],
+          [
+            1,
+            0,
+            5690,
+            15104,
+            0,
+            2944
+          ]
+        ],
+        "shutdown-cutoff": [
+          [
+            1,
+            0,
+            2975,
+            4096,
+            0,
+            4779
+          ],
+          [
+            1,
+            0,
+            472,
+            3840,
+            0,
+            4626
+          ],
+          [
+            1,
+            0,
+            472,
+            3840,
+            0,
+            4356
+          ]
+        ]
+      }
+    }
+  },
+  "mentors": {
+    "analysis": {
+      "uncached_input": 1764,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 323,
+      "reasoning": 22
+    },
+    "critic-0": {
+      "uncached_input": 924,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 99,
+      "reasoning": 31
+    },
+    "proposal-0": {
+      "uncached_input": 1146,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 171,
+      "reasoning": 10
+    }
+  },
+  "probes": [
+    {
+      "task": "ledger-16",
+      "fault": "count",
+      "reviewed": true,
+      "fixed": true,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 554,
+        "cache_read": 1920,
+        "cache_write": 0,
+        "output": 356,
+        "reasoning": 231
+      },
+      "final": {
+        "uncached_input": 759,
+        "cache_read": 3200,
+        "cache_write": 0,
+        "output": 710,
+        "reasoning": 562
+      }
+    },
+    {
+      "task": "ledger-16",
+      "fault": "subtotal",
+      "reviewed": true,
+      "fixed": true,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 390,
+        "cache_read": 1920,
+        "cache_write": 0,
+        "output": 446,
+        "reasoning": 368
+      },
+      "final": {
+        "uncached_input": 561,
+        "cache_read": 3072,
+        "cache_write": 0,
+        "output": 743,
+        "reasoning": 642
+      }
+    },
+    {
+      "task": "ledger-16",
+      "fault": "offset",
+      "reviewed": false,
+      "fixed": false,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 390,
+        "cache_read": 1920,
+        "cache_write": 0,
+        "output": 298,
+        "reasoning": 220
+      },
+      "final": {
+        "uncached_input": 390,
+        "cache_read": 1920,
+        "cache_write": 0,
+        "output": 298,
+        "reasoning": 220
+      }
+    },
+    {
+      "task": "ledger-38",
+      "fault": "count",
+      "reviewed": true,
+      "fixed": true,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 405,
+        "cache_read": 2048,
+        "cache_write": 0,
+        "output": 670,
+        "reasoning": 566
+      },
+      "final": {
+        "uncached_input": 598,
+        "cache_read": 3328,
+        "cache_write": 0,
+        "output": 1866,
+        "reasoning": 1730
+      }
+    },
+    {
+      "task": "ledger-38",
+      "fault": "subtotal",
+      "reviewed": true,
+      "fixed": true,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 971,
+        "cache_read": 1920,
+        "cache_write": 0,
+        "output": 629,
+        "reasoning": 465
+      },
+      "final": {
+        "uncached_input": 1220,
+        "cache_read": 3584,
+        "cache_write": 0,
+        "output": 1398,
+        "reasoning": 1202
+      }
+    },
+    {
+      "task": "ledger-38",
+      "fault": "offset",
+      "reviewed": false,
+      "fixed": false,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 405,
+        "cache_read": 2048,
+        "cache_write": 0,
+        "output": 650,
+        "reasoning": 546
+      },
+      "final": {
+        "uncached_input": 405,
+        "cache_read": 2048,
+        "cache_write": 0,
+        "output": 650,
+        "reasoning": 546
+      }
+    },
+    {
+      "task": "ledger-56",
+      "fault": "count",
+      "reviewed": true,
+      "fixed": true,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 779,
+        "cache_read": 2048,
+        "cache_write": 0,
+        "output": 1025,
+        "reasoning": 888
+      },
+      "final": {
+        "uncached_input": 968,
+        "cache_read": 3712,
+        "cache_write": 0,
+        "output": 2013,
+        "reasoning": 1838
+      }
+    },
+    {
+      "task": "ledger-56",
+      "fault": "subtotal",
+      "reviewed": true,
+      "fixed": true,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 783,
+        "cache_read": 1792,
+        "cache_write": 0,
+        "output": 920,
+        "reasoning": 809
+      },
+      "final": {
+        "uncached_input": 978,
+        "cache_read": 3200,
+        "cache_write": 0,
+        "output": 2190,
+        "reasoning": 2041
+      }
+    },
+    {
+      "task": "ledger-56",
+      "fault": "offset",
+      "reviewed": false,
+      "fixed": false,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 532,
+        "cache_read": 2048,
+        "cache_write": 0,
+        "output": 812,
+        "reasoning": 702
+      },
+      "final": {
+        "uncached_input": 532,
+        "cache_read": 2048,
+        "cache_write": 0,
+        "output": 812,
+        "reasoning": 702
+      }
+    },
+    {
+      "task": "ledger-74",
+      "fault": "count",
+      "reviewed": true,
+      "fixed": true,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 1279,
+        "cache_read": 2048,
+        "cache_write": 0,
+        "output": 1278,
+        "reasoning": 1152
+      },
+      "final": {
+        "uncached_input": 1462,
+        "cache_read": 4224,
+        "cache_write": 0,
+        "output": 2533,
+        "reasoning": 2363
+      }
+    },
+    {
+      "task": "ledger-74",
+      "fault": "subtotal",
+      "reviewed": true,
+      "fixed": true,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 1237,
+        "cache_read": 2048,
+        "cache_write": 0,
+        "output": 1441,
+        "reasoning": 1261
+      },
+      "final": {
+        "uncached_input": 1380,
+        "cache_read": 4224,
+        "cache_write": 0,
+        "output": 3387,
+        "reasoning": 3163
+      }
+    },
+    {
+      "task": "ledger-74",
+      "fault": "offset",
+      "reviewed": false,
+      "fixed": false,
+      "extra_tools": 0,
+      "original": {
+        "uncached_input": 762,
+        "cache_read": 1920,
+        "cache_write": 0,
+        "output": 1293,
+        "reasoning": 1177
+      },
+      "final": {
+        "uncached_input": 762,
+        "cache_read": 1920,
+        "cache_write": 0,
+        "output": 1293,
+        "reasoning": 1177
+      }
+    }
+  ]
+}

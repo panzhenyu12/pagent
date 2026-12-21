@@ -104,11 +104,13 @@ func (r *round) charge(stage string, u provider.NormalizedUsage) {
 
 var domainName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,47}$`)
 
+func trainingSplits() []string { return []string{"focused-v2", "focused", "trace-cases", "tasks"} }
+
 func (o EvolutionOptions) validate() error {
-	if o.Hook != "" && o.Hook != groupHook {
+	if o.Hook != "" && o.Hook != groupHook && o.Hook != reconcileHook {
 		return fmt.Errorf("unknown hook experiment")
 	}
-	if !domainName.MatchString(o.Domain) || !slices.Contains([]string{"focused-v2", "focused", "trace-cases", "tasks"}, o.Split) || o.K < 1 || o.K > 6 || o.Round < 1 || o.Round > o.Rounds || o.Rounds > 12 || o.Limit <= 0 || o.Limit > 10000000 || o.Mentor == "" {
+	if !domainName.MatchString(o.Domain) || !slices.Contains(trainingSplits(), o.Split) || o.K < 1 || o.K > 6 || o.Round < 1 || o.Round > o.Rounds || o.Rounds > 12 || o.Limit <= 0 || o.Limit > 10000000 || o.Mentor == "" {
 		return fmt.Errorf("invalid domain, split, mentor, sample size, round or budget")
 	}
 	return nil
@@ -237,7 +239,7 @@ func RunEvolution(ctx context.Context, o EvolutionOptions, m provider.Provider, 
 }
 
 func (r *round) execute(ctx context.Context, prior []Entry, history string) error {
-	if r.opt.Hook == groupHook {
+	if r.opt.Hook != "" {
 		if err := r.checkGroupBase(); err != nil {
 			return err
 		}
@@ -285,6 +287,11 @@ func (r *round) execute(ctx context.Context, prior []Entry, history string) erro
 	if err != nil {
 		return err
 	}
+	if r.opt.Hook == reconcileHook {
+		if err = r.assessReview(ctx, &decision, a, b, p.Rule); err != nil {
+			return err
+		}
+	}
 	r.result.Decision = &decision
 	if decision.Comparison.Invalid || decision.Diagnostic {
 		return fmt.Errorf("invalid training comparison")
@@ -329,7 +336,7 @@ func (r *round) design(ctx context.Context, d []digest, rows []TrialResult, prio
 	var names []string
 	aliases := map[string]string{}
 	for i, item := range d {
-		if r.opt.Hook == groupHook && !item.GroupTarget {
+		if r.opt.Hook != "" && !item.GroupTarget {
 			continue
 		}
 		if _, ok := aliases[item.Alias]; !ok {
@@ -362,7 +369,7 @@ func (r *round) design(ctx context.Context, d []digest, rows []TrialResult, prio
 			return p, nil, "", err
 		}
 		predicted, reason := preflight(p, deny, aliases, allowHook, current)
-		if r.opt.Hook == groupHook && p.Component != "control_flow" {
+		if r.opt.Hook != "" && p.Component != "control_flow" {
 			reason = "This experiment only accepts control_flow."
 		}
 		if err != nil {

@@ -48,14 +48,14 @@ func (r *round) checkGroupBase() error {
 		return err
 	}
 	if !strings.Contains(src, "func NewPipeline() Pipeline { return NoopPipeline{} }") {
-		return fmt.Errorf("grouped-totals needs an unused pipeline")
+		return fmt.Errorf("%s needs an unused pipeline", r.opt.Hook)
 	}
 	tasks, err := loadSuite(r.inc, r.opt.Split, false)
 	if err != nil {
 		return err
 	}
 	for _, task := range tasks {
-		if isGroupTarget(task.Prompt) {
+		if r.opt.target(task.Prompt) {
 			return nil
 		}
 	}

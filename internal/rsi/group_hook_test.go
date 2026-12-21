@@ -24,13 +24,6 @@ func TestGroupedTemplate(t *testing.T) {
 	if err != nil || path != hookDir+"/pipeline.go" || len(lintGo(path, src)) != 0 {
 		t.Fatal(path, err, lintGo(path, src))
 	}
-	// Compile the actual rendered candidate with the frozen contract, independently
-	// of the kernel's normally inert hook implementation.
-	dir := t.TempDir()
-	contract, err := os.ReadFile("../harness/hooks/contract.go")
-	if err != nil {
-		t.Fatal(err)
-	}
 	test := `package hooks
  import("context";"testing")
  func TestTrigger(t *testing.T){
@@ -50,6 +43,18 @@ func TestGroupedTemplate(t *testing.T) {
  }
  if p.BeforeComplete(context.Background(), CompleteView{}).BouncePrompt!=""{t.Fatal("unexpected bounce")}
  }`
+	compileHookTest(t, src, test)
+}
+
+func compileHookTest(t *testing.T, src []byte, test string) {
+	t.Helper()
+	// Compile the actual rendered candidate with the frozen contract, independently
+	// of the kernel's normally inert hook implementation.
+	dir := t.TempDir()
+	contract, err := os.ReadFile("../harness/hooks/contract.go")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, data := range map[string][]byte{"go.mod": []byte("module offline.test/hooks\n\ngo 1.22\n"), "contract.go": contract, "pipeline.go": src, "pipeline_test.go": []byte(test)} {
 		if err = os.WriteFile(filepath.Join(dir, name), data, 0644); err != nil {
 			t.Fatal(err)

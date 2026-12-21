@@ -90,6 +90,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M3b 自动演化](docs/M3b.md) 用 `rsi run` 在独立工作树中完成分析、提案、审查、修订、评测和有条件的本地快进。首轮专项集从 12/18 提高至 14/18，加权用量下降 14.62%，通过降本筛选。运行 `python3 -B eval/replay_m3b.py` 可离线复算。启动新一轮会调用真实模型。
 
+[第 4 轮确定性校验](docs/M3b-round-4.md) 使用 `rsi run -hook reconcile-totals` 核对分组计数与小计。专项集无实际触发，候选未晋级。独立故障诊断中检出并修正 8/12 份错误，4 份相互抵消的错误未检出。
+
 [第 2–3 轮与首轮复测](docs/M3b-rounds-2-3.md) 复现了首轮的降本方向，两版新候选都未晋级。`rsi run -hook grouped-totals` 支持受限的分组汇总实验，`python3 -B eval/replay_m3b_followup.py` 分开统计触发与未触发的任务。
 
 ### 4. 单次非交互实测示例（完整保留 `-p` 一次性命令）

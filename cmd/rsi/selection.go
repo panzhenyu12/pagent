@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -15,9 +16,10 @@ func runSelection(name string, args []string, w io.Writer) error {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	history := fs.String("history", "", "local JSONL decision log for one model and suite")
 	total := fs.Int("rounds", 12, "planned rounds for edit scheduling")
-	var inc, cand, base, head, root, id, problem, hypothesis, predicted string
+	var inc, cand, split, base, head, root, id, problem, hypothesis, predicted string
 	var diagnostic bool
 	if name == "readjudicate" {
+		fs.StringVar(&split, "split", "focused-v2", "training suite for replaying a reconciliation hook")
 		fs.StringVar(&inc, "incumbent", "", "control trials.jsonl")
 		fs.StringVar(&cand, "candidate", "", "candidate trials.jsonl")
 		fs.BoolVar(&diagnostic, "diagnostic", false, "non-selectable replay or transfer audit")
@@ -79,6 +81,9 @@ func runSelection(name string, args []string, w io.Writer) error {
 	}
 	d, err := rsi.Select(a, b, opt)
 	if err != nil {
+		return err
+	}
+	if err := rsi.ReplayReview(context.Background(), root, split, cand, opt.Changes, a, b, &d); err != nil {
 		return err
 	}
 	suite, control := rsi.Evidence(a)

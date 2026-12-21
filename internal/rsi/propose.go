@@ -31,6 +31,10 @@ func (r *round) propose(ctx context.Context, n int, a analysis, aliases []string
 		Schedule       Schedule
 	}{a, aliases, current, allowHook, previous, repair, r.result.Schedule}
 	var p proposal
+	if r.opt.Hook == reconcileHook {
+		err := r.ask(ctx, fmt.Sprintf("proposal-%d", n), reconcileProposal, data, &p)
+		return p, err
+	}
 	if r.opt.Hook == groupHook {
 		err := r.ask(ctx, fmt.Sprintf("proposal-%d", n), groupProposal, data, &p)
 		return p, err
@@ -56,6 +60,9 @@ func (singleLineReview) BeforeComplete(_ context.Context,v CompleteView) Complet
 `
 
 func renderEdit(p proposal, current, hook string) (string, []byte, error) {
+	if hook == reconcileHook {
+		return renderReview(p)
+	}
 	if hook == groupHook {
 		if p.Component != "control_flow" {
 			return "", nil, fmt.Errorf("expected control_flow for grouped totals")

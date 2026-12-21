@@ -11,6 +11,7 @@ import (
 // Decision is a recommendation on one evaluation split, never authorization to
 // merge. Diagnostic and held-out data may be scored but cannot win selection.
 type Decision struct {
+	Review              *ReviewReport     `json:"review,omitempty"`
 	Comparison          PairedComparison  `json:"comparison"`
 	Calibration         CalibrationResult `json:"calibration"`
 	Accepted            bool              `json:"accepted"`

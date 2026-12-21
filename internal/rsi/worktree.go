@@ -211,9 +211,9 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 		return nil, nil, fmt.Errorf("%s audit: %w", name, err)
 	}
 	// Preserve the old digest and mentor checkpoint hashes outside this opt-in experiment.
-	if r.opt.Hook == groupHook {
+	if r.opt.Hook != "" {
 		for i := range d {
-			d[i].GroupTarget = isGroupTarget(tasks[i/r.opt.K].Prompt)
+			d[i].GroupTarget = r.opt.target(tasks[i/r.opt.K].Prompt)
 		}
 	}
 	for _, v := range rows {
