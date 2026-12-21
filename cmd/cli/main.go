@@ -571,7 +571,6 @@ func parseOnOff(v string) (bool, error) {
 }
 
 // webSearchStatus 描述原生联网搜索开关及当前 Provider 是否支持。
-// firstNonEmptyStr 返回第一个非空字符串，供 tui.go 中构建 model picker 预设列表使用。
 // parseThinkingLevel 把 CLI 字符串映射为 provider.ThinkingLevel（非法值静默降级为 auto）。
 func parseThinkingLevel(s string) provider.ThinkingLevel {
 	switch strings.ToLower(strings.TrimSpace(s)) {
@@ -586,15 +585,6 @@ func parseThinkingLevel(s string) provider.ThinkingLevel {
 	default:
 		return provider.ThinkingAuto
 	}
-}
-
-func firstNonEmptyStr(vals ...string) string {
-	for _, v := range vals {
-		if strings.TrimSpace(v) != "" {
-			return strings.TrimSpace(v)
-		}
-	}
-	return ""
 }
 
 func webSearchStatus(sess *agent.Session) string {

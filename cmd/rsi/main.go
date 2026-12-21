@@ -62,7 +62,7 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		return runSmoke(args[1:], stdout)
 	case "eval", "baseline", "reevaluate":
 		return runEvalCmd(ctx, args[1:], stdout, args[0])
-	case "readjudicate", "status":
+	case "readjudicate", "status", "lessons":
 		return runSelection(args[0], args[1:], stdout)
 	case "calibrate":
 		return runCalibrate(args[1:], stdout)
@@ -76,10 +76,11 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <run|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|reevaluate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <run|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
 	fmt.Fprintln(w, "  run        Run or resume one isolated evolution round (uses models)")
 	fmt.Fprintln(w, "  heldout    Show sealed audit totals for a screened candidate")
 	fmt.Fprintln(w, "  readjudicate  Score paired trial files offline, optionally record a decision")
+	fmt.Fprintln(w, "  lessons       Export reviewed procedures and training verdicts from -history")
 	fmt.Fprintln(w, "  status        Show local selection history and next-round budget")
 	fmt.Fprintln(w, "  reevaluate    Retry infrastructure failures only (uses model, new output directory)")
 	fmt.Fprintln(w, "  lint       Check hook AST and, with -base, frozen paths against a trusted Git revision")

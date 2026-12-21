@@ -14,12 +14,12 @@ import (
 
 func runSelection(name string, args []string, w io.Writer) error {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	history := fs.String("history", "", "local JSONL decision log for one model and suite")
+	history := fs.String("history", "", "local JSONL decision log for a frozen task set")
 	total := fs.Int("rounds", 12, "planned rounds for edit scheduling")
 	var inc, cand, split, base, head, root, id, problem, hypothesis, predicted string
 	var diagnostic bool
 	if name == "readjudicate" {
-		fs.StringVar(&split, "split", "focused-v2", "training suite for replaying a reconciliation hook")
+		fs.StringVar(&split, "split", "", "training suite for reconciliation replay (default: round manifest)")
 		fs.StringVar(&inc, "incumbent", "", "control trials.jsonl")
 		fs.StringVar(&cand, "candidate", "", "candidate trials.jsonl")
 		fs.BoolVar(&diagnostic, "diagnostic", false, "non-selectable replay or transfer audit")
@@ -44,6 +44,17 @@ func runSelection(name string, args []string, w io.Writer) error {
 		if err != nil && !(id != "" && os.IsNotExist(err)) {
 			return err
 		}
+	}
+	if name == "lessons" {
+		if *history == "" {
+			return fmt.Errorf("expected -history")
+		}
+		notes, err := rsi.Lessons(log)
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(w, notes)
+		return err
 	}
 	next := rsi.NextRound(log, *total)
 	enc := json.NewEncoder(w)

@@ -43,7 +43,7 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 默认配置在 `harness/config.json`，`provider` 为 `responses:deepseek-flash`，`thinking` 为 `high`。临时切换可用 `-provider responses`（原 Responses 默认模型）、`-provider chat:deepseek-flash`、`-thinking off` 或会话里的 `/model`、`/thinking`。
 
-当 `OPENAI_CHAT_MODEL=deepseek-flash` 且设有 Chat Base URL，而 `OPENAI_RESPONSES_MODEL` 指向其他模型时，Flash 从 Chat 配置成对获取地址与凭证，使用该地址下的 `/responses`。其余情况使用 Responses 配置。Flash 对话按 [DeepSeek Responses 文档](https://api-docs.deepseek.com/zh-cn/guides/responses_api/) 全量重放，不发送 `previous_response_id` 和通用 `web_search`。`rsi eval` 和 `rsi baseline` 也从所选 Harness 读取默认模型和档位，可用 `-policy` 和 `-thinking` 覆盖。
+当目标模型与 `OPENAI_CHAT_MODEL` 相同、设有 Chat Base URL 且与 `OPENAI_RESPONSES_MODEL` 不同时，Responses 请求从 Chat 配置成对获取地址与凭证，使用该地址下的 `/responses`。共享网关需要支持此端点。其余情况使用 Responses 配置。Flash 对话按 [DeepSeek Responses 文档](https://api-docs.deepseek.com/zh-cn/guides/responses_api/) 全量重放，不发送 `previous_response_id` 和通用 `web_search`。`rsi eval` 和 `rsi baseline` 也从所选 Harness 读取默认模型和档位，可用 `-policy` 和 `-thinking` 覆盖。
 
 ```bash
 # 交互终端默认启动全屏 Bubble Tea TUI（支持流式思考/正文、工具卡片、鼠标/PgUp/PgDn 滚屏、Ctrl+T 折叠思考、Esc 中断单轮）
@@ -89,6 +89,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 [M3a 自动筛选](docs/M3a.md) 提供离线判定、历史账本和故障重测。构建 `go build -o ./bin/rsi ./cmd/rsi` 后运行 `python3 -B eval/replay_selection.py`，可离线复算前三轮实验。10 组对照中只有 RSI 02 通过筛选。
 
 [M3b 自动演化](docs/M3b.md) 用 `rsi run` 在独立工作树中完成分析、提案、审查、修订、评测和有条件的本地快进。首轮专项集从 12/18 提高至 14/18，加权用量下降 14.62%，通过降本筛选。运行 `python3 -B eval/replay_m3b.py` 可离线复算。启动新一轮会调用真实模型。
+
+[第 5 轮计算工具与经验迁移](docs/M3b-round-5.md) 支持分组、按键去重、计数和求和。通过率从 13/18 到 16/18，加权用量增加 10.23%，未晋级。用 [rsi.json](rsi.json) 配置评测，默认跟随 harness。用 [eval/experience.md](eval/experience.md) 或 `rsi lessons -history <账本>` 迁移经验。
 
 [第 4 轮确定性校验](docs/M3b-round-4.md) 使用 `rsi run -hook reconcile-totals` 核对分组计数与小计。专项集无实际触发，候选未晋级。独立故障诊断中检出并修正 8/12 份错误，4 份相互抵消的错误未检出。
 

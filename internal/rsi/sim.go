@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 )
 
-// Entry stores numerical evidence and attribution only, never model answers.
+// Entry associates a reviewed procedure with its evidence, never task answers.
 type Entry struct {
 	Lesson     string   `json:"lesson,omitempty"`
 	TaskSet    string   `json:"task_set,omitempty"`
@@ -64,4 +65,46 @@ func TaskSet(rows []TrialResult) string {
 		_ = enc.Encode([]any{r.TaskID, r.TrialIdx, r.FixtureHash, r.TaskFingerprint, r.Critical, r.ToolFree})
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+// Only reviewed procedure text travels. A training verdict does not establish
+// transfer, and the analyst must not treat rejected advice as a default.
+func lesson(e Entry) string {
+	if e.Diagnostic || e.Decision.Diagnostic || e.Decision.Comparison.Invalid {
+		return ""
+	}
+	rule := strings.TrimSpace(strings.ReplaceAll(e.Lesson, "\n", " "))
+	if rule == "" || restricted.MatchString(rule) {
+		return ""
+	}
+	switch {
+	case e.Decision.Tool != nil && e.Decision.Tool.Used.Pairs == 0,
+		e.Decision.Review != nil && e.Decision.Review.Triggered.Pairs == 0:
+		return "No observed intervention. Untested procedure: " + rule
+	case e.Decision.Accepted:
+		return "Passed training selection. Revalidate before reuse: " + rule
+	default:
+		return "Failed training selection. Do not assume a benefit: " + rule
+	}
+}
+
+// Lessons returns a bounded Markdown file directly usable by -experience.
+func Lessons(history []Entry) (string, error) {
+	var lines []string
+	size := 0
+	for i := len(history) - 1; i >= 0; i-- {
+		if s := lesson(history[i]); s != "" {
+			line := "- " + s + "\n"
+			if size+len(line) > maxExperienceBytes {
+				continue
+			}
+			size += len(line)
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 {
+		return "", fmt.Errorf("no portable procedure in this history")
+	}
+	slices.Reverse(lines)
+	return strings.Join(lines, ""), nil
 }

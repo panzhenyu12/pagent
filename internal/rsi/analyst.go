@@ -56,7 +56,7 @@ func (r *round) ask(ctx context.Context, stage, instructions string, data, dst a
 	if err != nil {
 		return err
 	}
-	if err = r.check(ctx, 50000); err != nil {
+	if err = r.check(ctx, 0); err != nil {
 		return err
 	}
 	sys := prompts.Skill + "\n" + instructions
@@ -70,6 +70,12 @@ func (r *round) ask(ctx context.Context, stage, instructions string, data, dst a
 	var call mentorCall
 	buf, err := os.ReadFile(name)
 	if os.IsNotExist(err) {
+		// Estimate new calls from the current input and configured output
+		// allowance. Replaying a paid checkpoint needs no new reservation.
+		reserve := cost(provider.NormalizedUsage{UncachedInput: len(input) + len(sys), Output: r.opt.MentorTokens})
+		if err := r.check(ctx, reserve.Units); err != nil {
+			return err
+		}
 		r.progress(stage)
 		c, cancel := context.WithTimeout(ctx, time.Duration(r.opt.MentorTimeout)*time.Second)
 		defer cancel()
@@ -118,7 +124,9 @@ func (r *round) analyze(ctx context.Context, d []digest, prior []Entry) (analysi
 	for _, e := range prior[max(0, len(prior)-5):] {
 		if !e.Diagnostic && !e.Decision.Comparison.Invalid {
 			if e.Lesson != "" {
-				input.Recent = append(input.Recent, e.Lesson)
+				if line := lesson(e); line != "" {
+					input.Recent = append(input.Recent, line)
+				}
 				continue
 			}
 			if r.result.Schedule.Refresh {

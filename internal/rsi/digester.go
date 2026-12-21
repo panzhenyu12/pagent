@@ -131,7 +131,6 @@ func auditBatch(ctx context.Context, dir, commit, fp string, tasks []TaskSpec, k
 							d.Nonzero++
 							failed = true
 						}
-
 					case "rg_search":
 						d.Searches++
 					case "read_file", "read_artifact":

@@ -111,7 +111,7 @@ func (o EvolutionOptions) validate() error {
 	if o.Hook != "" && experiments[o.Hook].component == "" {
 		return fmt.Errorf("unknown hook experiment")
 	}
-	if !domainName.MatchString(o.Domain) || !splitName.MatchString(o.Split) || o.K < 1 || o.K > 6 || o.Round < 1 || o.Round > o.Rounds || o.Rounds > 12 || o.Limit <= 0 || o.Limit > 10000000 || o.Mentor == "" {
+	if !domainName.MatchString(o.Domain) || !splitName.MatchString(o.Split) || o.K < 1 || o.Round < 1 || o.Round > o.Rounds || o.Limit <= 0 || o.Mentor == "" {
 		return fmt.Errorf("invalid domain, split, mentor, sample size, round or budget")
 	}
 	return nil
@@ -159,7 +159,17 @@ func RunEvolution(ctx context.Context, o EvolutionOptions, m provider.Provider, 
 			return nil, fmt.Errorf("invalid result")
 		}
 		expected := o
-		if r.result.Options.Execution == (Execution{}) {
+		if r.result.Options.Execution == (Execution{}) && o.Execution != (Execution{}) {
+			// Legacy receipts predate runtime profiles. Check their actual
+			// control rows instead of accepting arbitrary new settings.
+			p, err := o.protocol(ctx)
+			if err != nil {
+				return nil, err
+			}
+			rows, err := ReadTrialsJSONL(filepath.Join(dir, "control", "trials.jsonl"))
+			if err != nil || len(rows) == 0 || slices.ContainsFunc(rows, func(row TrialResult) bool { return !samePolicy(row, p.expected()) }) {
+				return nil, fmt.Errorf("incompatible legacy measurement")
+			}
 			expected.Execution = Execution{}
 		}
 		if r.result.Options != expected {

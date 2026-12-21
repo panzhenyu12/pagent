@@ -1153,7 +1153,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 			kind: blkInfo,
 			text: strings.Join([]string{
 				"Slash Commands:",
-				"  /model <spec>      Hot-switch provider (responses, chat, claude, gemini, responses:gpt-6.3-astra)",
+				"  /model <spec>      Hot-switch provider (responses, chat, claude, gemini, provider:model)",
 				"  /mode <mode>       Switch approval mode: ask | auto | yolo (accept all) | readonly (plan)",
 				"  /search [on|off]   Toggle provider-native web search (responses / claude only)",
 				"  /skills            Show discovered progressive-disclosure skills",
@@ -1511,18 +1511,17 @@ func (m tuiModel) renderHeader() string {
 // openModelPicker 构建 provider+model 预设列表并进入选择状态（当前模型排在首位并预选中）。
 func (m *tuiModel) openModelPicker() {
 	cur := m.cfg.sess.Provider()
-	items := []modelPickerItem{
-		{spec: "responses", proto: "responses", model: firstNonEmptyStr(m.cfg.envCfg.OpenAIResponsesModel, "gpt-4.1")},
-		{spec: "chat", proto: "chat", model: firstNonEmptyStr(m.cfg.envCfg.OpenAIChatModel, "deepseek-chat")},
-		{spec: "claude", proto: "claude", model: firstNonEmptyStr(m.cfg.envCfg.AnthropicModel, "claude-sonnet-4-5")},
-		{spec: "gemini", proto: "gemini", model: firstNonEmptyStr(m.cfg.envCfg.GeminiModel, "gemini-2.5-flash")},
+	env := m.cfg.envCfg
+	var items []modelPickerItem
+	for _, kind := range []string{"responses", "chat", "claude", "gemini"} {
+		items = append(items, modelPickerItem{spec: kind, proto: kind, model: env.DefaultModel(kind)})
 	}
-	if m.cfg.envCfg.OpenAIChatModel == "deepseek-flash" && m.cfg.envCfg.OpenAIResponsesModel != "deepseek-flash" {
-		items = append(items, modelPickerItem{spec: "responses:deepseek-flash", proto: "responses", model: "deepseek-flash"})
+	if model := env.OpenAIChatModel; env.ResponsesViaChat(model) {
+		items = append(items, modelPickerItem{spec: "responses:" + model, proto: "responses", model: model})
 	}
 	cursor := 0
 	for i, it := range items {
-		if it.proto == strings.TrimPrefix(cur.Name(), "openai_") && it.model == cur.Model() {
+		if (it.proto == strings.TrimPrefix(cur.Name(), "openai_") || it.proto == "claude" && cur.Name() == "anthropic") && it.model == cur.Model() {
 			cursor = i
 		}
 	}

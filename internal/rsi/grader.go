@@ -1,8 +1,6 @@
 package rsi
 
 import (
-	"github.com/panzhenyu12/pagent/internal/childenv"
-
 	"bytes"
 	"context"
 	"errors"
@@ -15,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/panzhenyu12/pagent/internal/childenv"
 )
 
 // Validity classifies whether a trial produced a valid measurement or was

@@ -1,8 +1,6 @@
 package tool
 
 import (
-	"github.com/panzhenyu12/pagent/internal/childenv"
-
 	"bytes"
 	"context"
 	"encoding/json"
@@ -13,6 +11,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/panzhenyu12/pagent/internal/childenv"
 )
 
 // maxExecOutputBytes 限制单次 exec 缓存在内存中的最大输出字节数（2 MB），

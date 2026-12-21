@@ -36,6 +36,8 @@ type Execution struct {
 	Skill              string  `json:"skill,omitempty"`
 }
 
+const maxExperienceBytes = 16384
+
 var splitName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$`)
 
 func LoadOptions(path string) (EvolutionOptions, error) {
@@ -139,7 +141,7 @@ func (o EvolutionOptions) protocol(ctx context.Context) (protocol, error) {
 		if err != nil {
 			return p, err
 		}
-		if len(b) > 16384 || strings.Contains(string(b), "PRIVATE KEY") || strings.Contains(string(b), "API_KEY=") {
+		if len(b) > maxExperienceBytes || strings.Contains(string(b), "PRIVATE KEY") || strings.Contains(string(b), "API_KEY=") {
 			return p, fmt.Errorf("expected short, sanitized experience notes")
 		}
 		p.experience = string(b)
@@ -230,4 +232,37 @@ func loadSuite(dir, split string, diagnostic, engineering bool) ([]TaskSpec, err
 	}
 	_, err = VerifyFixtures(tasks, "", true)
 	return tasks, err
+}
+
+// Reject silent clamping before paying for a measurement whose recorded
+// limits would differ from those actually enforced by the harness.
+func (p protocol) checkLimits(h *harness.Harness) error {
+	c := p.run
+	limited := *h
+	limited.Config = h.Config.Limited()
+	c.Harness = &limited
+	guard := loopGuardFromConfig(c)
+	if guard.MaxSteps != c.MaxSteps || guard.MaxRepeatCalls != c.MaxRepeat || guard.MaxWeightedBudget != c.Budget || limited.Config.EvalOutputTokens(c.MaxOutputTokens) != c.MaxOutputTokens {
+		return fmt.Errorf("requested trial limits exceed harness caps (steps %d, budget %g, repeats %d, output %d)", guard.MaxSteps, guard.MaxWeightedBudget, guard.MaxRepeatCalls, limited.Config.EvalOutputTokens(c.MaxOutputTokens))
+	}
+	return nil
+}
+
+// ResolveModels records the actual models for protocol-only specs so changing
+// the environment cannot silently reuse a receipt from a different model.
+func (o *EvolutionOptions) ResolveModels(env provider.EnvConfig) {
+	resolve := func(spec string) string {
+		kind, model, _ := strings.Cut(strings.TrimSpace(spec), ":")
+		kind = strings.ToLower(strings.TrimSpace(kind))
+		if strings.TrimSpace(model) == "" {
+			model = env.DefaultModel(kind)
+		}
+		return kind + ":" + strings.TrimSpace(model)
+	}
+	o.Policy = resolve(o.Policy)
+	if o.Mentor == "policy" {
+		o.Mentor = o.Policy
+	} else {
+		o.Mentor = resolve(o.Mentor)
+	}
 }

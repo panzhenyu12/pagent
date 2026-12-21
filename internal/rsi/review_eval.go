@@ -2,6 +2,7 @@ package rsi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -229,8 +230,7 @@ func (r *round) assessReview(ctx context.Context, d *Decision, a, b []TrialResul
 	return nil
 }
 
-// ReplayReview rechecks only the fixed reconciliation template. This keeps
-// offline readjudication from awarding a never-triggered review a promotion.
+// ReplayReview rechecks the trusted review and calculator templates against local traces.
 func ReplayReview(ctx context.Context, root, split, candidateFile string, changes Changes, a, b []TrialResult, d *Decision) error {
 	if slices.Equal(changes.Added, []string{"RegisterExtraTools"}) {
 		enabled, err := approvedCalculator(root, changes.Head)
@@ -260,6 +260,14 @@ func ReplayReview(ctx context.Context, root, split, candidateFile string, change
 	_, expected, err := renderReview(proposal{Component: "control_flow", Rule: rule})
 	if err != nil || string(expected) != src {
 		return fmt.Errorf("unrecognized reconciliation template")
+	}
+	if split == "" {
+		var meta struct{ Options struct{ Split string } }
+		raw, err := os.ReadFile(filepath.Join(filepath.Dir(candidateFile), "..", "manifest.json"))
+		if err != nil || json.Unmarshal(raw, &meta) != nil {
+			return fmt.Errorf("missing review suite: supply -split or a round manifest")
+		}
+		split = meta.Options.Split
 	}
 	if !splitName.MatchString(split) {
 		return fmt.Errorf("unknown review split")

@@ -73,16 +73,15 @@ func runEvolution(ctx context.Context, cmd string, args []string, out, progress 
 			return err
 		}
 	}
-	if opt.Mentor == "policy" {
-		opt.Mentor = opt.Policy
-	}
 	if err := provider.LoadEnvFile(".env"); err != nil {
 		return err
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		_ = provider.LoadEnvFile(filepath.Join(home, ".config/pagent/.env"))
 	}
-	m, err := provider.NewFromSpec(ctx, opt.Mentor, provider.ReadEnvConfig())
+	env := provider.ReadEnvConfig()
+	opt.ResolveModels(env)
+	m, err := provider.NewFromSpec(ctx, opt.Mentor, env)
 	if err != nil {
 		return err
 	}

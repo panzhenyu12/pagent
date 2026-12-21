@@ -50,7 +50,7 @@ func (p *replay) Complete(ctx context.Context, req provider.TurnRequest) (provid
 	return p.Provider.Complete(ctx, req)
 }
 
-func load(source string, t rsi.TrialResult, task rsi.TaskSpec, fp string) (*replay, error) {
+func load(source string, t rsi.TrialResult, task rsi.TaskSpec, fp string, opt rsi.EvolutionOptions) (*replay, error) {
 	if !task.ReadOnly || task.Grader.Command != "" || task.Grader.Kind != "regex" || task.ID != t.TaskID ||
 		task.FixtureHash != t.FixtureHash || fp != t.HarnessFingerprint || t.Validity != rsi.ValidityOK || t.Temperature != nil {
 		return nil, fmt.Errorf("unmatched baseline")
@@ -68,7 +68,7 @@ func load(source string, t rsi.TrialResult, task rsi.TaskSpec, fp string) (*repl
 			p.messages = append(p.messages, *e.Message)
 		}
 		if s := e.Step; s != nil {
-			if s.Provider != "openai_responses" || s.Model != "deepseek-flash" || s.Thinking != "high" || s.MaxTokens != 8192 ||
+			if s.Provider != t.PolicyProvider || s.Model != t.PolicyModel || s.Thinking != opt.Thinking || s.MaxTokens != opt.MaxTokens ||
 				!reflect.DeepEqual(s.Tools, []string{"rg_search", "read_file", "read_artifact"}) {
 				return nil, fmt.Errorf("unexpected model or tools")
 			}
@@ -83,6 +83,7 @@ func load(source string, t rsi.TrialResult, task rsi.TaskSpec, fp string) (*repl
 }
 
 func main() {
+	config := flag.String("config", "rsi.json", "measurement profile matching the original controls")
 	out := flag.String("out", "", "new directory for synthetic replay results (incurs model charges)")
 	check := flag.String("audit", "", "offline review-decision check on an existing run directory")
 	faults := flag.Bool("ledger-faults", false, "run the M3b synthetic fault diagnostic only (requires the round-four candidate build)")
@@ -99,8 +100,12 @@ func main() {
 	if *out == "" || flag.NArg() != 0 {
 		log.Fatal("specify -out <new directory> to run online replay")
 	}
-	if err := os.Mkdir(*out, 0700); err != nil {
+	opt, err := rsi.LoadOptions(*config)
+	if err != nil {
 		log.Fatal(err)
+	}
+	if opt.K < 1 || opt.MaxSteps < 1 || opt.MaxTokens < 1 || opt.MaxRepeat < 1 || opt.TaskBudget <= 0 || opt.Thinking == "" {
+		log.Fatal("incomplete replay profile")
 	}
 	h, err := harness.LoadEmbedded()
 	if err != nil {
@@ -115,7 +120,7 @@ func main() {
 		log.Fatal(err)
 	}
 	controls, err := rsi.ReadTrialsJSONL(filepath.Join(source, "trials.jsonl"))
-	if err != nil || len(controls) != len(tasks)*3 {
+	if err != nil || len(controls) != len(tasks)*opt.K {
 		log.Fatal("expected complete synthetic baseline")
 	}
 	_ = provider.LoadEnvFile(".env")
@@ -123,13 +128,26 @@ func main() {
 		_ = provider.LoadEnvFile(filepath.Join(home, ".config", "pagent", ".env"))
 	}
 	env := provider.ReadEnvConfig()
+	policy, err := provider.NewFromSpec(context.Background(), opt.Policy, env)
+	if err != nil {
+		log.Fatal(err)
+	}
+	limits := fmt.Sprintf("%d/%g/%d/%d", opt.MaxSteps, opt.TaskBudget, opt.MaxRepeat, opt.MaxTokens)
+	for _, t := range controls {
+		if policy.Name() != t.PolicyProvider || policy.Model() != t.PolicyModel || t.Limits != "" && limits != t.Limits || t.Thinking != "" && string(t.Thinking) != opt.Thinking {
+			log.Fatal("replay profile differs from recorded controls")
+		}
+	}
+	if err := os.Mkdir(*out, 0700); err != nil {
+		log.Fatal(err)
+	}
 	var results []rsi.TrialResult
 	for i, t := range controls {
-		task := tasks[i/3]
-		if t.TrialIdx != i%3 {
+		task := tasks[i/opt.K]
+		if t.TrialIdx != i%opt.K {
 			log.Fatal("unexpected trial order")
 		}
-		p, err := load(source, t, task, h.Fingerprint)
+		p, err := load(source, t, task, h.Fingerprint, opt)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -153,9 +171,9 @@ func main() {
 		res, err := rsi.RunEval(context.Background(), rsi.RunConfig{
 			Tasks: []rsi.TaskSpec{task}, TrialsPerTask: 1, Concurrency: 1, Harness: h,
 			OutDir:   filepath.Join(*out, fmt.Sprintf("t%d", t.TrialIdx)),
-			MaxSteps: 10, MaxOutputTokens: 8192, Budget: 90000, MaxRepeat: 4, ThinkingLevel: provider.ThinkingHigh,
+			MaxSteps: opt.MaxSteps, MaxOutputTokens: opt.MaxTokens, Budget: opt.TaskBudget, MaxRepeat: opt.MaxRepeat, ThinkingLevel: provider.ThinkingLevel(opt.Thinking),
 			ProviderFactory: func(ctx context.Context) (provider.Provider, error) {
-				live, err := provider.NewFromSpec(ctx, "responses:deepseek-flash", env)
+				live, err := provider.NewFromSpec(ctx, opt.Policy, env)
 				p.Provider = live
 				return p, err
 			},

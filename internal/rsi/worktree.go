@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -198,6 +199,9 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 	if err != nil {
 		return nil, nil, err
 	}
+	if err = r.proto.checkLimits(h); err != nil {
+		return nil, nil, err
+	}
 	exe := filepath.Join(r.dir, "rsi-"+side)
 	if err = r.command(ctx, dir, "smoke-"+name, time.Minute, exe, "smoke", "-tasks", "eval/"+split, "-assert-fixture-unchanged", "-harness", "harness"); err != nil {
 		return nil, nil, err
@@ -206,6 +210,9 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 	if _, err = os.Lstat(filepath.Join(out, "trials.jsonl")); os.IsNotExist(err) {
 		if _, err = os.Lstat(out); !os.IsNotExist(err) {
 			return nil, nil, fmt.Errorf("incomplete stage %s, refusing to overwrite or rebill", name)
+		}
+		if r.opt.K > math.MaxInt/len(tasks) {
+			return nil, nil, fmt.Errorf("trial count overflow")
 		}
 		if err = r.check(ctx, r.opt.TaskBudget*float64(len(tasks)*r.opt.K)); err != nil {
 			return nil, nil, err

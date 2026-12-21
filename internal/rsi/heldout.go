@@ -62,7 +62,7 @@ func (r *round) recoverPromotion(base, head string) (*RoundResult, error) {
 // Heldout returns only the sealed aggregate for an already measured round.
 func Heldout(domain string, n int) (Audit, error) {
 	var a Audit
-	if !domainName.MatchString(domain) || n < 1 || n > 12 {
+	if !domainName.MatchString(domain) || n < 1 {
 		return a, fmt.Errorf("invalid domain or round")
 	}
 	b, err := os.ReadFile(filepath.Join("runs", domain, fmt.Sprintf("r%02d", n), "result.json"))
