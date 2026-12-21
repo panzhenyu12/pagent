@@ -57,7 +57,7 @@ func cleanTree(root, branch string) (string, error) {
 func (r *round) candidate(p proposal, current string) (Changes, error) {
 	var none Changes
 	dir := r.cand
-	path, data, err := renderEdit(p, current)
+	path, data, err := renderEdit(p, current, r.opt.Hook)
 	if err != nil {
 		return none, err
 	}
@@ -209,6 +209,12 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 	rows, d, err := auditBatch(ctx, out, ref, h.Fingerprint, tasks, r.opt.K, held)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s audit: %w", name, err)
+	}
+	// Preserve the old digest and mentor checkpoint hashes outside this opt-in experiment.
+	if r.opt.Hook == groupHook {
+		for i := range d {
+			d[i].GroupTarget = isGroupTarget(tasks[i/r.opt.K].Prompt)
+		}
 	}
 	for _, v := range rows {
 		r.charge(name, v.Usage)

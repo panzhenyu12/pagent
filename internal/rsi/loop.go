@@ -25,6 +25,7 @@ type EvolutionOptions struct {
 	K      int    `json:"k"`
 	Limit  int    `json:"limit"`
 	Mentor string `json:"mentor"`
+	Hook   string `json:"hook,omitempty"`
 }
 
 type Cost struct {
@@ -34,15 +35,16 @@ type Cost struct {
 }
 
 type RoundResult struct {
-	Options  EvolutionOptions `json:"options"`
-	Base     string           `json:"base"`
-	Changes  Changes          `json:"changes"`
-	Schedule Schedule         `json:"schedule"`
-	Decision *Decision        `json:"decision,omitempty"`
-	Audit    *Audit           `json:"audit,omitempty"`
-	Charges  map[string]Cost  `json:"charges"`
-	Total    Cost             `json:"total"`
-	Outcome  string           `json:"outcome"`
+	Options    EvolutionOptions `json:"options"`
+	Base       string           `json:"base"`
+	Changes    Changes          `json:"changes"`
+	Schedule   Schedule         `json:"schedule"`
+	Decision   *Decision        `json:"decision,omitempty"`
+	Audit      *Audit           `json:"audit,omitempty"`
+	Charges    map[string]Cost  `json:"charges"`
+	Total      Cost             `json:"total"`
+	Outcome    string           `json:"outcome"`
+	HookTrials int              `json:"hook_trials,omitempty"`
 }
 
 type Audit struct {
@@ -103,6 +105,9 @@ func (r *round) charge(stage string, u provider.NormalizedUsage) {
 var domainName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,47}$`)
 
 func (o EvolutionOptions) validate() error {
+	if o.Hook != "" && o.Hook != groupHook {
+		return fmt.Errorf("unknown hook experiment")
+	}
 	if !domainName.MatchString(o.Domain) || !slices.Contains([]string{"focused-v2", "focused", "trace-cases", "tasks"}, o.Split) || o.K < 1 || o.K > 6 || o.Round < 1 || o.Round > o.Rounds || o.Rounds > 12 || o.Limit <= 0 || o.Limit > 10000000 || o.Mentor == "" {
 		return fmt.Errorf("invalid domain, split, mentor, sample size, round or budget")
 	}
@@ -232,6 +237,11 @@ func RunEvolution(ctx context.Context, o EvolutionOptions, m provider.Provider, 
 }
 
 func (r *round) execute(ctx context.Context, prior []Entry, history string) error {
+	if r.opt.Hook == groupHook {
+		if err := r.checkGroupBase(); err != nil {
+			return err
+		}
+	}
 	if err := r.build(ctx, r.inc, "control"); err != nil {
 		return err
 	}
@@ -261,6 +271,15 @@ func (r *round) execute(ctx context.Context, prior []Entry, history string) erro
 	b, _, err := r.measure(ctx, "candidate", false)
 	if err != nil {
 		return err
+	}
+	if r.opt.Hook == groupHook {
+		if !slices.Equal(r.result.Changes.Added, []string{"BeforeModelCall"}) {
+			return fmt.Errorf("missing approved hook in committed tree")
+		}
+		r.result.HookTrials, err = verifyGroupHook(b, p.Rule)
+		if err != nil {
+			return err
+		}
 	}
 	decision, err := Select(a, b, SelectionOptions{BestScore: r.result.Schedule.BestScore, History: prior, Changes: r.result.Changes})
 	if err != nil {
@@ -310,6 +329,9 @@ func (r *round) design(ctx context.Context, d []digest, rows []TrialResult, prio
 	var names []string
 	aliases := map[string]string{}
 	for i, item := range d {
+		if r.opt.Hook == groupHook && !item.GroupTarget {
+			continue
+		}
 		if _, ok := aliases[item.Alias]; !ok {
 			names = append(names, item.Alias)
 			aliases[item.Alias] = rows[i].TaskID
@@ -340,6 +362,9 @@ func (r *round) design(ctx context.Context, d []digest, rows []TrialResult, prio
 			return p, nil, "", err
 		}
 		predicted, reason := preflight(p, deny, aliases, allowHook, current)
+		if r.opt.Hook == groupHook && p.Component != "control_flow" {
+			reason = "This experiment only accepts control_flow."
+		}
 		if err != nil {
 			reason = "Invalid JSON. Return only the requested fields."
 		}

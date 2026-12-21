@@ -31,6 +31,10 @@ func (r *round) propose(ctx context.Context, n int, a analysis, aliases []string
 		Schedule       Schedule
 	}{a, aliases, current, allowHook, previous, repair, r.result.Schedule}
 	var p proposal
+	if r.opt.Hook == groupHook {
+		err := r.ask(ctx, fmt.Sprintf("proposal-%d", n), groupProposal, data, &p)
+		return p, err
+	}
 	err := r.ask(ctx, fmt.Sprintf("proposal-%d", n), `Act as proposer. Produce exactly one transferable edit. No abort. Prefer improving the general reasoning procedure for the largest failure cluster. Never claim to know a hidden correct answer. Choose component "prompt" for a single English instruction appended to the system prompt, or "control_flow" only if AllowHook is true AND multiline formatting errors under a single-line constraint are the main issue. That hook issues your instruction once when such a mismatch is observed. No arbitrary code. Use no example values, domain literals, dataset names, task aliases or file names inside the rule. Limit rule to one line, at most 420 characters, ideally 35-55 words. Do not restate existing rules; give a concrete operation. Avoid additional calls or verbose output. Return {"component":"prompt","rule":"...","hypothesis":"...","predicted_affected":["T01"],"corrective":"how it corrects a failure","preservative":"why a success stays correct","transfer":"how it helps a different domain"}. All predictions must refer to available aliases. If given a repair note, address it.`, data, &p)
 	return p, err
 }
@@ -51,7 +55,14 @@ func (singleLineReview) BeforeComplete(_ context.Context,v CompleteView) Complet
 }
 `
 
-func renderEdit(p proposal, current string) (string, []byte, error) {
+func renderEdit(p proposal, current, hook string) (string, []byte, error) {
+	if hook == groupHook {
+		if p.Component != "control_flow" {
+			return "", nil, fmt.Errorf("expected control_flow for grouped totals")
+		}
+		b, err := format.Source([]byte(fmt.Sprintf(groupTemplate, strconv.Quote(groupPattern), strconv.Quote(totalPattern), strconv.Quote(p.Rule))))
+		return hookDir + "/pipeline.go", b, err
+	}
 	switch p.Component {
 	case "prompt":
 		return "harness/system_prompt.md", []byte(strings.TrimRight(current, "\n") + "\n" + p.Rule + "\n"), nil

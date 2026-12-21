@@ -22,6 +22,7 @@ func runEvolution(ctx context.Context, cmd string, args []string, out, progress 
 	if cmd == "run" {
 		fs.StringVar(&opt.Mentor, "mentor", "responses", "mentor for analysis, proposal and independent critique")
 		fs.StringVar(&opt.Split, "split", "focused-v2", "frozen read-only training suite name under eval/")
+		fs.StringVar(&opt.Hook, "hook", "", "run a targeted L2 experiment (grouped-totals), otherwise let the mentor choose")
 		fs.IntVar(&opt.K, "k", 3, "trials per task")
 		fs.IntVar(&opt.Rounds, "rounds", 12, "planned rounds for scheduling (only one is run)")
 		fs.IntVar(&opt.Limit, "round-budget", 6500000, "weighted unit limit including control, mentors and optional heldout")

@@ -39,7 +39,7 @@ func goodProposal() proposal {
 }
 func newTestRound(t *testing.T, m *mentorStub) *round {
 	dir := t.TempDir()
-	o := EvolutionOptions{"test", "focused-v2", 1, 12, 3, 1000000, "stub"}
+	o := EvolutionOptions{Domain: "test", Split: "focused-v2", Round: 1, Rounds: 12, K: 3, Limit: 1000000, Mentor: "stub"}
 	return &round{opt: o, home: dir, dir: dir, inc: dir, cand: filepath.Join(dir, "tree"), id: "r01", mentor: m, log: io.Discard, result: RoundResult{Options: o, Charges: map[string]Cost{}}}
 }
 
@@ -67,7 +67,7 @@ func TestPreflightAndRendering(t *testing.T) {
 		t.Fatal("cannot overwrite existing hook")
 	}
 	p.Rule = `Keep a "single line" if asked.}`
-	path, b, err := renderEdit(p, "")
+	path, b, err := renderEdit(p, "", "")
 	if err != nil || len(lintGo(path, b)) != 0 || !strings.Contains(string(b), `\"single line\"`) {
 		t.Fatal(err, string(b))
 	}
@@ -75,7 +75,7 @@ func TestPreflightAndRendering(t *testing.T) {
 		t.Fatal("escaped tree")
 	}
 	p.Component = "config"
-	if _, _, err := renderEdit(p, ""); err == nil {
+	if _, _, err := renderEdit(p, "", ""); err == nil {
 		t.Fatal("untrusted component")
 	}
 }

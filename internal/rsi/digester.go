@@ -18,6 +18,7 @@ import (
 type digest struct {
 	Alias           string   `json:"alias"`
 	Features        []string `json:"features"`
+	GroupTarget     bool     `json:"group_target,omitempty"`
 	Passed          bool     `json:"passed"`
 	Steps           int      `json:"steps"`
 	Reads           int      `json:"reads"`
