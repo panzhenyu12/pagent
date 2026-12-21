@@ -90,6 +90,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M3b 自动演化](docs/M3b.md) 用 `rsi run` 在独立工作树中完成分析、提案、审查、修订、评测和有条件的本地快进。首轮专项集从 12/18 提高至 14/18，加权用量下降 14.62%，通过降本筛选。运行 `python3 -B eval/replay_m3b.py` 可离线复算。启动新一轮会调用真实模型。
 
+[第 7 轮 Skill 正文复测](docs/M3b-round-7.md) 用 `rsi skill-pair` 固定加载两版经验，交替执行 120 次评测。新题通过次数从 20/24 到 18/24，未观察到稳定迁移收益。
+
 [第 6 轮 Skill 自动演化](docs/M3b-round-6.md) 从历轮失败提炼操作步骤，按实际读取情况核算效果。用 `-skill` 从可信模板创建技能或修订现有技能，用 `-transfer-split` 测试独立迁移集。本轮候选未晋级。
 
 [第 5 轮计算工具与经验迁移](docs/M3b-round-5.md) 支持分组、按键去重、计数和求和。通过率从 13/18 到 16/18，加权用量增加 10.23%，未晋级。用 [rsi.json](rsi.json) 配置评测，默认跟随 harness。用 [eval/experience.md](eval/experience.md) 或 `rsi lessons -history <账本>` 迁移经验。
