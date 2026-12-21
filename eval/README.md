@@ -6,6 +6,8 @@
 
 ## 后续实验
 
+[M3b 第 6 轮](../docs/M3b-round-6.md) 比较无技能、初始模板与演化正文。运行 `python3 -B eval/replay_m3b_r06.py` 离线核账，追加 `--verify-runs` 核验本地六轮判定、技能内容和诊断轨迹。
+
 [M3b 第 5 轮](../docs/M3b-round-5.md) 区分工具可见、实际调用与未调用。执行 `python3 -B eval/replay_m3b_r05.py` 复算配对与成本，追加 `--verify-runs` 核对五轮本地判定和本轮调用结果。
 
 [M3b 第 4 轮](../docs/M3b-round-4.md) 比较自然采样、首稿和复核成本。运行 `python3 -B eval/replay_m3b_r04.py` 离线复算，追加 `--verify-runs` 校验本机原始轨迹和四轮判定。

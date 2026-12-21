@@ -1,5 +1,6 @@
 """Generate a separate diagnostic split, with independently supplied ledger totals."""
 import argparse
+from contextlib import closing
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -18,7 +19,7 @@ def cases():
         # The statement is computed directly from transactions, independently
         # of the per-department SQL results. It contains no department answers.
         total = sum(v for _, v in rows)
-        with sqlite3.connect(":memory:") as db:
+        with closing(sqlite3.connect(":memory:")) as db:
             db.execute("create table ledger(dept text, cents int)")
             db.executemany("insert into ledger values (?, ?)", rows)
             parts = list(db.execute("select dept,count(*),sum(cents) from ledger group by dept order by dept"))

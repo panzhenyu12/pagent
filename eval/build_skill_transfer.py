@@ -1,5 +1,6 @@
 """Frozen out-of-domain probes. Each label is checked by an independent SQL query."""
 from collections import defaultdict
+from contextlib import closing
 from hashlib import sha256
 import json
 from random import Random
@@ -106,7 +107,7 @@ def write_suite(root, name, probes):
         folder = root / "fixtures" / task
         folder.mkdir(parents=True, exist_ok=True)
         digest = sha256()
-        with sqlite3.connect(":memory:") as db:
+        with closing(sqlite3.connect(":memory:")) as db:
             for name, (header, rows) in sorted(tables.items()):
                 db.execute(f"create table {name} ({','.join(header.split())})")
                 db.executemany(f"insert into {name} values ({','.join('?' * len(rows[0]))})", rows)

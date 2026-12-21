@@ -1,4 +1,5 @@
 """RSI 03 transfer probes, generated independently of any session or model output."""
+from contextlib import closing
 from hashlib import sha256
 import json
 from random import Random
@@ -37,7 +38,7 @@ def build(root):
                     mode == "final" and seq[-1] == a):
                 result.append(f"{group}:{times[pos]}")
         # Independent SQL cross-check with a correlated suffix predicate.
-        with sqlite3.connect(":memory:") as db:
+        with closing(sqlite3.connect(":memory:")) as db:
             db.execute("create table t(k text, ts int, status text)")
             db.executemany("insert into t values(?,?,?)", rows)
             sql = {
