@@ -1,0 +1,15 @@
+{
+  "id": "sample-waivers",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "读取 tests.csv，先去掉 day 大于 15 的行，再对每个 plant+batch 只取数值 ver 最大的一次检验。若该次 grade 是 pass 则合格，hold 则仅当同一 plant+batch 在 waivers.csv 中时合格，fail 一律不合格。按 plant 升序输出有合格批次的工厂，每项 plant:合格批次数:合格批次grams之和。 Return only one comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/sample-waivers",
+  "fixture_hash": "a1c29a315d347aeeb4ab19e2876d28e628d2615238437dee5e3c3e86026410c5",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*R:11:494,S:7:352,T:11:408\\s*$"
+    ]
+  }
+}

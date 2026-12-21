@@ -146,6 +146,9 @@ type TurnTrace struct {
 
 // StepTrace 是单步模型调用的可观测记录：模型当时看到的请求参数 + 本步用量。
 type StepTrace struct {
+	// Trial-only evidence from the actual provider request, without copying prompt content.
+	SystemSHA256   string                   `json:"system_sha256,omitempty"`
+	ToolsSHA256    string                   `json:"tools_sha256,omitempty"`
 	Step           int                      `json:"step"`
 	Provider       string                   `json:"provider"`
 	Model          string                   `json:"model"`
@@ -165,6 +168,7 @@ type StepTrace struct {
 
 // SessionStore 管理单个会话的追加写 JSONL 持久化文件。
 type SessionStore struct {
+	trial     bool
 	path      string
 	mu        sync.Mutex
 	file      *os.File
@@ -185,7 +189,11 @@ func OpenSessionStore(path string) (*SessionStore, error) {
 
 // CreateTrialStore must never resume a prior evaluation or append to a concurrent run.
 func CreateTrialStore(path string) (*SessionStore, error) {
-	return openSessionStore(path, os.O_CREATE|os.O_EXCL, false)
+	s, err := openSessionStore(path, os.O_CREATE|os.O_EXCL, false)
+	if err == nil {
+		s.trial = true
+	}
+	return s, err
 }
 
 func openSessionStore(path string, flags int, daily bool) (*SessionStore, error) {

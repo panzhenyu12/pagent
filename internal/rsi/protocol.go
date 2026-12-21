@@ -111,7 +111,7 @@ func (p protocol) arguments(o EvolutionOptions) []string {
 	return []string{"-policy", o.Policy, "-thinking", string(c.ThinkingLevel), "-k", strconv.Itoa(o.K), "-concurrency", strconv.Itoa(c.Concurrency), "-max-steps", strconv.Itoa(c.MaxSteps), "-max-repeat", strconv.Itoa(c.MaxRepeat), "-max-tokens", strconv.Itoa(c.MaxOutputTokens), "-budget", strconv.FormatFloat(c.Budget, 'g', -1, 64), "-env-only", "-harness", "harness"}
 }
 
-func (o EvolutionOptions) protocol(ctx context.Context) (protocol, error) {
+func (o EvolutionOptions) policyProtocol(ctx context.Context) (protocol, error) {
 	var p protocol
 	if err := o.validateExecution(); err != nil {
 		return p, err
@@ -123,6 +123,14 @@ func (o EvolutionOptions) protocol(ctx context.Context) (protocol, error) {
 	}
 	p.key = env.PolicyKey(policy.Name(), policy.Model())
 	p.run = RunConfig{PolicyModel: policy.Model(), PolicyProvider: policy.Name(), ThinkingLevel: provider.ThinkingLevel(o.Thinking), MaxSteps: o.MaxSteps, MaxRepeat: o.MaxRepeat, MaxOutputTokens: o.MaxTokens, Budget: o.TaskBudget, Concurrency: o.Concurrency}
+	return p, nil
+}
+
+func (o EvolutionOptions) protocol(ctx context.Context) (protocol, error) {
+	p, err := o.policyProtocol(ctx)
+	if err != nil {
+		return p, err
+	}
 	if o.Features != "" {
 		data, err := os.ReadFile(o.Features)
 		if err != nil {

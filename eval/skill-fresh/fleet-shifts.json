@@ -1,0 +1,15 @@
+{
+  "id": "fleet-shifts",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Use shifts.csv and trips.csv. For every paid=yes trip of at least 17 km, find that van's most recent shift strictly before the trip by numeric tick. Skip if absent or off. Count all eligible trips including repeats. For each nonempty depot in ascending name order, give depot:trip_count:total_km. Return only one comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/fleet-shifts",
+  "fixture_hash": "ef749697383ee3698923990c6f9a7e993537ead19ebabecf6befffb964d96755",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*east:17:424,north:3:88,west:7:218\\s*$"
+    ]
+  }
+}

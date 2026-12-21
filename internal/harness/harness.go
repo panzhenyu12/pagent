@@ -96,6 +96,13 @@ type Harness struct {
 	Fingerprint string
 }
 
+// WithSystemPrompt derives an isolated variant without mutating the shared configuration.
+func (h Harness) WithSystemPrompt(prompt string) *Harness {
+	h.SystemPrompt = normalizePrompt(prompt)
+	h.Fingerprint = computeFingerprint(&h)
+	return &h
+}
+
 // ── Loading ───────────────────────────────────────────────────────────────────
 
 // LoadEmbedded loads only the binary-embedded defaults. Never fails unless

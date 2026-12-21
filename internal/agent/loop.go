@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -531,7 +533,16 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, p
 		s.lastInputTokens = inTokens
 	}
 	stepDur := time.Since(stepStart)
-	if err := s.appendStepTrace(stepTrace(stepNo, phase, p, req, resp, guard.cfg.Weights, stepDur.Milliseconds())); err != nil {
+	trace := stepTrace(stepNo, phase, p, req, resp, guard.cfg.Weights, stepDur.Milliseconds())
+	if s.store != nil && s.store.trial {
+		specs, err := json.Marshal(req.Tools)
+		if err != nil {
+			return provider.TurnResponse{}, err
+		}
+		trace.SystemSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(req.SystemPrompt)))
+		trace.ToolsSHA256 = fmt.Sprintf("%x", sha256.Sum256(specs))
+	}
+	if err := s.appendStepTrace(trace); err != nil {
 		return provider.TurnResponse{}, err
 	}
 	stepUsage := resp.Usage

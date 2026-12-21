@@ -1,0 +1,15 @@
+{
+  "id": "alarm-window",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "按 tick 数值升序处理 sensors.csv。每个 hall+unit 初始静音，arm 开启，mute 静音，test 无作用。在 tick 不小于 41 的 alarm 中，每台只报第一次当时处于开启状态的 alarm。41 前的状态变化仍有效，事后静音不追溯。仅列有结果的设备，按 alarm 的 tick 升序输出 hall:unit:tick。 Return only one comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/alarm-window",
+  "fixture_hash": "d0074318b40fc6aefeaf0f48ab14fbf7c04dd45dfda2b735a2daaee579e1b7c4",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*A:1:47,A:5:49,A:6:57,A:10:60,B:6:62,A:8:97,A:7:102,B:10:113,B:2:119,B:8:134,B:7:136\\s*$"
+    ]
+  }
+}

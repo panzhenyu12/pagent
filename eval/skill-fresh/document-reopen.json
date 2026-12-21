@@ -1,0 +1,15 @@
+{
+  "id": "document-reopen",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Process reviews.csv in ascending numeric seq. Each (project, doc) starts idle. submit starts a pending review only when idle. approve and withdraw return to idle. Ignore only bot withdrawals. approve+submit always starts a new pending review at its own seq, even when idle. note does nothing. List each still pending review as project:doc:start_seq by increasing start_seq. Return only one comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/document-reopen",
+  "fixture_hash": "6ad3ed16c6cd4371fc203546fb203735110cdec3d886e7f3a8a69950fc1651a7",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*X:5:6,Z:8:21,X:2:33,Y:9:39,Y:5:61,X:7:70,Y:3:88,Y:2:98,Y:6:100,X:10:105,X:6:106,Y:1:117,X:1:120,Z:4:121,Z:1:122,X:4:130,Z:2:132,Z:6:134,Z:3:136,Y:4:144,X:8:153,Y:7:155\\s*$"
+    ]
+  }
+}

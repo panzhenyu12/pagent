@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/rsi"
@@ -74,15 +75,10 @@ func runEvolution(ctx context.Context, cmd string, args []string, out, progress 
 			return err
 		}
 	}
-	if err := provider.LoadEnvFile(".env"); err != nil {
+	if err := resolveExecution(&opt); err != nil {
 		return err
 	}
-	if home, err := os.UserHomeDir(); err == nil {
-		_ = provider.LoadEnvFile(filepath.Join(home, ".config/pagent/.env"))
-	}
-	env := provider.ReadEnvConfig()
-	opt.ResolveModels(env)
-	m, err := provider.NewFromSpec(ctx, opt.Mentor, env)
+	m, err := provider.NewFromSpec(ctx, opt.Mentor, provider.ReadEnvConfig())
 	if err != nil {
 		return err
 	}
@@ -91,4 +87,46 @@ func runEvolution(ctx context.Context, cmd string, args []string, out, progress 
 		return err
 	}
 	return enc.Encode(result)
+}
+
+func resolveExecution(opt *rsi.EvolutionOptions) error {
+	if err := provider.LoadEnvFile(".env"); err != nil {
+		return err
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		_ = provider.LoadEnvFile(filepath.Join(home, ".config/pagent/.env"))
+	}
+	opt.ResolveModels(provider.ReadEnvConfig())
+	return nil
+}
+
+func runSkillPair(ctx context.Context, args []string, out, progress io.Writer) error {
+	fs := flag.NewFlagSet("skill-pair", flag.ContinueOnError)
+	fs.SetOutput(progress)
+	var pair rsi.SkillPair
+	config := fs.String("config", "rsi.json", "experiment profile, k trials per task in each order")
+	fs.StringVar(&pair.Control, "control", "", "control SKILL.md")
+	fs.StringVar(&pair.Candidate, "candidate", "", "candidate SKILL.md with identical metadata")
+	fs.StringVar(&pair.Prompt, "prompt", "", "optional frozen common system prompt")
+	fs.StringVar(&pair.Out, "out", "", "dedicated diagnostic output directory")
+	splits := fs.String("splits", "", "comma-separated read-only diagnostic suites under eval/")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 || *splits == "" || pair.Control == "" || pair.Candidate == "" || pair.Out == "" {
+		return fmt.Errorf("expected -control, -candidate, -splits and -out")
+	}
+	pair.Splits = strings.Split(*splits, ",")
+	opt, err := rsi.LoadOptions(*config)
+	if err != nil {
+		return err
+	}
+	if err = resolveExecution(&opt); err != nil {
+		return err
+	}
+	result, err := pair.Run(ctx, opt, progress)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(result)
 }
