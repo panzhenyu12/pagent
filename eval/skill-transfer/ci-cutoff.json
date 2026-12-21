@@ -1,0 +1,15 @@
+{
+  "id": "ci-cutoff",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Inspect jobs.csv at tick 85 inclusive. Ignore every lane except main. Use the last run per (repo, job) by numeric tick, even if it was skipped. For each repo with any jobs still failing, report repo:failed_count:sum_of_seconds for just those last failures. Sort by repo ascending. Return only one comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/ci-cutoff",
+  "fixture_hash": "506265d1f0b1aa75c14537da0a9a45079ca132538ad57d65e8ccb9b2e8100f2e",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*api:5:230,cli:4:169,ui:5:214\\s*$"
+    ]
+  }
+}

@@ -78,7 +78,8 @@ func lesson(e Entry) string {
 		return ""
 	}
 	switch {
-	case e.Decision.Tool != nil && e.Decision.Tool.Used.Pairs == 0,
+	case e.Decision.Skill != nil && e.Decision.Skill.Used.Pairs == 0,
+		e.Decision.Tool != nil && e.Decision.Tool.Used.Pairs == 0,
 		e.Decision.Review != nil && e.Decision.Review.Triggered.Pairs == 0:
 		return "No observed intervention. Untested procedure: " + rule
 	case e.Decision.Accepted:

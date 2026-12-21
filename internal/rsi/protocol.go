@@ -34,6 +34,7 @@ type Execution struct {
 	Experience         string  `json:"experience,omitempty"`
 	Features           string  `json:"features,omitempty"`
 	Skill              string  `json:"skill,omitempty"`
+	TransferSplit      string  `json:"transfer_split,omitempty"`
 }
 
 const maxExperienceBytes = 16384
@@ -80,6 +81,9 @@ func (o EvolutionOptions) validateExecution() error {
 	}
 	if !splitName.MatchString(o.HeldoutSplit) || strings.EqualFold(o.Split, o.HeldoutSplit) {
 		return fmt.Errorf("invalid or overlapping heldout split")
+	}
+	if o.TransferSplit != "" && (!splitName.MatchString(o.TransferSplit) || strings.EqualFold(o.TransferSplit, o.Split) || strings.EqualFold(o.TransferSplit, o.HeldoutSplit)) {
+		return fmt.Errorf("expected a separate diagnostic transfer split")
 	}
 	if o.Skill != "" && (!splitName.MatchString(o.Skill) || o.Hook != "") {
 		return fmt.Errorf("select a single skill or hook")

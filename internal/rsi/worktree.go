@@ -83,7 +83,12 @@ func (r *round) candidate(p proposal, current string) (Changes, error) {
 		return none, err
 	}
 	if head == r.result.Base {
-		if err = writeEdit(dir, path, data); err != nil {
+		if r.opt.Skill != "" {
+			err = writeSkill(dir, r.opt.Skill, data)
+		} else {
+			err = writeEdit(dir, path, data)
+		}
+		if err != nil {
 			return none, err
 		}
 		if _, err = gitRead(dir, "add", "--", path); err != nil {
@@ -175,23 +180,23 @@ func (r *round) build(ctx context.Context, dir, side string) error {
 	return r.command(ctx, r.engine, "build-"+side, 3*time.Minute, "go", "build", "-overlay="+file, "-o", filepath.Join(r.dir, "rsi-"+side), "./cmd/rsi")
 }
 
-func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialResult, []digest, error) {
+func (r *round) measure(ctx context.Context, side string, stage measurement) ([]TrialResult, []digest, error) {
 	name, split, dir, branch, ref := side, r.opt.Split, r.inc, "pzy/evolve/"+r.opt.Domain, r.result.Base
 	if side == "candidate" {
 		dir, branch, ref = r.cand, "HEAD", r.result.Changes.Head
 	}
-	if held {
-		name = "audit-" + side
-		split = r.opt.HeldoutSplit
+	suiteRoot, engineering := dir, r.opt.Engineering
+	switch stage {
+	case heldout:
+		name, split, engineering = "audit-"+side, r.opt.HeldoutSplit, r.opt.HeldoutEngineering
+	case transfer:
+		name, split, suiteRoot, engineering = "transfer-"+side, r.opt.TransferSplit, r.engine, false
 	}
+	taskDir := filepath.Join(suiteRoot, "eval", split)
 	if head, err := cleanTree(dir, branch); err != nil || head != ref {
 		return nil, nil, fmt.Errorf("dirty or unexpected %s checkout: %v", name, err)
 	}
-	engineering := r.opt.Engineering
-	if held {
-		engineering = r.opt.HeldoutEngineering
-	}
-	tasks, err := loadSuite(dir, split, held, engineering)
+	tasks, err := loadSuite(suiteRoot, split, stage != training, engineering)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -203,7 +208,7 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 		return nil, nil, err
 	}
 	exe := filepath.Join(r.dir, "rsi-"+side)
-	if err = r.command(ctx, dir, "smoke-"+name, time.Minute, exe, "smoke", "-tasks", "eval/"+split, "-assert-fixture-unchanged", "-harness", "harness"); err != nil {
+	if err = r.command(ctx, dir, "smoke-"+name, time.Minute, exe, "smoke", "-tasks", taskDir, "-assert-fixture-unchanged", "-harness", "harness"); err != nil {
 		return nil, nil, err
 	}
 	out := filepath.Join(r.dir, name)
@@ -221,7 +226,7 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 		if side == "control" {
 			mode = "baseline"
 		}
-		args := []string{exe, mode, "-tasks", "eval/" + split, "-out", out}
+		args := []string{exe, mode, "-tasks", taskDir, "-out", out}
 		args = append(args, r.proto.arguments(r.opt)...)
 		if enabled, e := approvedCalculator(dir, "HEAD"); e != nil {
 			return nil, nil, e
@@ -238,7 +243,7 @@ func (r *round) measure(ctx context.Context, side string, held bool) ([]TrialRes
 			return nil, nil, err
 		}
 	}
-	rows, d, err := auditBatch(ctx, out, ref, h.Fingerprint, tasks, r.opt.K, held, r.proto)
+	rows, d, err := auditBatch(ctx, out, ref, h.Fingerprint, tasks, r.opt.K, stage != training, r.proto)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s audit: %w", name, err)
 	}

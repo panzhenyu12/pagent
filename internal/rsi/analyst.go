@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -115,12 +117,19 @@ func (r *round) ask(ctx context.Context, stage, instructions string, data, dst a
 
 var errFormat = fmt.Errorf("invalid structured mentor response")
 
-func (r *round) analyze(ctx context.Context, d []digest, prior []Entry) (analysis, error) {
+func (r *round) analyze(ctx context.Context, d []digest, prior []Entry, aliases map[string]string) (analysis, error) {
 	var a analysis
 	input := struct {
-		Measurements []digest `json:"measurements"`
-		Recent       []string `json:"recent"`
+		Measurements []digest     `json:"measurements"`
+		Prior        []recurrence `json:"prior_training,omitempty"`
+		Recent       []string     `json:"recent"`
 	}{Measurements: d}
+	if r.opt.Skill != "" {
+		input.Prior = recurringFailures(prior, aliases)
+		if err := save(filepath.Join(r.dir, "recurrence.json"), input.Prior); err != nil {
+			return a, err
+		}
+	}
 	for _, e := range prior[max(0, len(prior)-5):] {
 		if !e.Diagnostic && !e.Decision.Comparison.Invalid {
 			if e.Lesson != "" {
@@ -142,4 +151,46 @@ Act as the analyst. Return {"cluster":"short general pattern name","failure_mode
 		err = errFormat
 	}
 	return a, err
+}
+
+// Recurrence is observable even across changes in inference settings. Count
+// rounds with failures, not pooled scores, using only the current aliases.
+type recurrence struct {
+	Alias         string `json:"alias"`
+	Rounds        int    `json:"rounds"`
+	ControlMiss   int    `json:"control_missed_in_rounds"`
+	CandidateMiss int    `json:"candidate_missed_in_rounds"`
+	Regressions   int    `json:"regressed_in_rounds"`
+}
+
+func recurringFailures(prior []Entry, aliases map[string]string) []recurrence {
+	var out []recurrence
+	for _, alias := range slices.Sorted(maps.Keys(aliases)) {
+		f := recurrence{Alias: alias}
+		for _, e := range prior {
+			d := e.Decision
+			if e.Diagnostic || d.Diagnostic || d.Comparison.Invalid {
+				continue
+			}
+			for _, t := range d.Comparison.TaskDeltas {
+				if t.TaskID != aliases[alias] || t.PairedTrials == 0 {
+					continue
+				}
+				f.Rounds++
+				if t.IncumbentScore < 1 {
+					f.ControlMiss++
+				}
+				if t.CandidateScore < 1 {
+					f.CandidateMiss++
+				}
+				if t.CandidateScore < t.IncumbentScore {
+					f.Regressions++
+				}
+			}
+		}
+		if f.Rounds > 0 {
+			out = append(out, f)
+		}
+	}
+	return out
 }

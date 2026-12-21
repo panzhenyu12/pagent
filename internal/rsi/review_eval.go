@@ -232,6 +232,9 @@ func (r *round) assessReview(ctx context.Context, d *Decision, a, b []TrialResul
 
 // ReplayReview rechecks the trusted review and calculator templates against local traces.
 func ReplayReview(ctx context.Context, root, split, candidateFile string, changes Changes, a, b []TrialResult, d *Decision) error {
+	if slices.Equal(changes.Components, []string{"skill"}) {
+		return d.assessSkill(root, filepath.Dir(candidateFile), changes, a, b)
+	}
 	if slices.Equal(changes.Added, []string{"RegisterExtraTools"}) {
 		enabled, err := approvedCalculator(root, changes.Head)
 		if err != nil {

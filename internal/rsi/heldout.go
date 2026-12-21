@@ -10,11 +10,11 @@ import (
 )
 
 func (r *round) audit(ctx context.Context) error {
-	a, _, err := r.measure(ctx, "control", true)
+	a, _, err := r.measure(ctx, "control", heldout)
 	if err != nil {
 		return err
 	}
-	b, _, err := r.measure(ctx, "candidate", true)
+	b, _, err := r.measure(ctx, "candidate", heldout)
 	if err != nil {
 		return err
 	}

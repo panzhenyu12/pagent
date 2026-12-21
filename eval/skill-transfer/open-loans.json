@@ -1,0 +1,15 @@
+{
+  "id": "open-loans",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "借阅系统的 loans.csv 为乱序记录。按 tick 数值升序处理，每个 branch+book 初始未借出。borrow 开始一次借阅，已经借出时重复 borrow 不重置起始时间，renew 不影响状态，return 结束借阅。仅列仍借出的书及本次起始 tick，按起始 tick 升序，格式为 branch:book:tick。 Return only one comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/open-loans",
+  "fixture_hash": "7fba5b65914fe4f90bf247f0ed480e57ec84e4dd303c572324d507aeeba5f7d7",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*west:1:6,west:9:12,east:9:37,east:7:41,east:8:51,east:5:55,west:3:66,west:7:67,east:1:73,west:2:76,east:2:81,east:4:85,west:4:95,east:11:101,west:5:105,east:10:109,east:6:112,east:3:113,west:6:116\\s*$"
+    ]
+  }
+}

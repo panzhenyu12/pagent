@@ -45,6 +45,7 @@ type RoundResult struct {
 	Charges    map[string]Cost  `json:"charges"`
 	Total      Cost             `json:"total"`
 	Outcome    string           `json:"outcome"`
+	Transfer   *Decision        `json:"transfer,omitempty"`
 	HookTrials int              `json:"hook_trials,omitempty"`
 }
 
@@ -260,14 +261,25 @@ func RunEvolution(ctx context.Context, o EvolutionOptions, m provider.Provider, 
 	if o.Hook == reconcileHook && o.Engineering {
 		return nil, fmt.Errorf("draft review requires answer-only grading")
 	}
-	if _, err = loadSuite(r.inc, o.Split, false, o.Engineering); err != nil {
+	train, err := loadSuite(r.inc, o.Split, false, o.Engineering)
+	if err != nil {
 		return nil, err
 	}
-	if _, err = loadSuite(r.inc, o.HeldoutSplit, true, o.HeldoutEngineering); err != nil {
+	sealed, err := loadSuite(r.inc, o.HeldoutSplit, true, o.HeldoutEngineering)
+	if err != nil {
 		return nil, err
 	}
 	if err = r.prepareEngine(root, expected.Engine); err != nil {
 		return nil, err
+	}
+	if o.TransferSplit != "" {
+		tasks, e := loadSuite(r.engine, o.TransferSplit, true, false)
+		if e != nil {
+			return nil, e
+		}
+		if e = disjoint(tasks, train, sealed); e != nil {
+			return nil, e
+		}
 	}
 	if err = save(manifest, expected); err != nil {
 		return nil, err
@@ -286,18 +298,14 @@ func (r *round) execute(ctx context.Context, prior []Entry, history string) erro
 		}
 	}
 	if r.opt.Skill != "" {
-		s, e := gitRead(r.inc, "show", "HEAD:"+skillPath(r.opt.Skill))
-		if e != nil {
-			return e
-		}
-		if _, _, e = skillParts(s); e != nil {
+		if _, e := r.skillSource(); e != nil {
 			return e
 		}
 	}
 	if err := r.build(ctx, r.inc, "control"); err != nil {
 		return err
 	}
-	a, d, err := r.measure(ctx, "control", false)
+	a, d, err := r.measure(ctx, "control", training)
 	if err != nil {
 		return err
 	}
@@ -324,7 +332,7 @@ func (r *round) execute(ctx context.Context, prior []Entry, history string) erro
 	if err = r.build(ctx, r.cand, "candidate"); err != nil {
 		return err
 	}
-	b, _, err := r.measure(ctx, "candidate", false)
+	b, _, err := r.measure(ctx, "candidate", training)
 	if err != nil {
 		return err
 	}
@@ -357,6 +365,11 @@ func (r *round) execute(ctx context.Context, prior []Entry, history string) erro
 			return err
 		}
 	}
+	if r.opt.Skill != "" {
+		if err = decision.assessSkill(r.cand, filepath.Join(r.dir, "candidate"), r.result.Changes, a, b); err != nil {
+			return err
+		}
+	}
 	r.result.Decision = &decision
 	if decision.Comparison.Invalid || decision.Diagnostic {
 		return fmt.Errorf("invalid training comparison")
@@ -373,6 +386,11 @@ func (r *round) execute(ctx context.Context, prior []Entry, history string) erro
 		r.result.Outcome = "audit_blocked"
 		if r.result.Audit.Pass {
 			r.result.Outcome = "promoted"
+		}
+	}
+	if r.opt.TransferSplit != "" {
+		if err = r.transferCheck(ctx); err != nil {
+			return err
 		}
 	}
 	if err = r.check(ctx, 0); err != nil {
@@ -413,11 +431,12 @@ func (r *round) design(ctx context.Context, d []digest, rows []TrialResult, prio
 	if err != nil {
 		return p, nil, "", err
 	}
-	target := "harness/system_prompt.md"
+	var current string
 	if r.opt.Skill != "" {
-		target = skillPath(r.opt.Skill)
+		current, err = r.skillSource()
+	} else {
+		current, err = gitRead(r.inc, "show", "HEAD:harness/system_prompt.md")
 	}
-	current, err := gitRead(r.inc, "show", "HEAD:"+target)
 	if err != nil {
 		return p, nil, "", err
 	}
@@ -426,7 +445,7 @@ func (r *round) design(ctx context.Context, d []digest, rows []TrialResult, prio
 		return p, nil, "", err
 	}
 	allowHook := strings.Contains(src, "func NewPipeline() Pipeline { return NoopPipeline{} }")
-	a, err := r.analyze(ctx, d, prior)
+	a, err := r.analyze(ctx, d, prior, aliases)
 	if err != nil {
 		return p, nil, "", err
 	}

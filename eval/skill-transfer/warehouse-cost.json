@@ -1,0 +1,15 @@
+{
+  "id": "warehouse-cost",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "读取 receipts.csv 和 valuation.csv，各站点的批号会重复。每个 site+lot 先选 rev 最大的记录，之后只保留 status 为 ready 且 units 不少于 3 的批次。按 site、lot、rev 匹配估值，只用 edit 最大的估值行。cents 是整批金额。按最终 dept 升序输出非空组，每项为 dept:批次数:金额合计。 Return only one comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/warehouse-cost",
+  "fixture_hash": "9d02bd5eb11a915acbea69d6a130da6f03e44134a058519c21fb22dd6a8d5609",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*bulk:3:212,cold:4:107,dry:4:227\\s*$"
+    ]
+  }
+}

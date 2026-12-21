@@ -1,0 +1,15 @@
+{
+  "id": "release-window",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit releases.csv in ascending numeric tick order. Every package begins unapproved. An approve enables future ships until a revoke. A revoke never invalidates a past eligible ship. Report the last ship that was approved at its own tick per package, as package:tick. Skip packages without one. Sort by package ascending. Return only one comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/release-window",
+  "fixture_hash": "b389f8b5a18b767019a849e25ca879c700b241ab987ac1959845b89166a3b3cc",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*lib01:40,lib02:98,lib05:111,lib07:10,lib08:86,lib09:135,lib10:108,lib11:94,lib12:117,lib13:112,lib14:97\\s*$"
+    ]
+  }
+}

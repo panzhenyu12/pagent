@@ -15,7 +15,6 @@ import (
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/harness/hooks"
-	"github.com/panzhenyu12/pagent/internal/harness/substrate"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
@@ -83,7 +82,12 @@ func RunEval(ctx context.Context, cfg RunConfig) ([]TrialResult, error) {
 		cfg.Harness = h
 	}
 	if cfg.SkillRoot != "" {
-		skills, err := skill.Discover(cfg.SkillRoot, "skills")
+		root, err := filepath.Abs(cfg.SkillRoot)
+		if err != nil {
+			return nil, err
+		}
+		cfg.SkillRoot = root
+		skills, err := skill.Discover(root, "skills")
 		if err != nil {
 			return nil, err
 		}
@@ -287,7 +291,7 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 		defs := []tool.ToolDef{tool.NewRGSearchToolWithGuard(workDir, ogCfg), tool.NewReadFileTool(workDir)}
 		if len(cfg.skills) > 0 {
 			sys += skill.FormatPromptSection(cfg.skills)
-			defs = append(defs, substrate.ReadSkill(skill.NewCatalog(cfg.skills), []string{filepath.Join(cfg.SkillRoot, "skills")}))
+			defs = append(defs, evaluationReader(cfg.SkillRoot, cfg.skills))
 		}
 		if j.task.ReadOnly && cfg.Calculator {
 			def, e := calculationTool(hooks.NewPipeline())
