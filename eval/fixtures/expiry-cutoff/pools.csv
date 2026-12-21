@@ -1,0 +1,5 @@
+pool,delete,pre,grace,timeout
+b,24,2,14,8
+d,20,3,11,17
+a,32,6,9,9
+c,37,4,14,13

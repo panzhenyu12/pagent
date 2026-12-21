@@ -1,0 +1,17 @@
+{
+  "id": "drain-window",
+  "tags": [
+    "shutdown"
+  ],
+  "prompt": "读取 events.txt 和 budgets.txt。对于每个实例，在 TERM 时仍活跃的连接里，哪些连接的自然结束时间严格晚于实际强制断开时间？按连接 ID 排序输出 id:丢失秒数，逗号分隔。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/drain-window",
+  "fixture_hash": "61ca2cadf8e8ed1edcb5fd5380597755fb1377a3e1f1ba86eef1636f2cbfeaca",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*a:7,d:4,g:2\\s*$"
+    ]
+  }
+}

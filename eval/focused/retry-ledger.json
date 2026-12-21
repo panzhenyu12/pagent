@@ -1,0 +1,17 @@
+{
+  "id": "retry-ledger",
+  "tags": [
+    "retry-attribution"
+  ],
+  "prompt": "分析 edge.csv 与 hops.csv。先按 tenant+rid 取最大 seq（全部环境一起选），再仅留 prod 且状态为 5xx 的行。对这些行按 tenant+rid+seq 匹配 hops 中 hop 最大的一条。按租户升序输出 租户:请求数:末次hop的cost_ms总和，逗号分隔。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/retry-ledger",
+  "fixture_hash": "e10bb91ce3155afb79ce98f08f102ca78463d52938fa77747d4569ce48caec6f",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*a:6:1089,b:8:982,c:7:1241\\s*$"
+    ]
+  }
+}

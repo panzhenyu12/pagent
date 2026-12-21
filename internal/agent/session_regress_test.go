@@ -43,6 +43,7 @@ func TestSession_ConcurrentReadersDuringRunTurn(t *testing.T) {
 			default:
 				_ = len(sess.History())
 				_ = sess.TotalUsage().TotalTokens()
+				_, _ = sess.UsageSnapshot()
 				_ = sess.Provider().Name()
 			}
 		}
@@ -417,5 +418,39 @@ func TestSnapshot_LoadSkipsOldEvents(t *testing.T) {
 	last := replayedHistory[len(replayedHistory)-1]
 	if last.Role != provider.RoleAssistant {
 		t.Fatalf("last replayed message should be assistant, got %s: %q", last.Role, last.Content)
+	}
+}
+
+func TestUsageSnapshotTracksOnlyCurrentTurnSteps(t *testing.T) {
+	first := provider.NormalizedUsage{UncachedInput: 300}
+	a := provider.NormalizedUsage{UncachedInput: 100, CacheRead: 400, Output: 10}
+	b := provider.NormalizedUsage{CacheRead: 500, Output: 20}
+	aux := provider.NormalizedUsage{UncachedInput: 5}
+	mp := newMockProvider("mock", "m",
+		provider.TurnResponse{Text: "first", Usage: first, StopReason: provider.StopEndTurn},
+		provider.TurnResponse{Text: "part", Usage: a, StopReason: provider.StopMaxTokens},
+		provider.TurnResponse{Text: "end", Usage: b, StopReason: provider.StopEndTurn})
+	sess, err := NewSession(SessionConfig{Provider: mp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	for _, input := range []string{"one", "two"} {
+		if _, err := sess.RunTurn(context.Background(), input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sess.RecordUsage(aux)
+	total, steps := sess.UsageSnapshot()
+	if total != first.Add(a).Add(b).Add(aux) || !reflect.DeepEqual(steps, []provider.NormalizedUsage{a, b}) {
+		t.Fatalf("total=%+v steps=%+v", total, steps)
+	}
+	steps[0] = first
+	if _, again := sess.UsageSnapshot(); again[0] != a {
+		t.Fatal("usage snapshot aliases session state")
+	}
+	sess.Reset()
+	if after, steps := sess.UsageSnapshot(); after != total || len(steps) != 0 {
+		t.Fatalf("post reset total=%+v steps=%+v", after, steps)
 	}
 }

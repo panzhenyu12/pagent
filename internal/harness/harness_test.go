@@ -34,6 +34,9 @@ func TestLoadEmbedded_Succeeds(t *testing.T) {
 func TestLoadEmbedded_Defaults(t *testing.T) {
 	h, _ := harness.LoadEmbedded()
 	cfg := h.Config
+	if cfg.Provider != "responses:deepseek-flash" || cfg.Thinking != "high" {
+		t.Fatalf("defaults: %s %s", cfg.Provider, cfg.Thinking)
+	}
 	// Guard defaults
 	if cfg.Guard.MaxWeightedBudget == nil || *cfg.Guard.MaxWeightedBudget != 5_000_000 {
 		t.Errorf("guard.max_weighted_budget want 5000000")
@@ -245,8 +248,8 @@ func TestLoadDir_PartialConfigMergesEmbeddedDefaults(t *testing.T) {
 		t.Fatalf("LoadEmbedded: %v", err)
 	}
 	dir := t.TempDir()
-	// Only specify schema_version + thinking="auto" (matches embedded default)
-	writeFile(t, dir, "config.json", `{"schema_version":1,"thinking":"auto"}`)
+	// Only specify schema_version + thinking="high" (matches embedded default)
+	writeFile(t, dir, "config.json", `{"schema_version":1,"thinking":"high"}`)
 
 	h, err := harness.LoadDir(dir, true)
 	if err != nil {

@@ -270,7 +270,7 @@ func (u *TerminalUI) PrintTurnFooter(p provider.Provider, res agent.TurnResult) 
 	parts := []string{
 		fmt.Sprintf("%s · %s", p.Name(), p.Model()),
 		fmt.Sprintf("%d step(s)", res.Steps),
-		fmt.Sprintf("in %s (cache %.0f%%)", fmtTokens(usage.TotalInput()), usage.CacheHitRatio()*100),
+		fmt.Sprintf("in %s (Turn cache %s)", fmtTokens(usage.TotalInput()), cacheHit(usage)),
 		fmt.Sprintf("out %s (think %s)", fmtTokens(usage.Output), fmtTokens(usage.Reasoning)),
 		fmt.Sprintf("budget %s/%s", fmtTokens(int(res.Stats.WeightedUsed)), fmtTokens(int(res.Stats.BudgetLimit))),
 		fmtDuration(res.Duration),
@@ -416,27 +416,11 @@ func (u *TerminalUI) PromptApproval(ctx context.Context, req agent.ApprovalReque
 	}
 }
 
-// PrintUsage 渲染会话累计账单。
-func (u *TerminalUI) PrintUsage(usage provider.NormalizedUsage) {
+// PrintUsage 渲染最近一轮的步骤及会话累计账单。
+func (u *TerminalUI) PrintUsage(total provider.NormalizedUsage, steps []provider.NormalizedUsage) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	w := provider.DefaultUsageWeights()
-	content := strings.Join([]string{
-		styleKey.Render("Session Token Ledger"),
-		fmt.Sprintf("  Input      : %s  (uncached %s · cache_read %s · cache_write %s · hit %.1f%%)",
-			styleKey.Render(fmtTokens(usage.TotalInput())),
-			fmtTokens(usage.UncachedInput),
-			styleOK.Render(fmtTokens(usage.CacheRead)),
-			fmtTokens(usage.CacheWrite),
-			usage.CacheHitRatio()*100,
-		),
-		fmt.Sprintf("  Output     : %s  (reasoning %s)",
-			styleKey.Render(fmtTokens(usage.Output)),
-			styleInfo.Render(fmtTokens(usage.Reasoning)),
-		),
-		fmt.Sprintf("  Weighted   : %s units", styleBrand.Render(fmt.Sprintf("%.0f", usage.WeightedUnits(w)))),
-	}, "\n")
-	fmt.Fprintln(u.out, styleBox.Render(content))
+	fmt.Fprintln(u.out, styleBox.Render(formatUsageReport(total, steps)))
 }
 
 // PrintHistory 渲染规范历史与 ProviderMeta。

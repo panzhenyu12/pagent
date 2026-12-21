@@ -101,7 +101,7 @@ func NewPersistentArtifactStore(dir string) (*ArtifactStore, error) {
 		return nil, fmt.Errorf("scan persistent artifact dir %q: %w", dir, err)
 	}
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if !entry.Type().IsRegular() {
 			continue
 		}
 		name := entry.Name()
@@ -121,6 +121,25 @@ func NewPersistentArtifactStore(dir string) (*ArtifactStore, error) {
 		}
 	}
 	return store, nil
+}
+
+// SwitchPersistentDir keeps registered local and MCP tool closures bound to
+// the same store, replacing the entire index between turns.
+func (s *ArtifactStore) SwitchPersistentDir(dir string) error {
+	if fi, err := os.Lstat(dir); err == nil && (!fi.IsDir() || fi.Mode().Perm()&0077 != 0) {
+		return fmt.Errorf("expected private artifact directory")
+	}
+	next, err := NewPersistentArtifactStore(dir)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.persistent {
+		return fmt.Errorf("cannot switch a temporary artifact store")
+	}
+	s.dir, s.files, s.counter = next.dir, next.files, next.counter
+	return nil
 }
 
 // Dir 返回临时目录路径（便于调试/日志展示）。
@@ -152,7 +171,8 @@ func (s *ArtifactStore) Save(toolName, content string) (string, error) {
 	s.counter++
 	id := fmt.Sprintf("art_%03d_%s", s.counter, hex.EncodeToString(rnd[:]))
 	filename := fmt.Sprintf("%s_%s.txt", id, sanitizeTag(toolName))
-	fullPath := filepath.Join(s.dir, filename)
+	dir := s.dir
+	fullPath := filepath.Join(dir, filename)
 	s.mu.Unlock()
 
 	if err := os.WriteFile(fullPath, []byte(content), 0o600); err != nil {
@@ -160,6 +180,10 @@ func (s *ArtifactStore) Save(toolName, content string) (string, error) {
 	}
 
 	s.mu.Lock()
+	if s.dir != dir {
+		s.mu.Unlock()
+		return "", fmt.Errorf("artifact session changed during save")
+	}
 	s.files[id] = fullPath
 	s.mu.Unlock()
 	return id, nil
@@ -382,4 +406,27 @@ func sanitizeTag(name string) string {
 		return "tool"
 	}
 	return b.String()
+}
+
+// LimitHookOutput bounds presentation text without replacing or saving over
+// the original tool artifact. Truncate lines and bytes independently.
+func LimitHookOutput(text string, cfg OutputGuardConfig) string {
+	cfg = cfg.withDefaults()
+	lines := splitLines(text)
+	if len(lines) > cfg.MaxLines {
+		first := (cfg.MaxLines + 1) / 2
+		text = strings.Join(lines[:first], "\n")
+		if tail := cfg.MaxLines - first; tail > 0 {
+			text += "\n" + strings.Join(lines[len(lines)-tail:], "\n")
+		}
+	}
+	if len(text) <= cfg.MaxBytes {
+		return text
+	}
+	first := (cfg.MaxBytes + 1) / 2
+	head := truncateHeadUTF8(text, first)
+	if cfg.MaxBytes == 1 {
+		return head
+	}
+	return head + truncateTailUTF8(text, cfg.MaxBytes-first)
 }

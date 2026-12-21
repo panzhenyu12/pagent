@@ -1,0 +1,17 @@
+{
+  "id": "alert-acked",
+  "tags": [
+    "temporal-transfer"
+  ],
+  "read_only": true,
+  "timeout_sec": 150,
+  "prompt": "读取 log.csv。按 alert 分组，每组记录按 ts 数值升序处理。只考虑至少一次 fire 的组。找出首次 fire 后有 ack 的告警，列出首次 fire 的时间戳。即使之后再次 fire 也保留首次时间。按 alert 升序输出 alert:ts，英文逗号分隔，只输出一行，无空格或说明。",
+  "fixture_dir": "../fixtures/alert-acked",
+  "fixture_hash": "fc6c789d1b5215e6e9a5e537c92539448fadfa23fb79e5a2097ef6e646a8fd17",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*a01:6,a03:28,a04:31,a05:8,a09:19\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+# id author patch action target changed_files
+a1 bot p1 pick - VERSION
+a2 dev p2 pick - VERSION
+a3 dev p3 pick - app.go
+a4 dev p4 fixup a3 test.go
+a5 bot p5 pick - VERSION,api.go
+a6 dev p6 fixup a5 api.go
+a7 bot p7 pick - CHANGELOG.md,VERSION
+a8 dev p8 pick - main.go
+a9 dev p9 pick - CHANGELOG.md

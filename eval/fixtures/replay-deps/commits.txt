@@ -1,0 +1,12 @@
+# id patch dependencies author paths
+c1 k1 - bot VERSION
+c2 k2 c5 dev src
+c3 k3 c4 dev VERSION
+c4 k4 - dev src
+c5 k5 c6 bot VERSION,tests
+c6 k6 c1 dev src
+c7 k7 c9,c3 dev docs
+c8 k8 c2 dev src
+c9 k9 c6 dev src
+c10 k10 - bot CHANGELOG
+c11 k3 - dev docs

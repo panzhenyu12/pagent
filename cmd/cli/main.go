@@ -15,6 +15,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/panzhenyu12/pagent/internal/agent"
 	iharness "github.com/panzhenyu12/pagent/internal/harness"
+	"github.com/panzhenyu12/pagent/internal/harness/substrate"
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/mcp"
 	"github.com/panzhenyu12/pagent/internal/provider"
@@ -24,11 +25,12 @@ import (
 
 func main() {
 	var (
-		providerSpec = flag.String("provider", "responses", "initial provider spec: responses[:model] | chat[:model] | claude[:model] | gemini[:model]")
+		providerSpec = flag.String("provider", "", "initial provider spec (default from harness): responses[:model] | chat[:model] | claude[:model] | gemini[:model]")
 		rootDir      = flag.String("root", ".", "workspace root directory exposed to tools")
 		skillsDirs   = flag.String("skills", "skills", "comma-separated directories to discover */SKILL.md (empty to disable)")
 		learnDir     = flag.String("learn-dir", "", "personal directory for /learn skills (default ~/.config/pagent/skills; outside git repos)")
 		mcpConfig    = flag.String("mcp", "", "optional path to mcp.json for bridging external stdio/HTTP MCP servers")
+		autoSession  = flag.Bool("auto-session", false, "save local plaintext session traces (default on for interactive terminals, off for -p and pipes)")
 		sessionPath  = flag.String("session", "", "optional JSONL file path for append-only session persistence & resume")
 		envPath      = flag.String("env", ".env", "path to .env file")
 		harnessDir   = flag.String("harness", "", "explicit harness directory overriding embedded defaults (system_prompt.md + config.json)")
@@ -37,7 +39,7 @@ func main() {
 		maxRepeat    = flag.Int("max-repeat", 4, "max identical tool calls per turn before LoopGuard blocks")
 		maxTokens    = flag.Int("max-tokens", 0, "max output tokens per model call (0 = provider default, e.g. 8192 for claude)")
 		webSearch    = flag.Bool("web-search", true, "enable the provider's native server-side web search (OpenAI Responses / Anthropic only; toggle with /search)")
-		thinking     = flag.String("thinking", "", "extended thinking level: off | auto | low | medium | high (default auto — provider decides)")
+		thinking     = flag.String("thinking", "", "extended thinking level: off | auto | low | medium | high (default from harness)")
 		maxContinue  = flag.Int("max-continue", agent.DefaultMaxContinuations, "auto-continue attempts when a reply is cut off by max tokens (0 = disable)")
 		autoCompact  = flag.Int("auto-compact", 0, "auto-compact context threshold in tokens (0 = manual /compact only)")
 		oneShot      = flag.String("p", "", "run a single prompt non-interactively and exit")
@@ -81,6 +83,9 @@ func main() {
 
 	// 把 harness config 中的策略字段应用为基线值；CLI 显式 flag 优先覆盖。
 	hcfg := h.Config
+	if !explicitFlags["provider"] {
+		*providerSpec = hcfg.Provider
+	}
 	applyHarnessOverrides(hcfg, explicitFlags,
 		maxSteps, budget, maxRepeat, maxTokens, webSearch, thinking, maxContinue, autoCompact)
 
@@ -100,10 +105,18 @@ func main() {
 		os.Exit(1)
 	}
 
+	if !explicitFlags["auto-session"] {
+		*autoSession = isInteractiveTTY && strings.TrimSpace(*oneShot) == ""
+	}
+	store, sessionID, picker, err := openCLISession(*rootDir, *sessionPath, *autoSession)
+	if err != nil {
+		ui.PrintError(fmt.Errorf("open session: %w", err))
+		os.Exit(1)
+	}
 	var artifacts *tool.ArtifactStore
-	if strings.TrimSpace(*sessionPath) != "" {
-		// 指定 -session 时将 Artifact 目录锚定在会话同级路径，确保断点续跑后历史 artifact_id 仍可读
-		artDir := strings.TrimSuffix(*sessionPath, filepath.Ext(*sessionPath)) + ".artifacts"
+	if store != nil {
+		*sessionPath = store.Path()
+		artDir := agent.ArtifactDir(*sessionPath)
 		artifacts, err = tool.NewPersistentArtifactStore(artDir)
 	} else {
 		artifacts, err = tool.NewArtifactStore("")
@@ -152,18 +165,25 @@ func main() {
 	if v := hcfg.OutputGuard.TailBytes; v != nil {
 		guardCfg.TailBytes = *v
 	}
-	readSkillTool := tool.NewReadSkillTool(
-		func(name string) (string, bool) {
-			s, ok := skillCatalog.Get(name)
-			if !ok {
-				return "", false
-			}
-			return s.AbsPath, true
-		},
-		skillCatalog.Names,
-	)
+	roots := []string{learnSkillsDir}
+	for _, d := range strings.Split(*skillsDirs, ",") {
+		d = strings.TrimSpace(d)
+		if d == "" {
+			continue
+		}
+		if !filepath.IsAbs(d) {
+			d = filepath.Join(*rootDir, d)
+		}
+		abs, err := filepath.Abs(d)
+		if err != nil {
+			ui.PrintError(err)
+			os.Exit(1)
+		}
+		roots = append(roots, abs)
+	}
+	readSkillTool := substrate.ReadSkill(skillCatalog, roots)
 	for _, def := range []tool.ToolDef{
-		tool.NewRGSearchTool(*rootDir),
+		tool.NewRGSearchToolWithGuard(*rootDir, guardCfg),
 		tool.NewReadFileTool(*rootDir),
 		readSkillTool,
 		tool.NewReadAttachmentTool(*rootDir),
@@ -196,15 +216,6 @@ func main() {
 
 	systemPrompt := h.SystemPrompt + skill.FormatPromptSection(discoveredSkills)
 
-	var store *agent.SessionStore
-	if strings.TrimSpace(*sessionPath) != "" {
-		store, err = agent.OpenSessionStore(*sessionPath)
-		if err != nil {
-			ui.PrintError(fmt.Errorf("open session store %q failed: %w", *sessionPath, err))
-			os.Exit(1)
-		}
-	}
-
 	onEvent := ui.OnEvent
 	onDelta := ui.OnDelta
 	if useBubbleTea {
@@ -235,9 +246,11 @@ func main() {
 	}
 
 	sess, err := agent.NewSession(agent.SessionConfig{
+		ID:           sessionID,
 		SystemPrompt: systemPrompt,
 		Provider:     p,
 		Registry:     reg,
+		OutputGuard:  guardCfg,
 		Artifacts:    artifacts,
 		Store:        store,
 		RootDir:      *rootDir,
@@ -315,6 +328,7 @@ func main() {
 			mcpCount:        len(mcpToolNames),
 			rootDir:         *rootDir,
 			sessionPath:     *sessionPath,
+			picker:          picker,
 			envCfg:          envCfg,
 		}, bridge); err != nil {
 			ui.PrintError(fmt.Errorf("tui exited with error: %w", err))
@@ -326,6 +340,9 @@ func main() {
 	// 3) 非 TTY 管道或显式 -tui=false 时回退到行式 Lipgloss REPL
 	ui.PrintBanner(sess.ID(), sess.Provider(), *rootDir, len(discoveredSkills), len(mcpToolNames), len(sess.History()), h.Source, h.Fingerprint)
 
+	if picker != nil {
+		ui.PrintInfo(picker.notice())
+	}
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 
@@ -341,7 +358,7 @@ func main() {
 		}
 
 		if strings.HasPrefix(line, "/") {
-			if handleCommand(ctx, line, scanner, sess, reg, skillCatalog, h.SystemPrompt, *rootDir, *skillsDirs, learnSkillsDir, learnedCasesDir, envCfg, ui) {
+			if handleCommand(ctx, line, scanner, sess, picker, reg, skillCatalog, h.SystemPrompt, *rootDir, *skillsDirs, learnSkillsDir, learnedCasesDir, envCfg, ui) {
 				break
 			}
 			continue
@@ -393,6 +410,7 @@ func handleCommand(
 	line string,
 	scanner *bufio.Scanner,
 	sess *agent.Session,
+	picker *sessionPicker,
 	reg *tool.Registry,
 	skillCatalog *skill.Catalog,
 	basePrompt, rootDir, skillsFlag, learnSkillsDir, learnedCasesDir string,
@@ -406,8 +424,20 @@ func handleCommand(
 	case "/exit", "/quit":
 		ui.PrintInfo("bye!")
 		return true
+	case "/sessions":
+		msg, _, err := picker.command(sess, fields[1:])
+		if err != nil {
+			ui.PrintError(err)
+		} else {
+			ui.PrintInfo(msg)
+		}
 	case "/help":
-		ui.PrintInfo("Commands: /model <spec> | /mode <ask|auto|yolo|readonly> | /search [on|off] | /skills | /learn [notes] | /tools | /approvals [clear] | /usage | /history | /compact | /reset | /exit")
+		ui.PrintInfo("Commands: /model <spec> | /mode <ask|auto|yolo|readonly> | /search [on|off] | /thinking [level] | /skills | /learn [notes] | /tools | /approvals [clear] | /usage | /sessions [number|id] | /history | /compact | /reset | /exit")
+	case "/thinking":
+		if len(fields) > 1 {
+			sess.SetThinkingLevel(parseThinkingLevel(fields[1]))
+		}
+		ui.PrintInfo(fmt.Sprintf("Current thinking level: %s", sess.ThinkingLevel()))
 	case "/search":
 		if len(fields) >= 2 {
 			on, err := parseOnOff(fields[1])
@@ -497,7 +527,7 @@ func handleCommand(
 		ui.PrintSuccess(fmt.Sprintf("switched to %s (%s) — canonical history (%d msgs) preserved",
 			nextP.Name(), nextP.Model(), len(sess.History())))
 	case "/usage":
-		ui.PrintUsage(sess.TotalUsage())
+		ui.PrintUsage(sess.UsageSnapshot())
 	case "/history":
 		ui.PrintHistory(sess.History())
 	case "/compact":

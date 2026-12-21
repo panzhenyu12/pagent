@@ -1,0 +1,17 @@
+{
+  "id": "relay-switch",
+  "tags": [
+    "retry-attribution"
+  ],
+  "prompt": "读 requests.csv 和 routes.csv。先按 tenant+rid 分组，仅保留最大 try_no 的 status 为 5xx 的组。对保留组内每一次 status 为 5xx 的尝试，按该次的 tenant 与 at 查找 from_time 不晚于 at 且最晚生效的服务。按服务汇总这些尝试的 units 总和，以及所涉及的不同 tenant+rid 数（同组可归属多个服务）。按服务名升序输出 service:组数:units总和，英文逗号分隔，不加空格。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/relay-switch",
+  "fixture_hash": "75b01f0e7951e83c0cdfcdddef034ff808f2e7c6785ffc24ffb3e056eaf14031",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*aa:28:4182,bb:32:4147,cc:27:3368\\s*$"
+    ]
+  }
+}

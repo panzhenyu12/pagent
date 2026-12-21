@@ -1,0 +1,17 @@
+{
+  "id": "shutdown-cutoff",
+  "tags": [
+    "shutdown"
+  ],
+  "prompt": "读取 pools.csv、jobs.csv、edits.csv，时间均为绝对秒或秒数。每个 pool+id 的 end 由最大 rev 覆盖，无修订用原值。TERM=delete+pre，强停=min(delete+grace,TERM+timeout)，TTL 到期=start+ttl，实际中断=min(强停,TTL 到期)。只统计 start 严格早于 TERM、最终 end 严格晚于实际中断且强停早于或等于 TTL 到期的任务（即使中断早于 TERM 也按此规则）。按 pool 升序输出 pool:任务数:损失总秒数，损失=end-实际中断，只列非空组。各项用英文逗号分隔，仅输出一行，不加空格、引用、代码块或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/shutdown-cutoff",
+  "fixture_hash": "304d58a77f90f832e7e526c5f70828b3a8152cbbcac8b2399ddbb1be3d65cfa1",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*a:6:42,b:12:174,c:8:105,d:6:99\\s*$"
+    ]
+  }
+}

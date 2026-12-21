@@ -1,0 +1,9 @@
+# seconds; id instance start natural_end
+a u 4 42
+b v 5 26
+c u 20 60
+d v 18 30
+e u 3 19
+f u 10 35
+g w 9 29
+h w 26 40

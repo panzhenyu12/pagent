@@ -71,6 +71,7 @@ type ToolResult struct {
 // 设计原则：它是“可选加速/增强信息”，绝不能成为核心循环的强依赖——
 // 一旦用户在会话中途切换 Provider/Model 或修改 SystemPrompt，新适配器直接忽略它并全量重放 Canonical History。
 type ProviderMeta struct {
+	ReasoningContent string `json:"reasoning_content,omitempty"`  // DeepSeek tool history, same model only
 	Provider         string `json:"provider,omitempty"`           // e.g. "openai_responses", "openai_chat", "anthropic", "gemini"
 	Model            string `json:"model,omitempty"`              // 实际生成该轮响应的模型名
 	ResponseID       string `json:"response_id,omitempty"`        // OpenAI Responses API 的 response.id，用于 previous_response_id 续接
@@ -237,7 +238,7 @@ type JSONSchemaSpec struct {
 //   - Anthropic      : off → 不加 ThinkingConfig；其余 → ThinkingConfig{Type:"enabled", BudgetTokens: N}
 //   - OpenAI Responses: off → Reasoning{Effort:""}；low/auto → "low"；medium → "medium"；high → "high"
 //   - Gemini          : off → ThinkingConfig{ThinkingBudget:-1}；low→512；medium→8192；high→24576；auto→0（模型自决）
-//   - OpenAI Chat     : 无原生支持，忽略
+//   - OpenAI Chat     : DeepSeek Flash 使用 thinking 和 reasoning_effort，其他模型不变
 type ThinkingLevel string
 
 const (

@@ -1,0 +1,17 @@
+{
+  "id": "replay-branches",
+  "tags": [
+    "rebase"
+  ],
+  "prompt": "读 log.csv 和 upstream.csv。两个分支初始为空，按 sequence 数值升序处理所有事件。apply 在指定分支激活 patch。drop 和 revert 都在指定分支移除 patch。copy 仅当另一分支当时已激活该 patch 时，才在指定分支激活它。重复激活保留原激活序号，移除后重激活取新序号。所有操作结束后才排除 upstream.csv 已有的 branch+patch。按激活序号升序列出 branch/patch@激活序号，英文逗号分隔，不加空格。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/replay-branches",
+  "fixture_hash": "50a939edeb84fcd7b42a39f466e27b3c4d23311eb0696c8f0047410321f062fd",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*A/p04@13,B/p18@30,B/p20@44,B/p16@57,A/p20@60,B/p08@74,A/p19@76,B/p21@129,B/p04@133,B/p11@136,B/p15@141,A/p21@146,A/p12@155\\s*$"
+    ]
+  }
+}

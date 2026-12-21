@@ -71,6 +71,11 @@ func RunEval(ctx context.Context, cfg RunConfig) ([]TrialResult, error) {
 		}
 		cfg.Harness = h
 	}
+	// Never mutate a shared harness when applying evaluation limits.
+	limited := *cfg.Harness
+	limited.Config = limited.Config.Limited()
+	cfg.Harness = &limited
+	cfg.MaxOutputTokens = limited.Config.EvalOutputTokens(cfg.MaxOutputTokens)
 	if cfg.Weights == (provider.UsageWeights{}) {
 		cfg.Weights = provider.DefaultUsageWeights()
 	}
@@ -84,7 +89,13 @@ func RunEval(ctx context.Context, cfg RunConfig) ([]TrialResult, error) {
 
 	// Pre-resolve and hash fixtures once before spawning concurrent trials.
 	jobs := make([]trialJob, 0, len(cfg.Tasks)*cfg.TrialsPerTask)
+	slugs := make(map[string]bool)
 	for _, task := range cfg.Tasks {
+		slug := sanitizeTrialSlug(task.ID)
+		if slugs[strings.ToLower(slug)] {
+			return nil, fmt.Errorf("colliding trial paths for task %q", task.ID)
+		}
+		slugs[strings.ToLower(slug)] = true
 		fdir := ResolveFixtureDir(task, cfg.BaseDir)
 		fhash := ""
 		if fdir != "" {
@@ -98,6 +109,10 @@ func RunEval(ctx context.Context, cfg RunConfig) ([]TrialResult, error) {
 			fhash = h
 		}
 		for t := 0; t < cfg.TrialsPerTask; t++ {
+			path := filepath.Join(cfg.OutDir, "traces", fmt.Sprintf("%s_t%d.jsonl", slug, t))
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				return nil, fmt.Errorf("trial path %q exists or cannot be checked, use a new output directory", path)
+			}
 			jobs = append(jobs, trialJob{
 				task:        task,
 				trialIdx:    t,
@@ -189,7 +204,7 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 	res.ArtifactsDir = artifacts.Dir()
 	defer artifacts.Close()
 
-	store, err := agent.OpenSessionStore(tracePath)
+	store, err := agent.CreateTrialStore(tracePath)
 	if err != nil {
 		res.Error = fmt.Sprintf("open trace store: %v", err)
 		res.DurationMs = time.Since(start).Milliseconds()
@@ -215,14 +230,15 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 	}
 
 	reg := tool.NewRegistry()
+	mode := agent.ModeReadOnly
 	if !j.task.ToolFree {
 		ogCfg := outputGuardFromHarness(cfg.Harness.Config)
-		for _, def := range []tool.ToolDef{
-			tool.NewRGSearchTool(workDir),
-			tool.NewReadFileTool(workDir),
-			tool.NewWriteFileTool(workDir),
-			tool.NewExecTool(workDir),
-		} {
+		defs := []tool.ToolDef{tool.NewRGSearchToolWithGuard(workDir, ogCfg), tool.NewReadFileTool(workDir)}
+		if !j.task.ReadOnly {
+			mode = agent.ModeYOLO
+			defs = append(defs, tool.NewWriteFileTool(workDir), tool.NewExecTool(workDir))
+		}
+		for _, def := range defs {
 			if regErr := reg.RegisterWithGuard(def, artifacts, ogCfg); regErr != nil {
 				res.Error = fmt.Sprintf("register tool %q: %v", def.Name, regErr)
 				res.DurationMs = time.Since(start).Milliseconds()
@@ -239,15 +255,29 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 	guardCfg := loopGuardFromConfig(cfg)
 	compCfg := compactionFromHarness(cfg.Harness.Config)
 
+	continuations := 0
+	if v := cfg.Harness.Config.MaxContinuations; v != nil {
+		continuations = *v
+		if continuations == 0 {
+			continuations = -1
+		}
+	}
+	timeout := agent.DefaultToolTimeout
+	if v := cfg.Harness.Config.ToolTimeoutSecs; v != nil {
+		timeout = time.Duration(*v) * time.Second
+	}
 	sess, err := agent.NewSession(agent.SessionConfig{
+		MaxContinuations: continuations, ToolTimeout: timeout,
 		ID:                 trialName,
 		SystemPrompt:       cfg.Harness.SystemPrompt,
 		Provider:           p,
 		Registry:           reg,
+		OutputGuard:        outputGuardFromHarness(cfg.Harness.Config),
+		DisableExtraTools:  j.task.ToolFree || j.task.ReadOnly,
 		Artifacts:          artifacts,
 		Store:              store,
 		RootDir:            workDir,
-		ApprovalMode:       agent.ModeYOLO,
+		ApprovalMode:       mode,
 		GuardConfig:        guardCfg,
 		Compaction:         compCfg,
 		MaxOutputTokens:    cfg.MaxOutputTokens,

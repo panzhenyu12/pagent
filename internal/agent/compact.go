@@ -60,21 +60,45 @@ type CompactionResult struct {
 // findSafeSplitIndex 寻找合法的历史切分点：必须对齐到 RoleUser 边界（i > 0 且 history[i].Role == RoleUser），
 // 绝不在 Assistant(tool_calls) 与 Tool(tool_results) 之间下刀，防止孤儿 tool_result 引发 HTTP 400。
 func findSafeSplitIndex(history []provider.Message, keepRecent int) int {
+	return safeTurnSplit(history, nil, keepRecent, 0)
+}
+
+func safeTurnSplit(history []provider.Message, origins []Origin, keepRecent, protect int) int {
 	n := len(history)
 	if n <= keepRecent+1 {
 		return 0
 	}
+	boundary := func(i int) bool {
+		return history[i].Role == provider.RoleUser && (i >= len(origins) || origins[i] == "" || origins[i] == OriginUser)
+	}
 	target := n - keepRecent
-
-	// 优先从 target 向前找最近的 RoleUser，尽量多保留近期上下文
+	if protect > 0 {
+		for i := n - 1; i >= 0; i-- {
+			if boundary(i) {
+				protect--
+				if protect == 0 {
+					target = min(target, i)
+					break
+				}
+			}
+		}
+		if protect > 0 {
+			return 0
+		}
+		for i := target; i > 0; i-- {
+			if boundary(i) {
+				return i
+			}
+		}
+		return 0 // never fall forward past the protected turn
+	}
 	for i := target; i > 0; i-- {
-		if history[i].Role == provider.RoleUser {
+		if boundary(i) {
 			return i
 		}
 	}
-	// 若前半段全是一次超长单轮工具链，再尝试向后找最近的 RoleUser（至少保留末尾 1 条消息）
 	for i := target + 1; i < n; i++ {
-		if history[i].Role == provider.RoleUser {
+		if boundary(i) {
 			return i
 		}
 	}
@@ -106,13 +130,21 @@ func CompactHistory(ctx context.Context, p provider.Provider, history []provider
 		keepRecent = 8
 	}
 	splitIdx := findSafeSplitIndex(history, keepRecent)
+	return compactAt(ctx, p, history, splitIdx, "")
+}
+
+func compactAt(ctx context.Context, p provider.Provider, history []provider.Message, splitIdx int, directives string) (CompactionResult, error) {
 	if splitIdx <= 0 {
 		return CompactionResult{Compacted: false, NewHistory: history}, nil
 	}
 
+	prompt := compactionSystemPrompt
+	if directives != "" {
+		prompt += "\nAlso preserve:\n" + directives
+	}
 	transcript := formatHistoryForCompaction(history[:splitIdx])
 	resp, err := p.Complete(ctx, provider.TurnRequest{
-		SystemPrompt: compactionSystemPrompt,
+		SystemPrompt: prompt,
 		Messages: []provider.Message{
 			provider.NewUserMessage("Please summarize the following earlier conversation turns:\n\n" + transcript),
 		},

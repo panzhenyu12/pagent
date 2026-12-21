@@ -13,6 +13,13 @@ import (
 
 // NewRGSearchTool 构造 rg_search：只读 ripgrep 检索，路径锚定在 rootDir 内。
 func NewRGSearchTool(rootDir string) ToolDef {
+	return NewRGSearchToolWithGuard(rootDir, DefaultOutputGuardConfig())
+}
+
+// NewRGSearchToolWithGuard sizes the suggested read_file page to leave one
+// line for its header. Very long lines can still hit the independent byte cap.
+func NewRGSearchToolWithGuard(rootDir string, cfg OutputGuardConfig) ToolDef {
+	pageSize := max(1, min(maxReadFileLines, cfg.withDefaults().MaxLines-1))
 	return ToolDef{
 		Name:        "rg_search",
 		Description: "Search files under the workspace root with ripgrep; returns file:line:match.",
@@ -53,9 +60,11 @@ func NewRGSearchTool(rootDir string) ToolDef {
 			}
 
 			// "--" 终止选项解析，防止以 "-" 开头的 pattern 被当成 flag。
-			cmd := exec.CommandContext(ctx, "rg", "--line-number", "--no-heading", "--color=never",
-				"--max-count", strconv.Itoa(in.MaxResults), "--", in.Pattern, target)
-			out, err := cmd.CombinedOutput()
+			// Probe one extra matching line per file. NUL terminates the path even
+			// when the filename or the matched text contains colons.
+			cmd := exec.CommandContext(ctx, "rg", "--no-config", "--line-number", "--no-heading", "--color=never",
+				"--with-filename", "--null", "--max-count", strconv.Itoa(in.MaxResults+1), "--", in.Pattern, target)
+			out, err := cmd.Output()
 			if err != nil {
 				var exitErr *exec.ExitError
 				if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
@@ -64,7 +73,10 @@ func NewRGSearchTool(rootDir string) ToolDef {
 				if ctx.Err() != nil {
 					return "", fmt.Errorf("rg canceled: %w", ctx.Err())
 				}
-				return "", fmt.Errorf("rg failed: %w: %s", err, strings.TrimSpace(string(out)))
+				if exitErr != nil {
+					return "", fmt.Errorf("rg failed: %w: %s", err, strings.TrimSpace(string(exitErr.Stderr)))
+				}
+				return "", fmt.Errorf("rg failed: %w", err)
 			}
 
 			// 去掉绝对前缀，仅向模型暴露相对路径。
@@ -72,8 +84,48 @@ func NewRGSearchTool(rootDir string) ToolDef {
 			if err != nil {
 				return "", fmt.Errorf("resolve root dir: %w", err)
 			}
-			result := strings.ReplaceAll(string(out), absRoot+string(filepath.Separator), "")
-			return strings.TrimSpace(result), nil
+			return formatRGMatches(string(out), absRoot, target, in.MaxResults, pageSize), nil
 		},
 	}
+}
+
+// formatRGMatches preserves rg's usual single-file and directory formats.
+// Put notices first so OutputGuard's head preview keeps the continuation hints.
+func formatRGMatches(raw, root, target string, limit, pageSize int) string {
+	var body, hints strings.Builder
+	counts := make(map[string]int)
+	prefix := strings.TrimSuffix(filepath.Clean(root), string(filepath.Separator)) + string(filepath.Separator)
+	for raw != "" {
+		path, rest, ok := strings.Cut(raw, "\x00")
+		if !ok {
+			// rg may emit a plain diagnostic for a binary file.
+			body.WriteString(strings.ReplaceAll(raw, prefix, ""))
+			break
+		}
+		var line string
+		line, raw, _ = strings.Cut(rest, "\n")
+		rel := strings.TrimPrefix(path, prefix)
+		counts[path]++
+		if counts[path] > limit {
+			lineNo, _, _ := strings.Cut(line, ":")
+			if start, err := strconv.Atoi(lineNo); err == nil {
+				fmt.Fprintf(&hints, "read_file(path=%q, start_line=%d, end_line=%d)\n", rel, start, start+pageSize-1)
+				continue
+			}
+		}
+		if path != target {
+			body.WriteString(rel)
+			body.WriteByte(':')
+		}
+		if prefix != string(filepath.Separator) {
+			line = strings.ReplaceAll(line, prefix, "")
+		}
+		body.WriteString(line)
+		body.WriteByte('\n')
+	}
+	result := strings.TrimSpace(body.String())
+	if hints.Len() == 0 {
+		return result
+	}
+	return fmt.Sprintf("[rg_search truncated: first %d matching lines/file. Resume at first omitted match and continue to EOF if needed.]\n%s%s", limit, hints.String(), result)
 }

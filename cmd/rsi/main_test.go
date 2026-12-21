@@ -92,3 +92,31 @@ func TestRSICLI_SmokeAndCalibrate(t *testing.T) {
 		t.Fatalf("expected calibration.json written at %s: %v", calPath, err)
 	}
 }
+
+func TestAnalyzeLocalTrace(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sample.jsonl")
+	const trace = `{"type":"message","message":{"role":"user","content":"private"}}
+{"type":"message","message":{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":{"x":1,"y":2}},{"id":"b","name":"read","arguments":{"y":2,"x":1}}]}}
+{"type":"message","message":{"role":"tool","tool_results":[{"call_id":"a","is_error":true},{"call_id":"b","is_error":true},{"call_id":"c","is_error":true}]},"tool_results":[{"call_id":"b","outcome":"guard_blocked"},{"call_id":"c","outcome":"user_denied"}]}
+{"type":"step","step":{"usage":{"output":7}}}
+{"type":"turn","turn":{"stopped_by_guard":true,"error":"private"}}
+{"type":"snapshot","snapshot":[]}
+{"type":"usage","usage":{"output":2}}
+{"type":"message","message":{"role":"assistant","tool_calls":[{"id":"c","name":"read","arguments":{"x":1,"y":2}}]}}
+`
+	if err := os.WriteFile(path, []byte(trace), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runCLI(context.Background(), []string{"analyze", "-in", path}, &out, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"sessions", "turns", "turn_errors", "guard_stops", "steps", "repeated_calls", "tool_errors", "blocked", "denied"} {
+		if !strings.Contains(out.String(), `"`+key+`": 1`) {
+			t.Fatal(key, out.String())
+		}
+	}
+	if !strings.Contains(out.String(), `"output": 9`) || strings.Contains(out.String(), "private") {
+		t.Fatal(out.String())
+	}
+}

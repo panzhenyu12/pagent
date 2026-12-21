@@ -1,0 +1,17 @@
+{
+  "id": "relay-retries",
+  "tags": [
+    "retry-attribution"
+  ],
+  "prompt": "读取 edge.csv 和 attempts.csv。仅取 prod 的 /chat，按 tenant+rid 去重，只看最大 seq 的最终 HTTP 状态。列出最终为 5xx 的请求及其最后一次上游尝试的 cause。按 tenant/rid 字典序输出 tenant/rid=cause，逗号分隔，不加空格。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/relay-retries",
+  "fixture_hash": "76bb9e03bd35c578c532f4d2e62bf50cc75cef8c6e3dc9b91f6ea341b5a75ecb",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*a/r2=connect,b/r1=quota,c/r7=timeout\\s*$"
+    ]
+  }
+}

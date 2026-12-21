@@ -43,6 +43,10 @@ func formatToolError(code, msg string, retryable bool, hint string) string {
 //  2. 强配对铁律：无论工具不存在、入参非法、超时还是 panic，必定返回与输入等长且 CallID 一一对应的 ToolResult；
 //  3. 三重兜底：注册表存在性 + json.Valid 入参校验 + 独立 context.WithTimeout + defer recover() 防崩溃。
 func ExecuteParallel(ctx context.Context, reg *tool.Registry, calls []provider.ToolCall, timeout time.Duration) []provider.ToolResult {
+	return executeParallel(ctx, reg, calls, timeout, nil)
+}
+
+func executeParallel(ctx context.Context, reg *tool.Registry, calls []provider.ToolCall, timeout time.Duration, post func(context.Context, provider.ToolResult) provider.ToolResult) []provider.ToolResult {
 	if len(calls) == 0 {
 		return nil
 	}
@@ -58,6 +62,9 @@ func ExecuteParallel(ctx context.Context, reg *tool.Registry, calls []provider.T
 		go func(idx int, tc provider.ToolCall) {
 			defer wg.Done()
 			results[idx] = executeOne(ctx, reg, tc, timeout)
+			if post != nil {
+				results[idx] = post(ctx, results[idx])
+			}
 		}(i, call)
 	}
 

@@ -1,0 +1,4 @@
+# worker stop_accepting last_heartbeat ttl
+# expiry = last_heartbeat + ttl
+p 10 8 12
+q 9 5 13

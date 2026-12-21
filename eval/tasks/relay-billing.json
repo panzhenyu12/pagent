@@ -1,0 +1,17 @@
+{
+  "id": "relay-billing",
+  "tags": [
+    "retry-attribution"
+  ],
+  "prompt": "核对两张账单。以 receipts.csv 的 request 分组，只保留最大 attempt，然后只统计这些最终记录中 region 为 west 且 status 为 5xx 的请求。按 request 和 attempt 在 charges.csv 找到 hop 最大的行，仅使用该行的 service 和 units。按 service 的字典序输出 service:请求数:units合计，用英文逗号分隔，没有请求的服务也要展示。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/relay-billing",
+  "fixture_hash": "a86d6e4e2e66513e58ad0dcefad58eddd974694d3a81e639b7ae18445609fca7",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*img:10:1133,rank:8:945,text:10:1266\\s*$"
+    ]
+  }
+}

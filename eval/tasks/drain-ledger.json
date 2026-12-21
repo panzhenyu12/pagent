@@ -1,0 +1,17 @@
+{
+  "id": "drain-ledger",
+  "tags": [
+    "shutdown"
+  ],
+  "prompt": "读取 hosts.csv 和 streams.csv。每台主机 TERM=delete+pre，强制终止时间=min(delete+grace,TERM+timeout)。只统计 start 严格早于 TERM 且 start+duration 严格晚于强制终止的流。按主机名升序输出 主机名:被中断流数:损失的总毫秒数，损失为自然结束时间减强制终止时间，用逗号分隔。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/drain-ledger",
+  "fixture_hash": "29875c0f4a71cd2191f38e7c776a99eef3853fc8a3e385b036fda22339e9cff4",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*blue:8:7251,gold:21:16225,red:11:9011\\s*$"
+    ]
+  }
+}

@@ -35,21 +35,56 @@ cp .env.example .env
 ```bash
 go test -race ./...
 go build -o ./bin/pagent ./cmd/cli
+go build -o ./bin/rsi ./cmd/rsi
 go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 ```
 
-### 3. 启动交互式 Bubble Tea TUI（接入 OpenAI Responses + Skills + MCP）
+### 3. 启动交互式 Bubble Tea TUI
+
+默认配置在 `harness/config.json`，`provider` 为 `responses:deepseek-flash`，`thinking` 为 `high`。临时切换可用 `-provider responses`（原 Responses 默认模型）、`-provider chat:deepseek-flash`、`-thinking off` 或会话里的 `/model`、`/thinking`。
+
+当 `OPENAI_CHAT_MODEL=deepseek-flash` 且设有 Chat Base URL，而 `OPENAI_RESPONSES_MODEL` 指向其他模型时，Flash 从 Chat 配置成对获取地址与凭证，使用该地址下的 `/responses`。其余情况使用 Responses 配置。Flash 对话按 [DeepSeek Responses 文档](https://api-docs.deepseek.com/zh-cn/guides/responses_api/) 全量重放，不发送 `previous_response_id` 和通用 `web_search`。`rsi eval` 和 `rsi baseline` 也从所选 Harness 读取默认模型和档位，可用 `-policy` 和 `-thinking` 覆盖。
+
 ```bash
 # 交互终端默认启动全屏 Bubble Tea TUI（支持流式思考/正文、工具卡片、鼠标/PgUp/PgDn 滚屏、Ctrl+T 折叠思考、Esc 中断单轮）
 ./bin/pagent \
-  -provider responses \
   -root . \
   -skills skills \
-  -mcp mcp.example.json \
-  -session .artifacts/demo.jsonl
+  -mcp mcp.example.json
 
 # 如需关闭全屏 TUI 回退到行式终端 REPL，可加 -tui=false
 ```
+
+#### 自动保存与继续会话
+
+交互式终端（TUI 和 `-tui=false`）每次启动新会话，默认按 `-root` 的真实路径分组，保存到 `~/.config/pagent/sessions/<工作区哈希>/`。从其他目录启动时指定相同的 `-root` 即可看到原列表。只打开列表就退出或切换，空会话会自动清理。
+
+- `/sessions` 按最近修改时间列出同工作区的其他会话，仅显示编号、时间、ID 和大小。输入 `/sessions 1` 选择刚才列表中的第一条，也可用 `/sessions <完整 ID>`。其他终端正在使用的自动会话会拒绝切换。
+- 切换后用 `/history` 查看历史，`/usage` 查看累计用量。保留当前模型、技能和工具配置，重载目标会话的工具输出。清空会话授权，原先的 auto 和 yolo 模式切回 ask，readonly 保持不变。
+- 敏感任务用 `pagent -auto-session=false`。管道和 `-p` 默认不自动保存，可用 `-auto-session` 开启。显式 `-session .artifacts/demo.jsonl` 始终优先，只读写指定日志及配套输出目录，不使用自动列表。
+
+**隐私**　日志是本地明文，可能包含提示词、模型回答、DeepSeek 多轮工具调用所需的 reasoning_content、工具参数、工具输出和错误中的敏感信息。自动会话目录权限为 0700，文件为 0600。原始图片和附件字节不随消息回放。保存与分析本身不发起模型调用，恢复后继续提问会把历史交给当前模型。`/reset` 只追加重置事件。磁盘记录不会自动过期，彻底清除时请在关闭会话后同时删除对应的 `<ID>.jsonl` 和 `<ID>.artifacts/`。
+
+#### 本地 Trace 统计
+
+```bash
+./bin/rsi analyze                        # 当前工作区全部自动会话
+./bin/rsi analyze -root /path/to/project
+./bin/rsi analyze -in .artifacts/demo.jsonl
+./bin/rsi analyze -pi-dir "$HOME/.modao/agents/pi/sessions"
+```
+
+统计包含压缩和重置前的事件。每轮同名且参数规范化后相同的工具调用从第二次起计入 `repeated_calls`。工具返回的 `is_error` 计入 `tool_errors`，护栏拦截、审批拒绝、取消分别计入 `blocked`、`denied`、`canceled`。整轮熔断计入 `guard_stops`。旧日志缺少旁路标注时只能按已有事件统计。输出仅含汇总数字。
+
+`-pi-dir` 单独读取本地 Modao Pi 会话，按错误事件、涉及的会话和用户轮次汇总，并按固定的工具类别报告结果总数和错误分布。它不输出会话文本或原始工具名，也不并入 pagent 的统计。一次用户请求可能经历多次失败再恢复。
+
+评测命令和实测结果见 [M1b 评测记录](eval/README.md)、[检索实验](eval/rg-experiment.md)、[计算校验实验](eval/calculation-experiment.md) 和 [专项扩题与会话分析](eval/trace-expansion.md)。运行 `rsi smoke -tasks eval/focused-v2 -assert-fixture-unchanged` 可以离线检查新专项集。
+
+#### M2 钩子检查
+
+默认钩子不改变模型请求。`rsi lint` 检查钩子源码，`rsi lint -base <可信提交>` 额外检查相对该版本的改动范围。钩子权限、超时回退与门控测试见 [M2 说明](docs/M2.md)。
+
+[RSI 03 复核实验](eval/review-experiment.md) 用同一条轨迹对比首稿与最终答案，并回放历史合成题。全面复核、选择性复核及收紧后的规则均可单独构建，日常默认关闭。
 
 ### 4. 单次非交互实测示例（完整保留 `-p` 一次性命令）
 ```bash
@@ -69,13 +104,26 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 - `/search [on|off]`：查看或切换原生联网搜索
 - `/skills`：查看已发现的渐进式披露 Skill 列表
 - `/tools`：查看按 Prefix Cache 顺序注册的全部本地 + MCP 工具
-- `/usage`：查看会话累计 Token、缓存命中率与加权预算
+- `/usage` 展开最近一轮各步的输入、缓存读取、未命中、写入和命中率，并显示本轮汇总、会话总计与加权用量。
+- `/sessions [编号或ID]`：列出或恢复当前工作区的自动会话
 - `/history`：查看规范消息流与每条消息附带的 `ProviderMeta`
 - `/compact`：手动将前段历史折叠为结构化摘要（并写入 JSONL）
-- `/reset`：清空内存对话历史
+- `/reset` 清空当前对话历史、审批授权和最近一轮数据，保留会话累计用量。
 - `/exit`：退出并清理子进程与临时 Artifact 目录
 
 ---
+
+### 缓存命中率
+
+TUI 底栏的 `Last` 是当前或最近一轮最后一次已完成的主模型调用，`Turn` 汇总该轮的主模型调用（含自动续写），`Session` 包含整份会话中已记账的调用，包括压缩和审批等辅助调用。`In` 和 `Out` 是会话累计输入与输出，`Think` 已计入输出。窗口收窄时先省略快捷键和推理量，极窄时用 `L/T/S` 简写。
+
+命中率为 `Cached / (Cached + Miss + Write)`，按输入 Token 加权。没有输入记录时显示 `—`，有输入但未命中时显示 `0.0%`。手动压缩与切换会话后仍可通过 `/usage` 查看对应会话的最近一轮明细。
+
+### 检索结果的完整性
+
+`rg_search` 默认每个文件返回 50 条匹配行，`max_results` 上限是 200。只有确认存在下一条匹配时，结果开头才显示 `[rg_search truncated: ...]`，并为每个受限文件给出从首条遗漏匹配开始的 `read_file` 行区间。默认建议读 119 行正文，为文件头预留一行。读取时以返回的文件总行数为准，按需继续翻页。
+
+`[output truncated: ...]` 表示已返回的内容又因总行数或字节限制被折叠，可用 `read_artifact` 取回。检索上限之外的匹配要回到源文件继续读取。
 
 ## 目录结构
 

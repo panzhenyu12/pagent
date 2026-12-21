@@ -30,7 +30,7 @@
 ### ✅ P1：TUI Markdown 富文本渲染（Glamour）+ 思考档位控制【已完成】
 
 - [x] 引入 `github.com/charmbracelet/glamour`，流式输出期间保持零延迟原文增量，单轮完成（`tuiTurnDone`）后原地将本轮所有已完成 `blkAssistant` block 渲染为终端 Markdown（glamoured 标记防止二次渲染，渲染失败降级为原文）。
-- [x] **思考档位控制（Thinking Budget）**：`TurnRequest.ThinkingLevel`（`off / auto / low / medium / high`）四家映射 — Anthropic `ThinkingConfigParamUnion{OfEnabled/OfDisabled}`（BudgetTokens 1024/8192/16000，自动抬高 MaxTokens）、OpenAI Responses `Reasoning.Effort`（low/medium/high）、Gemini `ThinkingConfig.ThinkingBudget`（-1/512/8192/24576）、OpenAI Chat 忽略；CLI `-thinking <level>` flag，TUI `/thinking [off|auto|low|medium|high]` 命令与会话级 getter/setter。
+- [x] **思考档位控制（Thinking Budget）**：`TurnRequest.ThinkingLevel`（`off / auto / low / medium / high`）四家映射 — Anthropic `ThinkingConfigParamUnion{OfEnabled/OfDisabled}`（BudgetTokens 1024/8192/16000，自动抬高 MaxTokens）、OpenAI Responses `Reasoning.Effort`（low/medium/high）、Gemini `ThinkingConfig.ThinkingBudget`（-1/512/8192/24576）、OpenAI Chat 的 deepseek-flash 支持 thinking / reasoning_effort 和工具历史回传；CLI `-thinking <level>` flag，TUI `/thinking [off|auto|low|medium|high]` 命令与会话级 getter/setter。
 
 ### ✅ P2：浏览器操作能力【方案 A 已完成，内置 CDP 暂缓】
 
@@ -40,7 +40,8 @@
 ### 📊 P3：缓存统计、可观测性与自动化评测（Phase 3）
 
 - [ ] **缓存统计与 Prefix Cache 诊断面板**：
-  - 按 Step / 按 Turn / 按 Provider 统计 `CacheRead`、`CacheWrite`、`UncachedInput`、缓存命中率趋势与节省的预估费用（支持 `/usage` 展开分步缓存明细与 TUI 实时缓存曲线/状态条）。
+  - [x] TUI 状态栏区分最近一步、本轮、会话累计命中率，`/usage` 展开分步账单，恢复会话后保留统计。
+  - [ ] 按 Provider 统计命中率趋势与预估节省费用。
   - 缓存失效告警：当连续两步同一 Provider 的 `CacheRead` 突降（如系统提示词漂移、工具顺序变化或历史被意外修改）时自动标红提示原因。
 - [ ] 结构化 Trace 日志落盘（JSONL 记录每步完整 Prompt、ToolCalls、耗时、缓存命中率与错误码）。
 - [ ] 在 `eval/` 下沉淀 30–50 条真实 Bad Case 黄金测试集，实现过程轨迹（Trajectory）+ 最终结果双层回归评测脚本。
@@ -48,7 +49,7 @@
 ### 🧠 P4：独立上下文 Sub-Agent 工具（Phase 4）
 
 - [ ] 将复杂检索/代码审查封装为独立上下文的 `sub_agent` 工具，隔离大量中间检索噪音，仅把结构化结论回传给主会话。
-- [ ] `/sessions` 命令：列出已有 JSONL 会话，支持交互选取续跑。
+- [x] `/sessions` 命令：按工作区列出自动保存的 JSONL 会话，支持编号或 ID 续跑。
 
 ### 💾 P4.5：持久化改进（2026-12-15 评审新增）
 
@@ -61,7 +62,14 @@
 
 - [x] **M0 — 版本化 Harness 表面外置**：`harness/{system_prompt.md,config.json,embed.go}` 作为单一事实来源内嵌并支持 `-harness` / `PAGENT_HARNESS_DIR` / `~/.config/pagent/harness` 覆盖（禁 CWD 探测），`flag.Visit` 严格优先级、`DisallowUnknownFields` + 全字段校验、短 SHA-256 指纹。
 - [x] **M1a — Trace 旁路 Schema + 并发评测与标定引擎**：旁路 `origin`/`origin_subtype` + `EventStep`/`EventTurn` + `TurnRequest.Temperature` + `ArtifactStore.SetKeepOnClose`；`internal/rsi/{task,grader,trace,runner,evaluate,calibrate}.go` 与 `cmd/rsi {smoke,eval,baseline,calibrate}`。
-- [ ] **M1b — 真实 Trace 失败模式聚类与专项任务集**：聚类 Top 3 失败模式，编写 `eval/tasks`（6–8 题 × `k=3`）+ `eval/heldout`（5–6 题，含纯推理哨兵）+ 独立 fixtures，跑通 `baseline` 与 `calibrate`（基线通过率 25%–75%）。
-- [ ] **M2 — L2 安全钩子内核 + Go AST 守卫 + `/learn`**：4 钩子契约 + `ToolRegistrar` + `read_skill`、外置不可写 `gatetests/`、`rsi lint`（`go/ast` 导入白名单/禁 `var`/`init`/`go`）、内核护栏 `min` 钳制、`/learn`（含三道防腐闸与脱敏抽象模式）及 Auto-Learn Delta 草案。
+- [x] **M1b 准备**：交互式会话默认本地落盘，`rsi analyze` 汇总工具异常、重复调用、护栏和 Token 用量。
+- [x] **M1b 试跑**：基于 3 类脱敏案例建立通用训练集（8 题）、专项训练集（6 题，3 题与通用集重合）和独立留出集（5 题，含 2 题无工具哨兵）。DeepSeek Flash Responses high 已跑通 `baseline`、`eval` 与 `calibrate`，详见 [评测记录](eval/README.md)。
+- [x] **首次 RSI 检索实验** 在冻结专项集对比单文件截断提示、补读覆盖率、通过率及 Token 用量，见[实验报告](eval/rg-experiment.md)。
+- [x] **RSI 02 计算校验** 逐键核对规则已纳入默认提示，两道重点题从 3/12 到 10/12，专项集从 24/36 到 32/36。见[实验报告](eval/calculation-experiment.md)。
+- [x] **M1b 扩题** 从本地 `/learn` 案例扩出 6 题，另从 Modao Pi 故障信号生成 3 题。分别完成首轮标定，见[专项扩题与会话分析](eval/trace-expansion.md)。
+- [ ] **M1b 验收** 积累 pagent 真实日常 Trace 后复核 Top 3 失败模式，按证据调整并重新冻结专项集，跨轮验证通过率稳定在 25%–75%。
+- [x] **M2 钩子内核与静态检查** 4 个钩子、默认空实现、`ToolRegistrar`、`read_skill`、护栏上限、外置门控测试与 `rsi lint` 已实现。见 [M2 说明](docs/M2.md)。
+- [x] **RSI 03 收尾复核** 用 `BeforeComplete` 比较全面和选择性复核。定向检索修正 3 份历史错误，专项集增益未超过噪声阈值，保留为实验。见[复核报告](eval/review-experiment.md)。
+- [ ] **M2 后续验收** 确立含 M2 的可信基线，在隔离工作树中验证候选改动范围。复核 `/learn` 三道防腐闸与脱敏抽象模式，补充 Auto-Learn Delta 草案。
 - [ ] **M3a / M3b — RRSI + GUARD + SIM 演化主循环**：纯函数引擎单测（退火预算/diff 重打标/小样本 $\delta$/`WeightedUnits`/Soft-HURT）+ LLM 驱动环路（三视角 Analyst/Digester、Proposer、双层 Critic + 有界修复、Worktree 编译冒烟与快进）。
 - [ ] **M4 — SIM 跨模型重验 & 后训练数据工厂**：`cmd/rsi revalidate`（换模型/新权重消融剪枝）+ `cmd/rsi export --format sft|dpo`（7B/8B Colab L4 预演 → 未来 Qwen4-35B 定向 LoRA + RLVR）。

@@ -38,6 +38,7 @@ type Config struct {
 	SchemaVersion int `json:"schema_version"`
 
 	// Provider behaviour
+	Provider         string `json:"provider,omitempty"` // protocol[:model]
 	Thinking         string `json:"thinking,omitempty"` // off|auto|low|medium|high
 	WebSearch        *bool  `json:"web_search,omitempty"`
 	MaxOutputTokens  *int   `json:"max_output_tokens,omitempty"`
@@ -154,7 +155,7 @@ func LoadDir(dir string, explicit bool) (*Harness, error) {
 	abs, _ := filepath.Abs(dir)
 	h := &Harness{
 		SystemPrompt: prompt,
-		Config:       cfg,
+		Config:       cfg.Limited(),
 		Source:       abs,
 	}
 	h.Fingerprint = computeFingerprint(h)
@@ -199,7 +200,7 @@ func loadFromFS(fsys fs.ReadFileFS, source string) (*Harness, error) {
 	}
 	h := &Harness{
 		SystemPrompt: prompt,
-		Config:       cfg,
+		Config:       cfg.Limited(),
 		Source:       source,
 	}
 	h.Fingerprint = computeFingerprint(h)
@@ -226,6 +227,9 @@ func mergeConfig(base, over Config) Config {
 	out := base
 	if over.SchemaVersion != 0 {
 		out.SchemaVersion = over.SchemaVersion
+	}
+	if over.Provider != "" {
+		out.Provider = over.Provider
 	}
 	if over.Thinking != "" {
 		out.Thinking = over.Thinking
@@ -323,6 +327,17 @@ func parseConfig(raw string) (Config, error) {
 func validateConfig(cfg Config) error {
 	if cfg.SchemaVersion != 1 {
 		return fmt.Errorf("unsupported schema_version %d (supported: 1)", cfg.SchemaVersion)
+	}
+	if cfg.Provider != "" {
+		kind, model, hasModel := strings.Cut(cfg.Provider, ":")
+		if hasModel && strings.TrimSpace(model) == "" {
+			return fmt.Errorf("empty model in provider spec")
+		}
+		switch kind {
+		case "chat", "openai_chat", "responses", "response", "openai_responses", "claude", "anthropic", "gemini":
+		default:
+			return fmt.Errorf("invalid provider %q", kind)
+		}
 	}
 	switch cfg.Thinking {
 	case "", "off", "auto", "low", "medium", "high":

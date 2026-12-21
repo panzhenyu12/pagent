@@ -1,0 +1,17 @@
+{
+  "id": "replay-deps",
+  "tags": [
+    "rebase"
+  ],
+  "prompt": "阅读 commits.txt、base.txt、policy.md，模拟筛选与稳定拓扑排序。只输出重放顺序的 ID，逗号分隔。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/replay-deps",
+  "fixture_hash": "5f110cef21962f3b7d6e17bd725ce405a2c5b1466a4016542f46da0776ca07fa",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*c3,c6,c5,c2,c8,c9,c7\\s*$"
+    ]
+  }
+}

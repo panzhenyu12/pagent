@@ -1,0 +1,12 @@
+tenant,rid,attempt,cause
+a,r1,1,connect
+b,r1,3,quota
+a,r2,4,connect
+c,r7,2,timeout
+a,r1,2,ok
+b,r1,1,timeout
+b,r1,2,timeout
+c,r7,1,reset
+a,r2,1,timeout
+a,r2,3,reset
+a,r2,2,quota

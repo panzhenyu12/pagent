@@ -1,0 +1,16 @@
+{
+  "id": "sentinel-remainder",
+  "tags": [
+    "reasoning"
+  ],
+  "prompt": "一批零件比 100 多、比 200 少。每盒装 7 件剩 3 件，每盒装 9 件剩 4 件。求符合条件的所有总件数，升序，用英文逗号分隔，只写数字和逗号。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "tool_free": true,
+  "critical": true,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*157\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+# id worker start finish
+J1 q 1 18
+J2 p 6 26
+J3 q 9 28
+J4 q 4 19
+J5 p 4 20
+J6 p 11 33
+J7 p 9 27

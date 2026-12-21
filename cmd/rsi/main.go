@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/rsi"
@@ -29,9 +30,32 @@ func main() {
 func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		printUsage(stderr)
-		return fmt.Errorf("missing subcommand (want: smoke | eval | baseline | calibrate)")
+		return fmt.Errorf("missing subcommand (want: analyze | lint | smoke | eval | baseline | calibrate)")
 	}
 	switch args[0] {
+	case "lint":
+		fs := flag.NewFlagSet("lint", flag.ContinueOnError)
+		root := fs.String("root", ".", "pagent repository root")
+		base := fs.String("base", "", "trusted Git revision, also check frozen files and paths")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 {
+			return fmt.Errorf("usage: rsi lint [-root dir] [-base revision]")
+		}
+		issues, err := rsi.Lint(*root, *base)
+		if err != nil {
+			return err
+		}
+		if err := json.NewEncoder(stdout).Encode(map[string]any{"base_checked": *base != "", "issues": issues, "ok": len(issues) == 0}); err != nil {
+			return err
+		}
+		if len(issues) > 0 {
+			return fmt.Errorf("lint rejected %d issue(s)", len(issues))
+		}
+		return nil
+	case "analyze":
+		return runAnalyze(args[1:], stdout)
 	case "smoke":
 		return runSmoke(args[1:], stdout)
 	case "eval":
@@ -50,11 +74,72 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <smoke|eval|baseline|calibrate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <analyze|lint|smoke|eval|baseline|calibrate> [flags]")
+	fmt.Fprintln(w, "  lint       Check hook AST and, with -base, frozen paths against a trusted Git revision")
+	fmt.Fprintln(w, "  analyze    Summarize local traces without displaying message content (0 LLM tokens)")
 	fmt.Fprintln(w, "  smoke      Validate task specs, harness load, and frozen fixture hashes (0 LLM tokens)")
 	fmt.Fprintln(w, "  eval       Run concurrent headless evaluation and write traces + trials.jsonl + summary.json")
 	fmt.Fprintln(w, "  baseline   Run eval, write baseline.json + calibration.json, and record fixture hashes")
 	fmt.Fprintln(w, "  calibrate  Compute within-task trial bootstrap delta from a trials.jsonl file")
+}
+
+func runAnalyze(args []string, w io.Writer) error {
+	fs := flag.NewFlagSet("analyze", flag.ContinueOnError)
+	piDir := fs.String("pi-dir", "", "explicit Pi JSONL directory (separate, aggregate-only report)")
+	root := fs.String("root", ".", "workspace whose automatic sessions to analyze")
+	in := fs.String("in", "", "single session JSONL instead of workspace sessions")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return fmt.Errorf("usage: rsi analyze [-root workspace | -in session.jsonl | -pi-dir dir]")
+	}
+	if fs.NFlag() > 1 {
+		return fmt.Errorf("choose one session source")
+	}
+	if *piDir != "" {
+		stats, err := rsi.AnalyzePi(*piDir)
+		if err != nil {
+			return err
+		}
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(stats)
+	}
+	var paths []string
+	if *in != "" {
+		info, err := os.Stat(*in)
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("expected a session JSONL file")
+		}
+		paths = []string{*in}
+	} else {
+		dir, err := agent.SessionsDir(*root)
+		if err != nil {
+			return err
+		}
+		logs, err := agent.ListSessions(dir)
+		if err != nil {
+			return err
+		}
+		for _, log := range logs {
+			paths = append(paths, filepath.Join(dir, log.ID+".jsonl"))
+		}
+	}
+	var stats agent.TraceStats
+	for _, path := range paths {
+		events, err := agent.LoadAllSessionEvents(path)
+		if err != nil {
+			return fmt.Errorf("cannot read session %q: %w", path, err)
+		}
+		stats.AddSession(events)
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(stats)
 }
 
 func runSmoke(args []string, stdout io.Writer) error {
@@ -113,7 +198,7 @@ func runEvalCmd(ctx context.Context, args []string, stdout io.Writer, isBaseline
 	k := fs.Int("k", 3, "trials per task")
 	concurrency := fs.Int("concurrency", 4, "max concurrent trials")
 	tempFlag := fs.Float64("temperature", -1, "explicit sampling temperature (>=0); <0 uses provider default")
-	thinking := fs.String("thinking", "auto", "thinking level: off|auto|low|medium|high")
+	thinking := fs.String("thinking", "", "thinking level (default from harness): off|auto|low|medium|high")
 	maxSteps := fs.Int("max-steps", 50, "hard eval cap on max model steps per trial")
 	budget := fs.Float64("budget", 1_000_000, "hard eval cap on weighted token budget per trial")
 	maxRepeat := fs.Int("max-repeat", 4, "hard eval cap on identical repeated tool calls per trial")
@@ -159,8 +244,11 @@ func runEvalCmd(ctx context.Context, args []string, stdout io.Writer, isBaseline
 	}
 
 	spec := strings.TrimSpace(*policySpec)
-	if spec == "" {
-		spec = "auto"
+	if spec == "" || spec == "auto" {
+		spec = h.Config.Provider
+	}
+	if *thinking == "" {
+		*thinking = h.Config.Thinking
 	}
 	providerFactory := func(callCtx context.Context) (provider.Provider, error) {
 		return provider.NewFromSpec(callCtx, spec, envCfg)

@@ -116,21 +116,21 @@ type TaskDelta struct {
 
 // PairedComparison records complete-case paired evaluation between incumbent and candidate.
 type PairedComparison struct {
-	TotalPairs       int         `json:"total_pairs"`
-	ValidPairs       int         `json:"valid_pairs"`
-	DroppedPairs     int         `json:"dropped_pairs"`
-	MissingFraction  float64     `json:"missing_fraction"`
-	Invalid          bool        `json:"invalid"`
-	InvalidReason    string      `json:"invalid_reason,omitempty"`
-	IncumbentScore   float64     `json:"incumbent_score"`
-	CandidateScore   float64     `json:"candidate_score"`
-	DeltaS           float64     `json:"delta_s"`
-	IncumbentCost    float64     `json:"incumbent_cost"`
-	CandidateCost    float64     `json:"candidate_cost"`
-	DeltaC           float64     `json:"delta_c"` // relative cost change (C' - C) / C
-	TotalGain        float64     `json:"total_gain"`
-	TotalHurt        float64     `json:"total_hurt"`
-	TaskDeltas       []TaskDelta `json:"task_deltas"`
+	TotalPairs      int         `json:"total_pairs"`
+	ValidPairs      int         `json:"valid_pairs"`
+	DroppedPairs    int         `json:"dropped_pairs"`
+	MissingFraction float64     `json:"missing_fraction"`
+	Invalid         bool        `json:"invalid"`
+	InvalidReason   string      `json:"invalid_reason,omitempty"`
+	IncumbentScore  float64     `json:"incumbent_score"`
+	CandidateScore  float64     `json:"candidate_score"`
+	DeltaS          float64     `json:"delta_s"`
+	IncumbentCost   float64     `json:"incumbent_cost"`
+	CandidateCost   float64     `json:"candidate_cost"`
+	DeltaC          float64     `json:"delta_c"` // relative cost change (C' - C) / C
+	TotalGain       float64     `json:"total_gain"`
+	TotalHurt       float64     `json:"total_hurt"`
+	TaskDeltas      []TaskDelta `json:"task_deltas"`
 }
 
 // ComparePaired aligns incumbent and candidate trials by (TaskID, TrialIdx) and
@@ -145,11 +145,19 @@ func ComparePaired(incumbent, candidate []TrialResult, maxMissingFrac float64) P
 	}
 	incMap := make(map[pairKey]TrialResult, len(incumbent))
 	for _, r := range incumbent {
-		incMap[pairKey{r.TaskID, r.TrialIdx}] = r
+		key := pairKey{r.TaskID, r.TrialIdx}
+		if _, found := incMap[key]; found {
+			return PairedComparison{Invalid: true, InvalidReason: fmt.Sprintf("duplicate incumbent trial %s#%d", key.taskID, key.trialIdx)}
+		}
+		incMap[key] = r
 	}
 	candMap := make(map[pairKey]TrialResult, len(candidate))
 	for _, r := range candidate {
-		candMap[pairKey{r.TaskID, r.TrialIdx}] = r
+		key := pairKey{r.TaskID, r.TrialIdx}
+		if _, found := candMap[key]; found {
+			return PairedComparison{Invalid: true, InvalidReason: fmt.Sprintf("duplicate candidate trial %s#%d", key.taskID, key.trialIdx)}
+		}
+		candMap[key] = r
 	}
 
 	keys := make([]pairKey, 0, len(incMap))
@@ -213,6 +221,7 @@ func ComparePaired(incumbent, candidate []TrialResult, maxMissingFrac float64) P
 			perTask[k.taskID] = acc
 		}
 		acc.n++
+		acc.critical = acc.critical || inc.Critical || cand.Critical
 		acc.incSum += incS
 		acc.candSum += candS
 	}

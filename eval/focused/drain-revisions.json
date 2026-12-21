@@ -1,0 +1,17 @@
+{
+  "id": "drain-revisions",
+  "tags": [
+    "shutdown"
+  ],
+  "prompt": "读 nodes.csv、jobs.csv 和 updates.csv。updates 用 job 匹配，若有修订则用最大 rev 的 end 覆盖该任务的原 end。每节点 TERM=delete+pre，实际断开时间=min(delete+grace,TERM+timeout)。只计 start<TERM 且修订后的 end 严格晚于断开的任务，损失=end-断开时间。按节点升序输出 node:任务数:总损失，英文逗号分隔，不加空格。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/drain-revisions",
+  "fixture_hash": "8e4be2b6b053679e0239032940626b1562439009351592e1c3140db76e0d7f74",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*N1:19:1851,N2:13:1291,N3:19:2314,N4:18:1756\\s*$"
+    ]
+  }
+}

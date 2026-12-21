@@ -15,6 +15,21 @@ import (
 	"google.golang.org/genai"
 )
 
+func TestResponsesChainingRequiresOfficialHost(t *testing.T) {
+	t.Setenv("OPENAI_BASE_URL", "https://gateway.invalid/v1")
+	for _, tc := range []struct {
+		base    string
+		enabled bool
+	}{
+		{"", false}, {"https://api.openai.com/v1", true}, {"https://gateway.invalid/api.openai.com/v1", false}, {"https://api.openai.com.example.org", false},
+	} {
+		p, err := NewOpenAIResponsesProvider(OpenAIResponsesConfig{APIKey: "fake", BaseURL: tc.base, Model: "test"})
+		if err != nil || p.enableChaining.Load() != tc.enabled {
+			t.Fatal(tc.base, err)
+		}
+	}
+}
+
 func sampleTools() []ToolSpec {
 	return []ToolSpec{
 		{
@@ -542,5 +557,108 @@ func TestAllProviders_StructuredJSONSchema(t *testing.T) {
 	}
 	if gemCfg.ResponseMIMEType != "application/json" || gemCfg.ResponseJsonSchema == nil {
 		t.Fatalf("gemini missing ResponseMIMEType/ResponseJsonSchema: %+v", gemCfg)
+	}
+}
+
+func TestDeepSeekFlashThinkingAndToolReplay(t *testing.T) {
+	var completion openai.ChatCompletion
+	if err := json.Unmarshal([]byte(`{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"ok","reasoning_content":"opaque-test-value"}}]}`), &completion); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := parseOpenAIChatResponse("deepseek-flash", "", &completion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := TurnRequest{Messages: []Message{NewAssistantMessage(resp)}, Tools: sampleTools()}
+	for _, tc := range []struct {
+		model           string
+		level           ThinkingLevel
+		enabled, effort string
+		replay          bool
+	}{
+		{"deepseek-flash", ThinkingHigh, "enabled", "high", true},
+		{"deepseek-flash", ThinkingOff, "disabled", "", false},
+		{"deepseek-flash", ThinkingAuto, "", "", true},
+		{"other", ThinkingHigh, "", "", false},
+	} {
+		req.ThinkingLevel = tc.level
+		params, err := buildOpenAIChatParams(tc.model, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wire struct {
+			Thinking struct {
+				Type string `json:"type"`
+			} `json:"thinking"`
+			Effort   string `json:"reasoning_effort"`
+			Messages []struct {
+				Reasoning string `json:"reasoning_content"`
+			} `json:"messages"`
+		}
+		if err := json.Unmarshal(raw, &wire); err != nil {
+			t.Fatal(err)
+		}
+		if wire.Thinking.Type != tc.enabled || wire.Effort != tc.effort || (wire.Messages[0].Reasoning == "opaque-test-value") != tc.replay {
+			t.Fatalf("unexpected request for %+v: %s", tc, raw)
+		}
+	}
+}
+
+func TestFlashResponsesStatelessReplay(t *testing.T) {
+	const flash = "deepseek-flash"
+	var completion responses.Response
+	if err := json.Unmarshal([]byte(`{"id":"resp_fixture","status":"completed","output":[{"type":"reasoning","id":"rs_fixture","summary":[],"content":[{"type":"reasoning_text","text":"fixture-note"}]},{"type":"function_call","call_id":"call_1","name":"read_file","arguments":"{}"}]}`), &completion); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := parseOpenAIResponsesResponse(flash, "", &completion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := TurnRequest{WebSearch: true, Tools: sampleTools(), Messages: []Message{
+		NewUserMessage("test"), NewAssistantMessage(resp),
+		{Role: RoleTool, ToolResults: []ToolResult{{CallID: "call_1", Content: "ok"}}},
+	}}
+	for level, effort := range map[ThinkingLevel]string{ThinkingHigh: "high", ThinkingLow: "low", ThinkingMedium: "high", ThinkingOff: "none"} {
+		req.ThinkingLevel = level
+		params, err := buildOpenAIResponsesParams(flash, true, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !param.IsOmitted(params.PreviousResponseID) || len(params.Tools) != len(req.Tools) ||
+			string(params.Reasoning.Effort) != effort || bytes.Contains(raw, []byte("fixture-note")) != (level != ThinkingOff) ||
+			!bytes.Contains(raw, []byte("function_call_output")) {
+			t.Fatalf("incorrect Flash request: %s", raw)
+		}
+	}
+	params, err := buildOpenAIResponsesParams("other", true, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(params)
+	if err != nil || bytes.Contains(raw, []byte("fixture-note")) {
+		t.Fatal("leaked model-specific metadata")
+	}
+}
+
+func TestFlashResponsesGatewaySelection(t *testing.T) {
+	env := EnvConfig{OpenAIChatModel: "deepseek-flash", OpenAIChatBaseURL: "https://example.invalid/v1", OpenAIChatAPIKey: "fake", OpenAIResponsesModel: "gpt-test"}
+	p, err := NewFromSpec(context.Background(), "responses:deepseek-flash", env)
+	if err != nil || p.Name() != "openai_responses" || SupportsWebSearch(p) || p.(*OpenAIResponsesProvider).enableChaining.Load() {
+		t.Fatal("invalid flash provider", err)
+	}
+	if _, err := NewFromSpec(context.Background(), "responses", env); err == nil {
+		t.Fatal("GPT inherited Flash credentials")
+	}
+	env.OpenAIResponsesAPIKey = "fake-gpt"
+	if p, err := NewFromSpec(context.Background(), "responses", env); err != nil || p.Model() != "gpt-test" || !SupportsWebSearch(p) {
+		t.Fatal("default route changed", err)
 	}
 }

@@ -116,6 +116,10 @@ func Discover(rootDir string, dirs ...string) ([]Skill, error) {
 				continue
 			}
 			skillFile := filepath.Join(base, entry.Name(), "SKILL.md")
+			// Match the read_skill boundary during metadata discovery too.
+			if fi, err := os.Lstat(skillFile); err != nil || !fi.Mode().IsRegular() {
+				continue
+			}
 			raw, err := os.ReadFile(skillFile)
 			if err != nil {
 				continue // 非技能目录直接跳过

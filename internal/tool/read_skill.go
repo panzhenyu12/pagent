@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -25,7 +26,7 @@ func NewReadSkillTool(lookup SkillLookup, listNames SkillListNames) ToolDef {
 	return ToolDef{
 		Name:        "read_skill",
 		Description: "Read the full SKILL.md instructions of a discovered skill by its exact name (works for both workspace and personal skills).",
-		RiskLevel: RiskReadOnly,
+		RiskLevel:   RiskReadOnly,
 		InputSchema: json.RawMessage(`{
 			"type": "object",
 			"properties": {
@@ -70,4 +71,29 @@ func NewReadSkillTool(lookup SkillLookup, listNames SkillListNames) ToolDef {
 			return fmt.Sprintf("# Skill: %s\n# Source: %s\n\n%s", name, absPath, string(raw)), nil
 		},
 	}
+}
+
+// CheckedSkillPath confines catalog hits to a configured <root>/<skill>/SKILL.md.
+// Revalidate on every read, since a file may change after discovery.
+func CheckedSkillPath(file string, roots []string) (string, bool) {
+	if filepath.Base(file) != "SKILL.md" {
+		return "", false
+	}
+	for _, root := range roots {
+		if root == "" {
+			continue
+		}
+		rel, err := filepath.Rel(root, file)
+		if err != nil || filepath.Dir(filepath.Dir(rel)) != "." || filepath.Dir(rel) == "." {
+			continue
+		}
+		candidate, err := resolveSafePath(root, rel)
+		if err != nil {
+			continue
+		}
+		if fi, err := os.Lstat(candidate); err == nil && fi.Mode().IsRegular() {
+			return candidate, true
+		}
+	}
+	return "", false
 }

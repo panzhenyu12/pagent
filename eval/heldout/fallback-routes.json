@@ -1,0 +1,17 @@
+{
+  "id": "fallback-routes",
+  "tags": [
+    "retry-attribution"
+  ],
+  "prompt": "读取 requests.txt 和 route.txt。每个订单的最后一次请求由最大 attempt 确定，忽略最后状态为 OK 的订单。按该次请求的时间匹配当时已生效的最新路由，按订单升序输出 订单=服务，用逗号分隔。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/fallback-routes",
+  "fixture_hash": "6f5aefbb03665bf55060908bf1156807f552a908f76e4bf01bb677d324f35991",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*A=iris,C=reed,D=iris\\s*$"
+    ]
+  }
+}

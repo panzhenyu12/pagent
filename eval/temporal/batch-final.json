@@ -1,0 +1,17 @@
+{
+  "id": "batch-final",
+  "tags": [
+    "temporal-transfer"
+  ],
+  "read_only": true,
+  "timeout_sec": 150,
+  "prompt": "读取 log.csv。按 batch 分组，每组记录按 ts 数值升序处理。只考虑至少一次 reject 的组。每组只取最终时间戳最大的记录，再筛出该行状态为 reject 的批次，列出最终时间戳。按 batch 升序输出 batch:ts，英文逗号分隔，只输出一行，无空格或说明。",
+  "fixture_dir": "../fixtures/batch-final",
+  "fixture_hash": "9c300048fe04626661ed809c5a414d5a78e0602f8e497e74a7589b931a8da100",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*b02:95,b03:41,b07:114\\s*$"
+    ]
+  }
+}

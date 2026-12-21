@@ -164,6 +164,7 @@ type tuiConfig struct {
 	mcpCount        int
 	rootDir         string
 	sessionPath     string
+	picker          *sessionPicker
 	envCfg          provider.EnvConfig
 }
 
@@ -370,10 +371,13 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	welcome := fmt.Sprintf("Session %s ready (root: %s · skills: %d · mcp tools: %d).",
 		cfg.sess.ID(), cfg.rootDir, len(cfg.skills), cfg.mcpCount)
 	welcome += fmt.Sprintf("\nHarness: %s", m.harnessLine())
+	if cfg.picker != nil {
+		welcome += "\n" + cfg.picker.notice()
+	}
 	if n := len(cfg.sess.History()); n > 0 {
 		welcome += fmt.Sprintf("\n↺ Resumed %d canonical message(s) from %s.", n, cfg.sessionPath)
 	}
-	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /search [on|off] · /thinking [off|auto|low|medium|high] · /skills · /learn [notes] · /tools · /approvals · /usage · /history · /compact · /clear · /reset · /help · /exit"
+	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /search [on|off] · /thinking [off|auto|low|medium|high] · /skills · /learn [notes] · /tools · /approvals · /usage · /sessions · /history · /compact · /clear · /reset · /help · /exit"
 	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: welcome})
 	return m
 }
@@ -1156,7 +1160,8 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 				"  /learn [notes]     Distill reusable SKILL.md into personal ~/.config/pagent/skills",
 				"  /tools             Show registered local + MCP tools with risk level in Prefix-Cache order",
 				"  /approvals [clear] Inspect or revoke AllowSession approval rules",
-				"  /usage             Show cumulative session token usage & cache hit ratio",
+				"  /usage             Show step, turn and session cache hits & token usage",
+				"  /sessions [n|id]   List or resume saved sessions for this workspace",
 				"  /history           Inspect canonical message history & ProviderMeta",
 				"  /compact           Summarize earlier turns to shrink context window",
 				"  /clear             Clear screen display only",
@@ -1253,14 +1258,25 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 			})
 		}
 	case "/usage":
-		u := m.cfg.sess.TotalUsage()
-		w := provider.DefaultUsageWeights()
+		report := formatUsageReport(m.cfg.sess.UsageSnapshot())
 		m.blocks = append(m.blocks, chatBlock{
 			kind: blkInfo,
-			text: fmt.Sprintf("Session Usage:\n  Input    : %s (uncached %s · cache_read %s · cache_write %s · hit %.1f%%)\n  Output   : %s (reasoning %s)\n  Weighted : %.0f units\n  Harness  : %s",
-				fmtTokens(u.TotalInput()), fmtTokens(u.UncachedInput), fmtTokens(u.CacheRead), fmtTokens(u.CacheWrite), u.CacheHitRatio()*100,
-				fmtTokens(u.Output), fmtTokens(u.Reasoning), u.WeightedUnits(w), m.harnessLine()),
+			text: report + "\nHarness  " + m.harnessLine(),
 		})
+	case "/sessions":
+		msg, switched, err := m.cfg.picker.command(m.cfg.sess, fields[1:])
+		if err != nil {
+			m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Sessions", text: err.Error(), isError: true})
+			break
+		}
+		if switched {
+			m.blocks = nil
+			m.activeIdx, m.turnBlockStart, m.historyPos = -1, -1, -1
+			m.activeKind = ""
+			m.cmdHistory = nil
+			m.statusText = ""
+		}
+		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: msg})
 	case "/history":
 		h := m.cfg.sess.History()
 		if len(h) == 0 {
@@ -1501,11 +1517,13 @@ func (m *tuiModel) openModelPicker() {
 		{spec: "claude", proto: "claude", model: firstNonEmptyStr(m.cfg.envCfg.AnthropicModel, "claude-sonnet-4-5")},
 		{spec: "gemini", proto: "gemini", model: firstNonEmptyStr(m.cfg.envCfg.GeminiModel, "gemini-2.5-flash")},
 	}
+	if m.cfg.envCfg.OpenAIChatModel == "deepseek-flash" && m.cfg.envCfg.OpenAIResponsesModel != "deepseek-flash" {
+		items = append(items, modelPickerItem{spec: "responses:deepseek-flash", proto: "responses", model: "deepseek-flash"})
+	}
 	cursor := 0
 	for i, it := range items {
-		if it.proto == cur.Name() {
+		if it.proto == strings.TrimPrefix(cur.Name(), "openai_") && it.model == cur.Model() {
 			cursor = i
-			items[i].model = cur.Model()
 		}
 	}
 	m.modelPickerItems = items
@@ -1666,33 +1684,39 @@ func (m tuiModel) renderInput() string {
 }
 
 func (m tuiModel) renderStatusBar() string {
-	u := m.cfg.sess.TotalUsage()
-	usageStr := fmt.Sprintf("in %s (cache %.0f%%) · out %s (think %s)",
-		fmtTokens(u.TotalInput()), u.CacheHitRatio()*100, fmtTokens(u.Output), fmtTokens(u.Reasoning))
+	total, steps := m.cfg.sess.UsageSnapshot()
+	inner := max(0, m.width-2) // tuiStatusBar has one cell of padding on each side.
+	budget := inner
+	if m.state != stateIdle && inner >= 76 {
+		budget -= 14 // leave space for an elapsed time or an approval hint
+	}
+	bar := formatUsageBar(budget, total, steps)
+	free := inner - lipgloss.Width(bar)
+	room := free - 2
 
 	var left string
-	if m.pendingApproval != nil {
-		if m.denyReasonMode {
-			left = "Deny Reason: Enter submit to model · Esc back to choices · Ctrl+C cancel turn"
-		} else {
-			left = "HITL Approval: [Y]/Enter once · [A] session · [N] deny · [R] reason · PgUp/Dn scroll · Esc cancel"
-		}
-	} else if m.pendingLearn != nil {
-		left = "/learn Confirm: [Y]/Enter save skill · [N]/Esc cancel · PgUp/Dn scroll preview"
-	} else if m.state != stateIdle {
-		elapsed := fmt.Sprintf("%.1fs", time.Since(m.opStartedAt).Seconds())
-		left = fmt.Sprintf("%s %s (%s) · Esc cancel", m.spinner.View(), m.statusText, elapsed)
-	} else {
+	switch {
+	case m.pendingApproval != nil && m.denyReasonMode:
+		left = firstFit(room, "Deny Reason: Enter submit to model · Esc back to choices · Ctrl+C cancel turn",
+			"Enter submit · Esc back", "Esc back")
+	case m.pendingApproval != nil:
+		left = firstFit(room, "HITL Approval: [Y]/Enter once · [A] session · [N] deny · [R] reason · PgUp/Dn scroll · Esc cancel",
+			"[Y] once · [A] session · [N] deny · [R] reason", "Y/A/N/R")
+	case m.pendingLearn != nil:
+		left = firstFit(room, "/learn Confirm: [Y]/Enter save skill · [N]/Esc cancel · PgUp/Dn scroll preview",
+			"Y save · N cancel", "Y/N")
+	case m.state != stateIdle:
+		elapsed := fmt.Sprintf("%s %.1fs", m.spinner.View(), time.Since(m.opStartedAt).Seconds())
+		left = firstFit(room, elapsed+" · "+m.statusText+" · Esc cancel", elapsed+" · Esc cancel", elapsed, m.spinner.View())
+	default:
 		thinkHint := "Ctrl+T hide thinking"
 		if m.hideThinking {
 			thinkHint = "Ctrl+T show thinking"
 		}
-		left = fmt.Sprintf("Enter send · Shift+Tab mode · %s · Ctrl+C quit", thinkHint)
+		left = firstFit(room, "Enter send · Shift+Tab mode · "+thinkHint+" · Ctrl+C quit",
+			"Enter send · Shift+Tab mode · /help", "Shift+Tab mode · /help", "/help")
 	}
-
-	innerW := max(20, m.width-2)
-	gap := max(2, innerW-lipgloss.Width(left)-lipgloss.Width(usageStr))
-	return tuiStatusBar.Render(left + strings.Repeat(" ", gap) + usageStr)
+	return tuiStatusBar.Render(left + strings.Repeat(" ", free-lipgloss.Width(left)) + bar)
 }
 
 func (m tuiModel) renderBlock(b chatBlock, width int) string {
@@ -1780,7 +1804,7 @@ func (m tuiModel) renderBlock(b chatBlock, width int) string {
 		return head + "\n" + body
 
 	case blkFooter:
-		return styleFoot.Render(b.text)
+		return styleFoot.Width(width).Render(b.text)
 
 	case blkAlert:
 		titleStyle := styleWarn
@@ -1823,7 +1847,7 @@ func formatTurnFooterText(p provider.Provider, res agent.TurnResult) string {
 	parts := []string{
 		fmt.Sprintf("%s · %s", p.Name(), p.Model()),
 		fmt.Sprintf("%d step(s)", res.Steps),
-		fmt.Sprintf("in %s (cache %.0f%%)", fmtTokens(u.TotalInput()), u.CacheHitRatio()*100),
+		fmt.Sprintf("in %s (Turn cache %s)", fmtTokens(u.TotalInput()), cacheHit(u)),
 		fmt.Sprintf("out %s (think %s)", fmtTokens(u.Output), fmtTokens(u.Reasoning)),
 		fmt.Sprintf("budget %s/%s", fmtTokens(int(res.Stats.WeightedUsed)), fmtTokens(int(res.Stats.BudgetLimit))),
 		fmtDuration(res.Duration),

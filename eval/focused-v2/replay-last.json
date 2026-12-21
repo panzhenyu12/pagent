@@ -1,0 +1,17 @@
+{
+  "id": "replay-last",
+  "tags": [
+    "rebase"
+  ],
+  "prompt": "读取 history.csv 与 merged.csv。按 seq 数值升序从空状态处理每个 branch+patch，忽略 author=auto 且 action 恰好等于 release 的记录。undo 移除，其余均激活。重复激活更新为最近一次有效激活序号，移除后再激活从新序号开始。最后剔除 merged.csv 已有的 branch+patch，按有效激活序号升序输出 branch/patch@序号。各项用英文逗号分隔，仅输出一行，不加空格、引用、代码块或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/replay-last",
+  "fixture_hash": "4050137a657e9213a72d1a7bdc201ef5acab6c60a8c90f253cd919b5e34b737c",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*X/s06@2,X/s05@40,Y/s02@46,Y/s12@47,X/s18@54,X/s13@61,Y/s16@68,Y/s14@70,X/s22@75,Y/s05@82,Y/s25@84,X/s20@89,Y/s11@102,X/s02@112,X/s12@113,Y/s10@120,Y/s18@121,X/s17@128,Y/s08@129,Y/s17@132,Y/s22@137,X/s24@139,X/s25@140,Y/s03@141,Y/s20@142,X/s21@146\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "Replace": {
+    "internal/harness/hooks/pipeline.go": "eval/experiments/03-review/testdata/internal/harness/hooks/pipeline.go",
+    "internal/harness/hooks/review_experiment_test.go": "eval/experiments/03-review/testdata/review_test.go"
+  }
+}

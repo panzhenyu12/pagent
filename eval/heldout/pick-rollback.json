@@ -1,0 +1,17 @@
+{
+  "id": "pick-rollback",
+  "tags": [
+    "rebase"
+  ],
+  "prompt": "读取 delta.txt。按文件顺序应用操作。add 激活指定补丁，undo 停用指定补丁，再次 add 可重新激活。只输出结束时仍激活且不在 stable.txt 中的补丁，按最后一次 add 的顺序排列，逗号分隔。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/pick-rollback",
+  "fixture_hash": "600ba91e11b4ae5e39a60ccc15dcfd625c360e43301ba7f4929a30d4b07a55de",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*t6,t1,t4\\s*$"
+    ]
+  }
+}

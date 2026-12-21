@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"os"
 	"strings"
 	"sync/atomic"
 
@@ -45,14 +47,19 @@ func NewOpenAIResponsesProvider(cfg OpenAIResponsesConfig) (*OpenAIResponsesProv
 		option.WithAPIKey(cfg.APIKey),
 		option.WithMiddleware(sseKeepAliveSanitizer()),
 	}
-	if base := strings.TrimSpace(cfg.BaseURL); base != "" {
+	base := strings.TrimSpace(cfg.BaseURL)
+	if base != "" {
 		opts = append(opts, option.WithBaseURL(base))
+	} else {
+		base = os.Getenv("OPENAI_BASE_URL") // SDK fallback
 	}
 	p := &OpenAIResponsesProvider{
 		client: openai.NewClient(opts...),
 		model:  cfg.Model,
 	}
-	p.enableChaining.Store(!cfg.DisableChaining)
+	u, err := url.Parse(base)
+	official := base == "" || err == nil && u.Scheme == "https" && strings.EqualFold(u.Hostname(), "api.openai.com")
+	p.enableChaining.Store(official && !cfg.DisableChaining && cfg.Model != "deepseek-flash")
 	return p, nil
 }
 
@@ -60,7 +67,7 @@ func (p *OpenAIResponsesProvider) Name() string  { return "openai_responses" }
 func (p *OpenAIResponsesProvider) Model() string { return p.model }
 
 // SupportsWebSearch 表示 Responses 协议支持服务端 web_search 工具。
-func (p *OpenAIResponsesProvider) SupportsWebSearch() bool { return true }
+func (p *OpenAIResponsesProvider) SupportsWebSearch() bool { return p.model != "deepseek-flash" }
 
 // Complete 执行一次 Responses API 调用，并自动决策增量续接或无状态全量重放。
 // 当 req.OnDelta 非空时自动走官方 SDK 原生流式接口，实时回调 reasoning summary（思考）与 output_text 增量。
@@ -117,7 +124,9 @@ func (p *OpenAIResponsesProvider) completeStreaming(ctx context.Context, params 
 	case ThinkingOff:
 		reasoningParam = shared.ReasoningParam{} // 关闭 reasoning summary
 	}
-	params.Reasoning = reasoningParam
+	if p.model != "deepseek-flash" {
+		params.Reasoning = reasoningParam
+	}
 	resp, err := p.runResponsesStream(ctx, params, req)
 	if err != nil && !param.IsOmitted(params.PreviousResponseID) && strings.Contains(err.Error(), "previous_response_id") {
 		p.enableChaining.Store(false)
@@ -129,7 +138,7 @@ func (p *OpenAIResponsesProvider) completeStreaming(ctx context.Context, params 
 		params.Reasoning = shared.ReasoningParam{Summary: shared.ReasoningSummaryAuto}
 		resp, err = p.runResponsesStream(ctx, params, req)
 	}
-	if err != nil && (strings.Contains(err.Error(), "reasoning") || strings.Contains(err.Error(), "summary")) {
+	if err != nil && p.model != "deepseek-flash" && (strings.Contains(err.Error(), "reasoning") || strings.Contains(err.Error(), "summary")) {
 		params.Reasoning = shared.ReasoningParam{}
 		resp, err = p.runResponsesStream(ctx, params, req)
 	}
@@ -191,7 +200,12 @@ func (p *OpenAIResponsesProvider) runResponsesStream(ctx context.Context, params
 	if err != nil {
 		return TurnResponse{}, err
 	}
-	parsed.Thinking = thinkingBuf.String()
+	if thinkingBuf.Len() > 0 {
+		parsed.Thinking = thinkingBuf.String()
+		if p.model == "deepseek-flash" && parsed.ProviderMeta.ReasoningContent == "" {
+			parsed.ProviderMeta.ReasoningContent = parsed.Thinking
+		}
+	}
 	if src := formatSources(parsed.Citations); src != "" {
 		req.OnDelta(StreamDelta{Kind: DeltaText, Text: src})
 	}
@@ -226,7 +240,8 @@ func findResponsesChainPoint(model string, enableChaining bool, req TurnRequest)
 }
 
 func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnRequest) (responses.ResponseNewParams, error) {
-	prevID, startIdx := findResponsesChainPoint(model, enableChaining, req)
+	flash := model == "deepseek-flash"
+	prevID, startIdx := findResponsesChainPoint(model, enableChaining && !flash, req)
 
 	items := make(responses.ResponseInputParam, 0, len(req.Messages)-startIdx)
 	for _, m := range req.Messages[startIdx:] {
@@ -253,6 +268,12 @@ func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnReque
 			}
 			items = append(items, responses.ResponseInputItemParamOfMessage(parts, responses.EasyInputMessageRoleUser))
 		case RoleAssistant:
+			if meta := m.ProviderMeta; flash && req.ThinkingLevel != ThinkingOff && meta != nil && meta.Provider == "openai_responses" && meta.Model == model && meta.ReasoningContent != "" {
+				// openai-go v1 has no typed reasoning.content input field.
+				item := responses.ResponseInputItemParamOfReasoning(fmt.Sprintf("rs_%d", len(items)), []responses.ResponseReasoningItemSummaryParam{})
+				item.OfReasoning.SetExtraFields(map[string]any{"content": []map[string]string{{"type": "reasoning_text", "text": meta.ReasoningContent}}})
+				items = append(items, item)
+			}
 			if m.Content != "" {
 				items = append(items, responses.ResponseInputItemParamOfMessage(
 					m.Content,
@@ -307,6 +328,16 @@ func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnReque
 	if req.MaxTokens > 0 {
 		params.MaxOutputTokens = param.NewOpt(int64(req.MaxTokens))
 	}
+	if flash {
+		switch req.ThinkingLevel {
+		case ThinkingOff:
+			params.Reasoning.Effort = "none"
+		case ThinkingLow:
+			params.Reasoning.Effort = shared.ReasoningEffortLow
+		case ThinkingMedium, ThinkingHigh:
+			params.Reasoning.Effort = shared.ReasoningEffortHigh
+		}
+	}
 	if req.Temperature != nil {
 		params.Temperature = param.NewOpt(*req.Temperature)
 	}
@@ -326,7 +357,7 @@ func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnReque
 		}
 		params.Tools = tools
 	}
-	if req.WebSearch {
+	if req.WebSearch && !flash {
 		// SDK v1 只内置 web_search_preview 常量；正式版类型名为 "web_search"（网关实测 preview 版不稳定）
 		params.Tools = append(params.Tools, responses.ToolUnionParam{
 			OfWebSearchPreview: &responses.WebSearchToolParam{Type: responses.WebSearchToolType("web_search")},
@@ -375,10 +406,25 @@ func parseOpenAIResponsesResponse(model, systemPrompt string, r *responses.Respo
 	var textParts []string
 	var calls []ToolCall
 	var cites citationCollector
+	var reasoningText strings.Builder
 
 	// web_search_call 是服务端已执行完毕的原生搜索项，不转成本地 ToolCall，只从 url_citation 注解收集来源。
 	for _, item := range r.Output {
 		switch item.Type {
+		case "reasoning":
+			if model == "deepseek-flash" {
+				var raw struct {
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				}
+				if err := json.Unmarshal([]byte(item.RawJSON()), &raw); err != nil {
+					return TurnResponse{}, fmt.Errorf("decode reasoning item: %w", err)
+				}
+				for _, part := range raw.Content {
+					reasoningText.WriteString(part.Text)
+				}
+			}
 		case "message":
 			msg := item.AsMessage()
 			for _, c := range msg.Content {
@@ -417,6 +463,7 @@ func parseOpenAIResponsesResponse(model, systemPrompt string, r *responses.Respo
 	}
 
 	return TurnResponse{
+		Thinking:  reasoningText.String(),
 		Text:      strings.Join(textParts, "\n") + formatSources(cites.cites),
 		Citations: cites.cites,
 		ToolCalls: calls,
@@ -429,6 +476,7 @@ func parseOpenAIResponsesResponse(model, systemPrompt string, r *responses.Respo
 		StopReason: stopReason,
 		ProviderMeta: &ProviderMeta{
 			Provider:         "openai_responses",
+			ReasoningContent: reasoningText.String(),
 			Model:            model,
 			ResponseID:       r.ID,
 			SystemPromptHash: HashSystemPrompt(systemPrompt),

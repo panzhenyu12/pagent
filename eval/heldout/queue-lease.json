@@ -1,0 +1,17 @@
+{
+  "id": "queue-lease",
+  "tags": [
+    "shutdown"
+  ],
+  "prompt": "读取 jobs.txt 和 leases.txt。在每个 worker 停止接新任务之前已经启动的任务中，有哪些在完成前丢掉租约？遇到租约到期时刻恰好完成则算成功。输出按任务 ID 升序的 任务ID:超过到期的秒数，用逗号分隔。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/queue-lease",
+  "fixture_hash": "2180b30bb729e4dc56c52c9eceb2b4c9120975a7ca9ddb7711db2b57b46a42eb",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*J2:6,J4:1,J7:7\\s*$"
+    ]
+  }
+}

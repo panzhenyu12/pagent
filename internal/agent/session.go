@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/panzhenyu12/pagent/internal/harness/hooks"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
@@ -38,19 +39,22 @@ type TurnEvent struct {
 
 // SessionConfig 配置外层多轮会话所需的全部依赖与策略。
 type SessionConfig struct {
-	ID           string
-	SystemPrompt string
-	Provider     provider.Provider
-	Registry     *tool.Registry
-	Artifacts    *tool.ArtifactStore
-	Store        *SessionStore // 可选：非空时自动开启 JSONL 持久化与断点续跑
-	RootDir      string        // 可选：用于审批预览（如判断 write_file 是新建还是覆盖已有文件）
-	Approver     Approver      // 可选：非空时启用 HITL 工具审批门禁
-	AutoReviewer AutoReviewer  // 可选：ModeAuto 下的 AI 安全审查官；为 nil 时自动复用当前 Provider（无工具调用）
-	ApprovalMode ApprovalMode  // 可选：默认 ModeAsk（ask | auto | yolo | readonly）
-	GuardConfig  LoopGuardConfig
-	ToolTimeout  time.Duration
-	Compaction   CompactionConfig
+	Pipeline          hooks.Pipeline
+	OutputGuard       tool.OutputGuardConfig
+	DisableExtraTools bool
+	ID                string
+	SystemPrompt      string
+	Provider          provider.Provider
+	Registry          *tool.Registry
+	Artifacts         *tool.ArtifactStore
+	Store             *SessionStore // 可选：非空时自动开启 JSONL 持久化与断点续跑
+	RootDir           string        // 可选：用于审批预览（如判断 write_file 是新建还是覆盖已有文件）
+	Approver          Approver      // 可选：非空时启用 HITL 工具审批门禁
+	AutoReviewer      AutoReviewer  // 可选：ModeAuto 下的 AI 安全审查官；为 nil 时自动复用当前 Provider（无工具调用）
+	ApprovalMode      ApprovalMode  // 可选：默认 ModeAsk（ask | auto | yolo | readonly）
+	GuardConfig       LoopGuardConfig
+	ToolTimeout       time.Duration
+	Compaction        CompactionConfig
 	// MaxOutputTokens 是单次模型调用的输出上限（<=0 时使用各 Provider 默认值，如 Anthropic 8192）。
 	MaxOutputTokens int
 	// ThinkingLevel 控制扩展思考档位（off/auto/low/medium/high）；零值等同于 auto。
@@ -74,6 +78,10 @@ type SessionConfig struct {
 // 该写者 goroutine 内部可直接读取字段；但 history、totalUsage、provider 的每次写入都必须持有 mu 写锁，
 // 以便 TUI 渲染线程等外部读者通过 History() / TotalUsage() / Provider() 在回合进行中安全并发读取。
 type Session struct {
+	pipeline         hooks.Pipeline
+	outputGuard      tool.OutputGuardConfig
+	turnInput        string
+	origins          []Origin
 	mu               sync.RWMutex
 	id               string
 	systemPrompt     string
@@ -89,6 +97,7 @@ type Session struct {
 	onDelta          func(provider.StreamDelta)
 	history          []provider.Message
 	totalUsage       provider.NormalizedUsage
+	turnSteps        []provider.NormalizedUsage // completed main-loop calls in the most recent turn
 	lastInputTokens  int
 	maxOutputTokens  int
 	thinkingLevel    provider.ThinkingLevel
@@ -125,6 +134,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		onEvent:       cfg.OnEvent,
 		onDelta:       cfg.OnDelta,
 	}
+	s.outputGuard = cfg.OutputGuard
 	s.maxOutputTokens = cfg.MaxOutputTokens
 	s.thinkingLevel = cfg.ThinkingLevel
 	// 拷贝指针值而非直接持有调用方的指针，避免调用方后续修改与回合内读取产生数据竞争
@@ -154,20 +164,22 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 
 	// 若配置了 JSONL Store，尝试先加载既有事件实现断点续跑
 	if s.store != nil {
-		events, lastSeq, err := s.store.LoadEventsWithTurnSeq()
+		events, lastSeq, steps, err := s.store.loadForResume()
 		if err != nil {
 			return nil, fmt.Errorf("load session history: %w", err)
 		}
 		// turn 序号接着文件中已有的最大值递增（Reset 也不清零），保证整份 JSONL 内序号全局单调。
 		s.turnSeq.Store(lastSeq)
 		if len(events) > 0 {
-			restoredID, history, usage := ReplaySessionEvents(events)
+			restoredID, history, usage, origins := replayWithOrigins(events)
 			if s.id == "" && restoredID != "" {
 				s.id = restoredID
 			}
 			s.mu.Lock()
 			s.history = history
+			s.origins = origins
 			s.totalUsage = usage
+			s.turnSteps = steps
 			s.mu.Unlock()
 		}
 	}
@@ -187,11 +199,16 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		}
 	}
 
+	if err := s.setupHooks(cfg); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
 // ID 返回会话唯一标识。
 func (s *Session) ID() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	return s.id
 }
 
@@ -230,6 +247,14 @@ func (s *Session) TotalUsage() provider.NormalizedUsage {
 	return s.totalUsage
 }
 
+// UsageSnapshot returns a consistent ledger and the current (or last) turn's
+// completed model steps. Auxiliary calls count only toward the session total.
+func (s *Session) UsageSnapshot() (provider.NormalizedUsage, []provider.NormalizedUsage) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.totalUsage, append([]provider.NormalizedUsage(nil), s.turnSteps...)
+}
+
 // SystemPrompt 返回当前生效的 SystemPrompt 快照。
 func (s *Session) SystemPrompt() string {
 	s.mu.RLock()
@@ -254,7 +279,18 @@ func (s *Session) RecordUsage(u provider.NormalizedUsage) {
 
 // Compact 手动或由阈值触发执行上下文压缩，并将 compaction 事件追加到 JSONL 日志。
 func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
-	res, err := CompactHistory(ctx, s.provider, s.History(), s.compactionCfg.KeepRecentMessages)
+	history := s.History()
+	keep := s.compactionCfg.KeepRecentMessages
+	var advice hooks.CompactAdvice
+	if s.pipeline != nil {
+		view := hooks.CompactView{Messages: len(history), KeepRecentMessages: keep}
+		advice, _ = invoke(ctx, s, "BeforeCompact", func(c context.Context) hooks.CompactAdvice { return s.pipeline.BeforeCompact(c, view) })
+		if len(advice.SummaryDirectives) > 4096 {
+			advice.SummaryDirectives = ""
+		}
+	}
+	split := safeTurnSplit(history, s.origins, keep, advice.ProtectRecentTurns)
+	res, err := compactAt(ctx, s.provider, history, split, advice.SummaryDirectives)
 	if err != nil {
 		return CompactionResult{}, err
 	}
@@ -264,6 +300,7 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 
 	s.mu.Lock()
 	s.history = res.NewHistory
+	s.origins = compactedOrigins(s.origins, res.DroppedCount, len(res.NewHistory))
 	s.mu.Unlock()
 	s.lastInputTokens = 0 // 压缩后重置输入水位估计，等待下次真实响应刷新
 	if err := s.recordUsage(res.Usage); err != nil {
@@ -281,14 +318,14 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 			return res, fmt.Errorf("persist compaction event: %w", err)
 		}
 		// snapshot 追加在 compaction 之后，完整序列化压缩后的 history。
-		// 下次启动时 LoadEventsWithTurnSeq 只回放 snapshot 起的事件，跳过之前所有旧事件，
+		// 下次启动时 loadForResume 只回放 snapshot 起的事件，跳过之前所有旧事件，
 		// 使回放成本从 O(全部历史) 降为 O(当前 history + snapshot 后的新事件)。
 		snapHistory := s.History()
 		// buildCompactedHistory 固定把摘要对放在前两位，逐条打上 compaction 来源标签。
-		snapOrigins := make([]Origin, len(snapHistory))
-		for i := range snapOrigins {
-			if i < 2 {
-				snapOrigins[i] = OriginCompaction
+		snapOrigins := append([]Origin(nil), s.origins...)
+		for i, o := range snapOrigins {
+			if o == OriginUser {
+				snapOrigins[i] = ""
 			}
 		}
 		if err := s.store.Append(SessionEvent{
@@ -367,6 +404,8 @@ func (s *Session) ResetApprovals() {
 func (s *Session) Reset() {
 	s.mu.Lock()
 	s.history = nil
+	s.origins = nil
+	s.turnSteps = nil
 	s.mu.Unlock()
 	s.lastInputTokens = 0
 	s.ResetApprovals()
@@ -408,6 +447,7 @@ func (s *Session) appendMessage(msg provider.Message) error {
 func (s *Session) appendTaggedMessage(msg provider.Message, tag messageTag) error {
 	s.mu.Lock()
 	s.history = append(s.history, msg)
+	s.origins = append(s.origins, tag.origin)
 	s.mu.Unlock()
 	if s.store != nil {
 		msgCopy := msg

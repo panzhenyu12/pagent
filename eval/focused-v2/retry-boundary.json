@@ -1,0 +1,17 @@
+{
+  "id": "retry-boundary",
+  "tags": [
+    "retry-attribution"
+  ],
+  "prompt": "读取 attempts.csv 和 reports.csv。每个 tenant+rid 跨环境选最大 attempt，之后只保留 env=live 且 status 为500 到 599（含两端）的请求。按 tenant+rid+attempt 关联报告，只取 seq 最大的一条。按tenant分组，组名升序输出 组名:请求数:ms总和，只列非空组。各项用英文逗号分隔，仅输出一行，不加空格、引用、代码块或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/retry-boundary",
+  "fixture_hash": "6547a1410d11086c118039e670a87780be7379f53247e4af97a01c4eb92c5b7a",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*p:3:138,q:5:325,r:6:314\\s*$"
+    ]
+  }
+}

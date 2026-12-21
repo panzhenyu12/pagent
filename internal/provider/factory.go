@@ -89,14 +89,16 @@ func NewFromSpec(ctx context.Context, spec string, env EnvConfig) (Provider, err
 		})
 	case "responses", "response", "openai_responses":
 		model := firstNonEmpty(modelOverride, env.OpenAIResponsesModel, "gpt-4.1")
-		// 多数第三方中转网关不支持服务端 previous_response_id，默认仅官方 api.openai.com 开启增量续接
-		disableChaining := strings.TrimSpace(env.OpenAIResponsesBaseURL) != "" &&
-			!strings.Contains(env.OpenAIResponsesBaseURL, "api.openai.com")
+		// Flash exposes both APIs on the same endpoint. Keep the URL and
+		// credential together; leave the default GPT route untouched.
+		base, key := env.OpenAIResponsesBaseURL, env.OpenAIResponsesAPIKey
+		if model == "deepseek-flash" && env.OpenAIResponsesModel != model && env.OpenAIChatModel == model && env.OpenAIChatBaseURL != "" {
+			base, key = env.OpenAIChatBaseURL, env.OpenAIChatAPIKey
+		}
 		return NewOpenAIResponsesProvider(OpenAIResponsesConfig{
-			APIKey:          env.OpenAIResponsesAPIKey,
-			BaseURL:         env.OpenAIResponsesBaseURL,
-			Model:           model,
-			DisableChaining: disableChaining,
+			APIKey:  key,
+			BaseURL: base,
+			Model:   model,
 		})
 	case "claude", "anthropic":
 		model := firstNonEmpty(modelOverride, env.AnthropicModel, "claude-sonnet-4-5")

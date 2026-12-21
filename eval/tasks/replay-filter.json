@@ -1,0 +1,17 @@
+{
+  "id": "replay-filter",
+  "tags": [
+    "rebase"
+  ],
+  "prompt": "读取 plan.txt 与 upstream.txt。按 plan 原序给出要重放的提交 ID。删除与上游 patch 相同的提交，并删除只改 VERSION 和 CHANGELOG.md 中任意文件的 bot 提交。保留下来的 fixup 若原目标已删除则转为 pick。输出 pick:id 或 fixup:id，用逗号分隔。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/replay-filter",
+  "fixture_hash": "a52bebffcc3dbcf385aa1906ebbfc4eaaa6051990da51b43d97d5b28097db03f",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*pick:a2,pick:a4,pick:a5,fixup:a6,pick:a9\\s*$"
+    ]
+  }
+}

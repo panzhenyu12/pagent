@@ -1,0 +1,17 @@
+{
+  "id": "replay-series",
+  "tags": [
+    "rebase"
+  ],
+  "prompt": "根据 history.csv 和 base.txt 确定需要重放的补丁。初始为空，按 seq 从小到大处理所有记录。忽略 author=bot 且 change 恰为 release 的记录。revert 移除对应 patch，其余 change 均为激活操作。已激活的 patch 再次激活时保持原 seq，不更新。移除后可以重新激活。最后排除 base.txt 已有的 patch，按当前激活 seq 升序输出 patch@seq，用英文逗号分隔。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "read_only": true,
+  "fixture_dir": "../fixtures/replay-series",
+  "fixture_hash": "54591df6ff463654714dc0c999efbe25ee915f6c1d3b71f650214015f6cf13c2",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*k19@1,k13@4,k15@9,k09@11,k08@14,k11@20,k39@24,k40@27,k03@40,k36@42,k10@49,k30@52,k14@55,k27@56,k05@59,k23@66,k25@69,k26@73,k32@84,k35@110,k24@111,k33@112,k21@120,k17@123\\s*$"
+    ]
+  }
+}

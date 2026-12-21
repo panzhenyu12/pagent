@@ -9,8 +9,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
@@ -34,6 +36,7 @@ const (
 	// EventStep 记录单步模型调用的请求参数与用量（Trace 重建用）；其 Usage 与 EventUsage 等价，
 	// 回放时二者都会累加，同一次调用只写其中一种，避免重复记账。
 	EventStep EventType = "step"
+	EventHook EventType = "hook"
 )
 
 // CurrentSchemaVersion 是当前事件信封的 Schema 版本。
@@ -52,7 +55,7 @@ const (
 	OriginSynthetic Origin = "synthetic"
 	// OriginCompaction 是 Compact() 生成的 [Conversation Summary] 摘要对。
 	OriginCompaction Origin = "compaction"
-	// OriginHook 预留给 L2 钩子注入的消息（M2 落地）。
+	// OriginHook 标注 L2 钩子注入的消息。
 	OriginHook Origin = "hook"
 )
 
@@ -61,9 +64,10 @@ type OriginSubtype string
 
 const (
 	SubtypeNone           OriginSubtype = ""
-	SubtypeContinuation   OriginSubtype = "continuation"    // max_tokens 截断后的自动续写指令
-	SubtypeGuardStop      OriginSubtype = "guard_stop"      // 旧版本写入的熔断收尾通知；已不再产生，回放时丢弃
-	SubtypeCompaction     OriginSubtype = "compaction"      // 压缩摘要
+	SubtypeContinuation   OriginSubtype = "continuation" // max_tokens 截断后的自动续写指令
+	SubtypeGuardStop      OriginSubtype = "guard_stop"   // 旧版本写入的熔断收尾通知；已不再产生，回放时丢弃
+	SubtypeCompaction     OriginSubtype = "compaction"   // 压缩摘要
+	SubtypeBeforeModel    OriginSubtype = "before_model"
 	SubtypeBeforeComplete OriginSubtype = "before_complete" // 预留给 L2 BeforeComplete 钩子
 )
 
@@ -89,8 +93,10 @@ type TraceToolResult struct {
 // SessionEvent 是写入 JSONL 的单行事件信封。
 // 原始消息永远只追加不删除，压缩仅追加一条 EventCompaction，兼具可审计性与断点续跑能力。
 type SessionEvent struct {
-	Type      EventType `json:"type"`
-	Timestamp time.Time `json:"ts"`
+	Hook        string    `json:"hook,omitempty"`
+	HookFailure string    `json:"hook_failure,omitempty"`
+	Type        EventType `json:"type"`
+	Timestamp   time.Time `json:"ts"`
 	// SchemaVersion 标识信封结构版本；旧文件缺省为 0，读取方按 v1 语义处理。
 	SchemaVersion int                       `json:"schema_version,omitempty"`
 	SessionID     string                    `json:"session_id,omitempty"`
@@ -102,8 +108,8 @@ type SessionEvent struct {
 	Summary       string                    `json:"summary,omitempty"`
 	// Snapshot 仅在 EventSnapshot 事件中非空，存储完整压缩后的 Canonical History。
 	Snapshot []provider.Message `json:"snapshot,omitempty"`
-	// SnapshotOrigins 与 Snapshot 等长，逐条标注来源（摘要对为 compaction，其余为空）。
-	// 纯写入侧数据：回放不消费（ReplaySessionEvents 只做 copy），目前供后续 Trace 重建 /
+	// SnapshotOrigins 与 Snapshot 等长，逐条标注来源（摘要对为 compaction，另保留 hook 和 synthetic）。
+	// 用于恢复完整轮次边界和 Trace 重建 /
 	// SFT 导出时按来源剥离摘要对。缺省或长度不符一律视为未标注，保证旧文件仍可回放。
 	SnapshotOrigins []Origin `json:"snapshot_origins,omitempty"`
 
@@ -159,9 +165,11 @@ type StepTrace struct {
 
 // SessionStore 管理单个会话的追加写 JSONL 持久化文件。
 type SessionStore struct {
-	path string
-	mu   sync.Mutex
-	file *os.File
+	path      string
+	mu        sync.Mutex
+	file      *os.File
+	daily     bool
+	emptySize int64 // only newly created auto logs containing exactly one meta event
 }
 
 // OpenSessionStore 打开或创建 JSONL 会话文件（O_APPEND 崩溃安全追加写）。
@@ -172,18 +180,36 @@ func OpenSessionStore(path string) (*SessionStore, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("create session dir: %w", err)
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
+	return openSessionStore(path, os.O_CREATE, false)
+}
+
+// CreateTrialStore must never resume a prior evaluation or append to a concurrent run.
+func CreateTrialStore(path string) (*SessionStore, error) {
+	return openSessionStore(path, os.O_CREATE|os.O_EXCL, false)
+}
+
+func openSessionStore(path string, flags int, daily bool) (*SessionStore, error) {
+	if daily {
+		flags |= syscall.O_NOFOLLOW
+	}
+	f, err := os.OpenFile(path, flags|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("open session store %q: %w", path, err)
+	}
+	// An explicit -session can point at a daily log. Lock before any repair.
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("session in use or cannot lock: %w", err)
 	}
 	if err := repairTornTail(f); err != nil {
 		_ = f.Close()
 		return nil, fmt.Errorf("repair session store %q: %w", path, err)
 	}
-	return &SessionStore{
-		path: path,
-		file: f,
-	}, nil
+	store := &SessionStore{path: path, file: f, daily: daily}
+	if daily && flags&os.O_EXCL != 0 {
+		store.emptySize = -1
+	}
+	return store, nil
 }
 
 // repairTornTail 修复上次进程崩溃留下的「无换行结尾」尾行，保证后续 O_APPEND 写入总是从新行开始。
@@ -259,6 +285,11 @@ func (s *SessionStore) Append(ev SessionEvent) error {
 	if _, err := s.file.Write(line); err != nil {
 		return fmt.Errorf("write session event: %w", err)
 	}
+	if s.emptySize == -1 && ev.Type == EventMeta {
+		s.emptySize = int64(len(line))
+	} else {
+		s.emptySize = 0
+	}
 	return nil
 }
 
@@ -269,14 +300,35 @@ func (s *SessionStore) Append(ev SessionEvent) error {
 // 代价：整份文件只做一次全量解析，截取与取最大序号都在内存切片上扫一遍。
 // 启动时磁盘解析仍是 O(文件大小)，O(当前 history) 只对回放阶段成立。
 func (s *SessionStore) LoadEventsWithTurnSeq() ([]SessionEvent, uint64, error) {
+	events, seq, _, err := s.loadForResume()
+	return events, seq, err
+}
+
+func (s *SessionStore) loadForResume() ([]SessionEvent, uint64, []provider.NormalizedUsage, error) {
 	if s == nil {
-		return nil, 0, nil
+		return nil, 0, nil, nil
 	}
 	all, err := LoadAllSessionEvents(s.path)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, err
 	}
-	return truncateToLastSnapshot(all), maxTurnSeq(all), nil
+	// A manual compaction can follow the last turn. Recover its steps
+	// before dropping pre-snapshot events, without replaying their messages.
+	var steps []provider.NormalizedUsage
+	for i := len(all) - 1; i >= 0; i-- {
+		ev := &all[i]
+		if ev.Type == EventReset || (ev.Type == EventMessage && ev.Message != nil && ev.Message.Role == provider.RoleUser && ev.Origin != OriginSynthetic && ev.Origin != OriginHook) {
+			break
+		}
+		if ev.Type == EventStep && ev.Step != nil {
+			steps = append(steps, ev.Step.Usage)
+			if ev.Step.Step == 1 {
+				break
+			}
+		}
+	}
+	slices.Reverse(steps)
+	return truncateToLastSnapshot(all), maxTurnSeq(all), steps, nil
 }
 
 // LoadSessionEvents 读取指定路径的 JSONL 会话事件列表。
@@ -339,6 +391,26 @@ func LoadAllSessionEvents(path string) ([]SessionEvent, error) {
 func truncateToLastSnapshot(all []SessionEvent) []SessionEvent {
 	for i := len(all) - 1; i >= 0; i-- {
 		if all[i].Type == EventSnapshot {
+			// Snapshots contain history only. Carry forward metadata and billing
+			// in memory, including for old logs, without replaying old messages.
+			var usage provider.NormalizedUsage
+			for _, ev := range all[:i] {
+				switch ev.Type {
+				case EventMeta:
+					if ev.SessionID != "" {
+						all[i].SessionID = ev.SessionID
+					}
+				case EventUsage:
+					if ev.Usage != nil {
+						usage = usage.Add(*ev.Usage)
+					}
+				case EventStep:
+					if ev.Step != nil {
+						usage = usage.Add(ev.Step.Usage)
+					}
+				}
+			}
+			all[i].Usage = &usage
 			return all[i:]
 		}
 	}
@@ -366,6 +438,15 @@ func (s *SessionStore) Close() error {
 	if s.file == nil {
 		return nil
 	}
+	// Opening the picker and switching immediately must not leave a blank session.
+	if s.emptySize > 0 {
+		if fi, err := s.file.Stat(); err == nil && fi.Size() == s.emptySize {
+			if disk, err := os.Lstat(s.path); err == nil && os.SameFile(fi, disk) {
+				_ = os.Remove(s.path)
+				_ = syscall.Rmdir(ArtifactDir(s.path)) // empty directory only
+			}
+		}
+	}
 	err := s.file.Close()
 	s.file = nil
 	return err
@@ -380,6 +461,26 @@ func (s *SessionStore) Close() error {
 //     不仅检查末尾，还要在悬挂 ToolCalls 之后出现非 RoleTool 消息或 EventCompaction 时就地补齐，
 //     这样续跑后追加的新消息与 DroppedCount 索引在下一次重启时依然与运行时内存历史一致。
 func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []provider.Message, totalUsage provider.NormalizedUsage) {
+	sessionID, history, totalUsage, _ = replayWithOrigins(events)
+	return
+}
+
+func compactedOrigins(old []Origin, split, size int) []Origin {
+	out := make([]Origin, size)
+	out[0], out[1] = OriginCompaction, OriginCompaction
+	if split < len(old) {
+		copy(out[2:], old[split:])
+	}
+	return out
+}
+
+func replayWithOrigins(events []SessionEvent) (sessionID string, history []provider.Message, totalUsage provider.NormalizedUsage, origins []Origin) {
+	heal := func() {
+		history = healDanglingToolCalls(history)
+		if len(origins) < len(history) {
+			origins = append(origins, "")
+		}
+	}
 	for _, ev := range events {
 		switch ev.Type {
 		case EventMeta:
@@ -397,9 +498,10 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 				continue
 			}
 			if ev.Message.Role != provider.RoleTool {
-				history = healDanglingToolCalls(history)
+				heal()
 			}
 			history = append(history, *ev.Message)
+			origins = append(origins, ev.Origin)
 		case EventUsage:
 			if ev.Usage != nil {
 				totalUsage = totalUsage.Add(*ev.Usage)
@@ -410,24 +512,36 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 				totalUsage = totalUsage.Add(ev.Step.Usage)
 			}
 		case EventCompaction:
-			history = healDanglingToolCalls(history)
+			heal()
 			if ev.DroppedCount > 0 && ev.DroppedCount <= len(history) {
 				history = buildCompactedHistory(ev.Summary, history[ev.DroppedCount:])
+				origins = compactedOrigins(origins, ev.DroppedCount, len(history))
 			}
 		case EventSnapshot:
-			// snapshot 直接替换 history（usage 从快照后的事件重新累计，快照前的已包含在内）
+			if ev.SessionID != "" {
+				sessionID = ev.SessionID
+			}
+			if ev.Usage != nil {
+				totalUsage = *ev.Usage
+			}
 			if len(ev.Snapshot) > 0 {
 				history = make([]provider.Message, len(ev.Snapshot))
 				copy(history, ev.Snapshot)
+				origins = make([]Origin, len(history))
+				if len(ev.SnapshotOrigins) == len(history) {
+					copy(origins, ev.SnapshotOrigins)
+				}
 			}
 		case EventReset:
 			history = nil
+			origins = nil
 		case EventTurn:
 			// 终态摘要仅供 Trace 重建，不参与 history 回放
 		}
 	}
 
-	return sessionID, healDanglingToolCalls(history), totalUsage
+	heal()
+	return
 }
 
 // healDanglingToolCalls 若 history 末尾是未配对的 Assistant(ToolCalls)，为其补齐一条 interrupted 错误 RoleTool。

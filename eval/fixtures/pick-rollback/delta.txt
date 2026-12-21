@@ -1,0 +1,11 @@
+add t1
+add t3
+add t2
+undo t1
+add t4
+add t6
+undo t4
+add t1
+undo t2
+add t4
+add t7

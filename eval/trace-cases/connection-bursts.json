@@ -1,0 +1,17 @@
+{
+  "id": "connection-bursts",
+  "tags": [
+    "trace-triage"
+  ],
+  "read_only": true,
+  "timeout_sec": 150,
+  "prompt": "读取 events.csv。每个 session+turn 是一个独立请求，按 call 数值升序处理全部记录，中途 ok 也继续。只考虑至少一次 connect 的请求。按会话统计 connect 报错总次数、涉及的不同请求数、其中最终状态仍为 connect 的请求数。按会话升序输出 session:次数:请求数:仍失败数。只输出一行，英文逗号分隔，不加空格或说明。",
+  "fixture_dir": "../fixtures/connection-bursts",
+  "fixture_hash": "35f4070797dbfeb9bb131c99788b43b546e416c45c9b16f891cead1671a05641",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*a:6:5:1,b:6:3:1,c:3:2:1,d:2:2:2,e:5:3:1,f:3:3:1\\s*$"
+    ]
+  }
+}

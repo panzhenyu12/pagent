@@ -32,6 +32,7 @@ type TaskSpec struct {
 	FixtureDir  string     `json:"fixture_dir,omitempty"`
 	FixtureHash string     `json:"fixture_hash,omitempty"`
 	Critical    bool       `json:"critical,omitempty"`
+	ReadOnly    bool       `json:"read_only,omitempty"` // restrict the agent to fixture reads and searches
 	ToolFree    bool       `json:"tool_free,omitempty"` // true for pure-reasoning sentinel tasks (no tools)
 	TimeoutSec  int        `json:"timeout_sec,omitempty"`
 	Tags        []string   `json:"tags,omitempty"`

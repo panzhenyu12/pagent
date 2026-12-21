@@ -1,0 +1,6 @@
+# TERM=delete+preStop. Force=min(delete+grace,TERM+appTimeout)
+# active at TERM means start < TERM < natural_end.
+# instance delete preStop grace appTimeout
+u 15 5 20 17
+v 17 3 18 6
+w 8 4 22 15

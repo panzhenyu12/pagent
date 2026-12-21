@@ -60,6 +60,12 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	var result TurnResult
 	turnStart := time.Now()
 	turnID := s.beginTurnTrace()
+	s.turnInput = userMessage.Content
+	defer func() { s.turnInput = "" }()
+	bounces := 0
+	s.mu.Lock()
+	s.turnSteps = s.turnSteps[:0]
+	s.mu.Unlock()
 
 	// 1. 阈值自动上下文压缩（仅在上一轮输入水位触及阈值时触发，平时保持历史只增不减保 Prefix Cache）
 	if s.shouldAutoCompact() {
@@ -125,8 +131,19 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 
 		// 模型不再请求工具调用，正常收口返回
 		if len(resp.ToolCalls) == 0 {
+			answer := answerPrefix.String() + resp.Text
+			if stop, _ := guard.ShouldStop(); !stop && !truncated {
+				if note := s.reviewAnswer(ctx, stepNo, bounces, answer); note != "" {
+					if err := s.appendTaggedMessage(provider.NewUserMessage(note), messageTag{origin: OriginHook, originSubtype: SubtypeBeforeComplete}); err != nil {
+						return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, err)
+					}
+					bounces++
+					answerPrefix.Reset()
+					continue
+				}
+			}
 			stats := guard.Stats()
-			result.Answer = answerPrefix.String() + resp.Text
+			result.Answer = answer
 			result.Truncated = truncated
 			result.Steps = stats.Steps
 			result.Usage = stats.Usage
@@ -229,7 +246,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 
 		// 3) 无锁并发执行已放行的工具，并按原 ToolCalls 顺序与拦截/拒绝结果拼齐
 		toolStart := time.Now()
-		executed := ExecuteParallel(ctx, s.registry, approved, s.toolTimeout)
+		executed := executeParallel(ctx, s.registry, approved, s.toolTimeout, s.postProcess)
 		rejected := make([]provider.ToolResult, 0, len(blocked)+len(denied))
 		rejected = append(rejected, blocked...)
 		rejected = append(rejected, denied...)
@@ -479,6 +496,9 @@ func formatGuardPlainSummaryPrompt(history []provider.Message, reason string) st
 // callModel 发起单步模型调用：发出 step_start/step_done 事件、注入流式回调与输出上限，并记账 Usage。
 // 用量通过 EventStep 落盘（携带请求参数与 stop_reason），与 EventUsage 互斥，避免重放时重复记账。
 func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, phase, label string, req provider.TurnRequest) (provider.TurnResponse, error) {
+	if err := s.beforeModel(ctx, stepNo, &req); err != nil {
+		return provider.TurnResponse{}, err
+	}
 	stepStart := time.Now()
 	p := s.provider
 	s.emit(TurnEvent{
@@ -505,6 +525,7 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, p
 	guard.RecordStep(resp.Usage)
 	s.mu.Lock()
 	s.totalUsage = s.totalUsage.Add(resp.Usage)
+	s.turnSteps = append(s.turnSteps, resp.Usage)
 	s.mu.Unlock()
 	if inTokens := resp.Usage.TotalInput(); inTokens > 0 {
 		s.lastInputTokens = inTokens

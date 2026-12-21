@@ -95,8 +95,8 @@ func (p *OpenAIChatProvider) completeStreaming(ctx context.Context, params opena
 			continue
 		}
 		delta := chunk.Choices[0].Delta
-		// 兼容 DeepSeek / 推理网关在 delta 中扩展的 reasoning_content 字段
-		if f, ok := delta.JSON.ExtraFields["reasoning_content"]; ok && f.Valid() {
+		// openai-go marks unknown extensions invalid even for strings. Decode Raw directly.
+		if f, ok := delta.JSON.ExtraFields["reasoning_content"]; ok {
 			var rText string
 			if err := json.Unmarshal([]byte(f.Raw()), &rText); err == nil && rText != "" {
 				thinkingBuf.WriteString(rText)
@@ -115,6 +115,9 @@ func (p *OpenAIChatProvider) completeStreaming(ctx context.Context, params opena
 		return TurnResponse{}, err
 	}
 	resp.Thinking = thinkingBuf.String()
+	if p.model == "deepseek-flash" {
+		resp.ProviderMeta.ReasoningContent = resp.Thinking
+	}
 	return resp, nil
 }
 
@@ -155,6 +158,15 @@ func buildOpenAIChatParams(model string, req TurnRequest) (openai.ChatCompletion
 			msgs = append(msgs, openai.ChatCompletionMessageParamUnion{OfUser: &openai.ChatCompletionUserMessageParam{Content: openai.ChatCompletionUserMessageParamContentUnion{OfArrayOfContentParts: parts}}})
 		case RoleAssistant:
 			asst := &openai.ChatCompletionAssistantMessageParam{}
+			// DeepSeek requires reasoning_content on assistant history when tools are enabled.
+			// Never send reasoning from a different model or protocol.
+			if model == "deepseek-flash" && len(req.Tools) > 0 && req.ThinkingLevel != ThinkingOff {
+				var content string
+				if meta := m.ProviderMeta; meta != nil && meta.Provider == "openai_chat" && meta.Model == model {
+					content = meta.ReasoningContent
+				}
+				asst.SetExtraFields(map[string]any{"reasoning_content": content})
+			}
 			if m.Content != "" {
 				asst.Content.OfString = param.NewOpt(m.Content)
 			}
@@ -199,6 +211,15 @@ func buildOpenAIChatParams(model string, req TurnRequest) (openai.ChatCompletion
 	params := openai.ChatCompletionNewParams{
 		Model:    openai.ChatModel(model),
 		Messages: msgs,
+	}
+	if model == "deepseek-flash" {
+		switch req.ThinkingLevel {
+		case ThinkingOff:
+			params.SetExtraFields(map[string]any{"thinking": map[string]string{"type": "disabled"}})
+		case ThinkingLow, ThinkingMedium, ThinkingHigh:
+			params.SetExtraFields(map[string]any{"thinking": map[string]string{"type": "enabled"}})
+			params.ReasoningEffort = shared.ReasoningEffort(req.ThinkingLevel)
+		}
 	}
 	if req.MaxTokens > 0 {
 		params.MaxCompletionTokens = param.NewOpt(int64(req.MaxTokens))
@@ -289,7 +310,14 @@ func parseOpenAIChatResponse(model, systemPrompt string, c *openai.ChatCompletio
 		stopReason = mapChatFinishReason(choice.FinishReason, false)
 	}
 
+	var reasoningContent string
+	if model == "deepseek-flash" {
+		if f, ok := choice.Message.JSON.ExtraFields["reasoning_content"]; ok {
+			_ = json.Unmarshal([]byte(f.Raw()), &reasoningContent)
+		}
+	}
 	return TurnResponse{
+		Thinking:  reasoningContent,
 		Text:      choice.Message.Content,
 		ToolCalls: calls,
 		Usage: NormalizedUsage{
@@ -301,6 +329,7 @@ func parseOpenAIChatResponse(model, systemPrompt string, c *openai.ChatCompletio
 		StopReason: stopReason,
 		ProviderMeta: &ProviderMeta{
 			Provider:         "openai_chat",
+			ReasoningContent: reasoningContent,
 			Model:            model,
 			SystemPromptHash: HashSystemPrompt(systemPrompt),
 		},

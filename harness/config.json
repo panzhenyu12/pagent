@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
-  "thinking": "auto",
+  "provider": "responses:deepseek-flash",
+  "thinking": "high",
   "web_search": true,
   "max_output_tokens": null,
   "max_continuations": null,

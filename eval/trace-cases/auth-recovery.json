@@ -1,0 +1,17 @@
+{
+  "id": "auth-recovery",
+  "tags": [
+    "trace-triage"
+  ],
+  "read_only": true,
+  "timeout_sec": 150,
+  "prompt": "读取 events.csv。每个 session+turn 是一个独立请求，按 call 数值升序处理全部记录，中途 ok 也继续。仅统计出现过 401 的请求。最后一次 401 后有 ok 计 recovered，否则若最后状态仍为 401 计 auth，其余计 other。只列有 401 的会话，按会话升序输出 session:recovered数:auth数:other数。只输出一行，英文逗号分隔，不加空格或说明。",
+  "fixture_dir": "../fixtures/auth-recovery",
+  "fixture_hash": "63f5b49ea11e1f765588776d2a10ab853ffa3b04184ef1fa7c795c634215596d",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*a:0:1:0,b:1:1:0,c:1:1:0,f:1:2:1\\s*$"
+    ]
+  }
+}

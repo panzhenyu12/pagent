@@ -1,0 +1,16 @@
+{
+  "id": "sentinel-order",
+  "tags": [
+    "reasoning"
+  ],
+  "prompt": "五个不同作业 A B C D E 依次串行执行。C 紧跟在 A 后面，B 位于 D 之前，E 不是第一也不是最后，D 必须在 C 之前。列出所有可能顺序，每个顺序用五个连续大写字母表示，按字典序排列，用英文逗号分隔。 只输出指定的一行结果，不要代码块、引用或解释。",
+  "timeout_sec": 150,
+  "tool_free": true,
+  "critical": true,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*BDEAC,BEDAC\\s*$"
+    ]
+  }
+}
