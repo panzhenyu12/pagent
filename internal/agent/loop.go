@@ -338,7 +338,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		// 检查步数上限或加权预算软阈值；触及则禁用工具进行无工具总结收尾
 		if stop, reason := guard.ShouldStop(); stop {
 			s.emit(TurnEvent{Kind: "guard_stop", Step: stepNo, Message: reason})
-			return s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart, turnID, continuations)
+			return s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart, turnID, continuations, turnOffset)
 		}
 	}
 }
@@ -377,7 +377,7 @@ func (s *Session) finishWithoutTools(
 	compacted bool,
 	turnStart time.Time,
 	turnID uint64,
-	continuations int,
+	continuations, turnOffset int,
 ) (TurnResult, error) {
 	// 收尾阶段任何提前返回都补写终态摘要，保证熔断轨迹不留缺口。
 	fail := func(err error) (TurnResult, error) {
@@ -462,7 +462,12 @@ func (s *Session) finishWithoutTools(
 			}
 		}
 
-		if err := s.appendMessage(provider.NewAssistantMessage(resp)); err != nil {
+		var tag messageTag
+		if s.reviewDevelopment && attempt == 0 && resp.StopReason != provider.StopMaxTokens && unsupportedDevPass(s.turnInput, resp.Text, s.History()[turnOffset:]) {
+			resp.Text, resp.ProviderMeta = devUnverified, nil
+			tag = messageTag{origin: OriginHook, originSubtype: SubtypeDevCheck}
+		}
+		if err := s.appendTaggedMessage(provider.NewAssistantMessage(resp), tag); err != nil {
 			return fail(err)
 		}
 		answer.WriteString(resp.Text)

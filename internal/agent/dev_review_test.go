@@ -41,6 +41,10 @@ func TestDevEvidenceRequiresCurrentFullCheck(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	opaque := evidencePair("exec", `{"command":"go test ./... && edit"}`, "exit_code: 0\n")
+	if !unsupportedDevPass(prompt, "PASS\n\nSuccess", slices.Concat(edited, green, opaque)) {
+		t.Fatal("opaque shell change kept stale evidence")
+	}
 	green[1].ToolResults[0].IsError = true
 	if DevelopmentEvidence(prompt, slices.Concat(a, b, green)).Verified {
 		t.Fatal("errored check accepted")

@@ -37,6 +37,7 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		fs := flag.NewFlagSet("dev-check", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		name := fs.String("name", "", "developer run")
+		compactOnly := fs.Bool("compact-control", false, "sample the scripted starts with compact evidence only")
 		generic := fs.Bool("generic-control", false, "sample the scripted starts with a generic repair prompt only")
 		config := fs.String("config", "rsi.json", "experiment profile")
 		verify := fs.Bool("verify-only", false, "regrade saved traces without model calls")
@@ -56,7 +57,7 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 				return err
 			}
 		}
-		result, err := rsi.RunDevCheck(ctx, o, *name, *verify, *generic, stderr)
+		result, err := rsi.RunDevCheck(ctx, o, *name, *verify, *generic, *compactOnly, stderr)
 		if err != nil {
 			return err
 		}

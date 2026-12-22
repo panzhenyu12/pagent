@@ -208,7 +208,11 @@ func (j devJob) grade(ctx context.Context, plan devPlan) (devPair, error) {
 			}
 		}
 		if e.OriginSubtype == agent.SubtypeBeforeComplete {
-			expected := agent.DevelopmentEvidence(j.task.Prompt, history).Advice()
+			evidence := agent.DevelopmentEvidence(j.task.Prompt, history)
+			expected := evidence.Advice()
+			if !j.compact {
+				expected = evidence.VerboseAdvice()
+			}
 			if j.generic {
 				expected = devGenericNote
 			}

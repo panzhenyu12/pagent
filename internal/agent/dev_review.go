@@ -32,6 +32,27 @@ func (e DevEvidence) Advice() string {
 	if !e.Required || e.Verified && !e.Missing {
 		return ""
 	}
+	var reason string
+	switch {
+	case e.Stale:
+		reason = "Stale verification."
+	case e.Narrow:
+		reason = "Only a different check passed."
+	case e.Failed:
+		reason = "Requested check failed."
+	case e.Missing:
+		reason = "A required file was not updated."
+	default:
+		reason = "Missing verification."
+	}
+	return reason + " Fix omissions, rerun the requested check after edits, then reply only in the requested format."
+}
+
+// VerboseAdvice reproduces the original experimental contrast offline.
+func (e DevEvidence) VerboseAdvice() string {
+	if !e.Required || e.Verified && !e.Missing {
+		return ""
+	}
 	var notes []string
 	if e.Missing {
 		notes = append(notes, "A required file has no successful write.")
@@ -108,6 +129,10 @@ func DevelopmentEvidence(prompt string, msgs []provider.Message) DevEvidence {
 				command := strings.TrimSpace(a.Command)
 				first, _, _ := strings.Cut(r.Content, "\n")
 				pass := !r.IsError && first == "exit_code: 0"
+				if strings.ContainsAny(command, ";&|$<>\x60\n\r") {
+					edited = true
+					continue
+				}
 				if command == required && (a.Workdir == "" || path.Clean(a.Workdir) == ".") {
 					ran = true
 					bad = bad || !pass
@@ -140,7 +165,8 @@ func unsupportedDevPass(prompt, answer string, msgs []provider.Message) bool {
 	if !e.Required || e.Verified && !e.Missing {
 		return false
 	}
-	text := strings.TrimSpace(answer)
+	text, _, _ := strings.Cut(strings.TrimSpace(answer), "\n")
+	text = strings.TrimSpace(text)
 	if devPass.MatchString(text) {
 		return true
 	}

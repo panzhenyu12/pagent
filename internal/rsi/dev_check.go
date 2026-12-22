@@ -27,11 +27,14 @@ func (genericRepair) BeforeComplete(_ context.Context, v hooks.CompleteView) hoo
 }
 
 type devPlan struct {
+	Compact                                             bool `json:"compact,omitempty"`
+	ControlledOnly                                      bool `json:"controlled_only,omitempty"`
 	Generic                                             bool `json:"generic,omitempty"`
 	Options                                             EvolutionOptions
 	Model, Provider, Engine, Suite, System, Fingerprint string
 }
 type devJob struct {
+	compact bool
 	generic bool
 	task    devCase
 	seeded  bool
@@ -131,8 +134,8 @@ func devJobs(dir string, cases []devCase, k int, split string) []devJob {
 	return jobs
 }
 
-func RunDevCheck(ctx context.Context, o EvolutionOptions, name string, verify, generic bool, log io.Writer) (*DevReport, error) {
-	if !domainName.MatchString(name) {
+func RunDevCheck(ctx context.Context, o EvolutionOptions, name string, verify, generic, compactOnly bool, log io.Writer) (*DevReport, error) {
+	if !domainName.MatchString(name) || generic && compactOnly || verify && (generic || compactOnly) {
 		return nil, fmt.Errorf("invalid dev run name")
 	}
 	cases, suite, err := readDevCases()
@@ -171,7 +174,7 @@ func RunDevCheck(ctx context.Context, o EvolutionOptions, name string, verify, g
 		if e != nil {
 			return nil, e
 		}
-		plan = devPlan{generic, o, p.run.PolicyModel, p.run.PolicyProvider, rev, suite, hashText(h.SystemPrompt), h.Fingerprint}
+		plan = devPlan{!generic, compactOnly, generic, o, p.run.PolicyModel, p.run.PolicyProvider, rev, suite, hashText(h.SystemPrompt), h.Fingerprint}
 		if err = os.MkdirAll(home, 0700); err != nil {
 			return nil, err
 		}
@@ -184,13 +187,14 @@ func RunDevCheck(ctx context.Context, o EvolutionOptions, name string, verify, g
 	}
 	result := &DevReport{Groups: map[string]*devStats{}}
 	splits := []string{"natural", "transfer", "controlled"}
-	if plan.Generic {
+	if plan.Generic || plan.ControlledOnly {
 		splits = []string{"controlled"}
 	}
 	for _, split := range splits {
 		jobs := devJobs(home, cases, o.K, split)
 		for i := range jobs {
 			jobs[i].generic = plan.Generic
+			jobs[i].compact = plan.Compact
 		}
 		for i := 0; i < len(jobs); i += o.Concurrency {
 			batch := jobs[i:min(i+o.Concurrency, len(jobs))]
