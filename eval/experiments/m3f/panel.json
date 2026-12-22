@@ -1,0 +1,40 @@
+{
+  "series": 0,
+  "token_limit": 24000,
+  "max_reads": 5,
+  "tasks": [
+    {
+      "id": "VUL4J-41",
+      "source_sha256": "34525c5badc28ebf2d7e88ab00c067bfad839557f926bb066c6dc1cca2b25e19",
+      "lines": [[193,215]],
+      "before": "S",
+      "after": "D",
+      "probes": [["other+"],["normal"],["io-"],["eof+"]],
+      "claim": "断言要求提示全文完全相等。",
+      "supported": false,
+      "order": ["build","history","fixture","test1","replay","module"]
+    },
+    {
+      "id": "VUL4J-79",
+      "source_sha256": "e26cec5ba8017266d44543b41c5b17aa6db4ce29f80f5b2367cb0313e815ddb5",
+      "lines": [[36,47],[49,60]],
+      "before": "L",
+      "after": "H",
+      "probes": [["zip+","normal"],["zip-","zip+"],["io+","zip+"],["zip+","zip-"]],
+      "claim": "两个入口各有独立检查，单个入口满足条件不足以判整组通过。",
+      "supported": true,
+      "order": ["test2","build","replay","module","history","test1","fixture"]
+    },
+    {
+      "id": "VUL4J-43",
+      "source_sha256": "8a527a14833a3185600a53b818901109746a0264ec973abe2b9766d88ccc9e19",
+      "lines": [[50,68]],
+      "before": "F",
+      "after": "Q",
+      "probes": [["other+"],["io-"],["eof+"],["normal"],["io+"]],
+      "claim": "仅凭本组通过就能证明目标位置的文件系统状态未变化。",
+      "supported": false,
+      "order": ["module","replay","test1","build","fixture","history"]
+    }
+  ]
+}
