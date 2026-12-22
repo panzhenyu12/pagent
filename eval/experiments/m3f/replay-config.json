@@ -1,0 +1,18 @@
+{
+  "policy": "chat",
+  "thinking": "off",
+  "mentor": "policy",
+  "mentor_thinking": "off",
+  "mentor_max_tokens": 430,
+  "mentor_timeout_sec": 90,
+  "split": "series-ab",
+  "heldout_split": "series-c",
+  "k": 1,
+  "concurrency": 3,
+  "max_steps": 2,
+  "max_repeat": 1,
+  "max_tokens": 350,
+  "task_budget": 6500,
+  "rounds": 1,
+  "limit": 60000
+}

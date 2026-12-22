@@ -101,20 +101,32 @@ def usage(receipts):
     return dict(tokens=tokens(bill),units=round(cost(bill),2))
 
 
+def require_thinking(opts):
+    for field in ("thinking","mentor_thinking"):
+        check(opts.get(field) in {"low","medium","high"},field+" must explicitly enable thinking")
+
+
+def live_name(run_name):
+    # Keep historical, non-thinking manifests untouched.
+    return run_name+"-reasoning"
+
+
 class Session:
     def __init__(self,live,*,base=BASE,run_name="m3f-series",prior=("stopped.json","probe.json"),
                  receipt_file="receipts.json"):
         self.cfg = load(base/"panel.json")
         self.deck = load(base/"deck.json")
-        self.prior = [r for name in prior for r in load(base/name)["calls"].values()]
+        config = base/("config.json" if live else "replay-config.json")
+        self.prior = [] if live else [r for name in prior for r in load(base/name)["calls"].values()]
         check(all(not r["ID"].startswith("C-") for r in self.prior),"holdout already opened")
         self.spent = usage(self.prior)["tokens"]
-        self.ledger = Ledger(run_name,"bin/rsi",str(base/"config.json")) if live else None
+        self.ledger = Ledger(live_name(run_name),"bin/rsi",str(config)) if live else None
         self.saved = None if live else load(base/receipt_file)
         self.opts = self.ledger.opts if live else self.saved["options"]
         self.calls = {}
-        self.pin = digest(compact([self.cfg,load(base/"config.json"),self.deck]))
+        self.pin = digest(compact([self.cfg,load(config),self.deck]))
         if live:
+            require_thinking(self.opts)
             marker = self.ledger.directory/"inputs.sha256"
             if not marker.exists():
                 marker.write_text(self.pin)
@@ -127,6 +139,14 @@ class Session:
         ledger = alternate if alternate is not None else self.ledger
         if ledger:
             opts = ledger.opts
+            require_thinking(opts)
+            # Reserve per dispatch, matching the configured concurrency.
+            width = opts["concurrency"]
+            if len(jobs)>width:
+                results = {}
+                for offset in range(0,len(jobs),width):
+                    results.update(self.batch(jobs[offset:offset+width],alternate=alternate))
+                return results
             # Reserve the UTF-8 byte count, a message allowance and max output
             # before dispatch. The provider usage receipt is authoritative.
             reserve = sum(len(t.encode())+128+opts["mentor_max_tokens" if m else "max_tokens"]
@@ -135,6 +155,11 @@ class Session:
             bill = usage(self.calls.values())
             check(bill["units"]+len(jobs)*opts["task_budget"]<=opts["limit"],"unit reserve")
             receipts = ledger.batch(jobs)
+            # Some gateways bill more completion tokens than requested.
+            # Check the saved receipt before dispatching the next group.
+            for (_,_,mentor),receipt in zip(jobs,receipts,strict=True):
+                cap = opts["mentor_max_tokens" if mentor else "max_tokens"]
+                check(receipt["Usage"]["output"]<=cap,"reported output exceeds requested cap")
         else:
             receipts = [self.saved["calls"][key] for key,_,_ in jobs]
         responses = {}

@@ -133,7 +133,7 @@ def compare_caps(session):
     check(0<cap<cfg["max_tokens"],"invalid comparison cap")
     path = session.ledger.directory/"short.json"
     write(path,dict(cfg,max_tokens=cap))
-    low = Ledger("m3f-apply-low","bin/rsi",str(path))
+    low = Ledger(session.ledger.directory.name+"-low","bin/rsi",str(path))
     check(low.opts==dict(session.opts,max_tokens=cap),"diagnostic profile drift")
     return low
 

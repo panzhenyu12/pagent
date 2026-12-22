@@ -1,0 +1,36 @@
+{
+  "options": {
+    "policy": "chat:deepseek-flash",
+    "thinking": "high",
+    "max_steps": 2,
+    "max_repeat": 1,
+    "max_tokens": 4096,
+    "task_budget": 20000,
+    "concurrency": 1,
+    "heldout_split": "apply-c",
+    "mentor_thinking": "high",
+    "mentor_max_tokens": 4096,
+    "mentor_timeout_sec": 90,
+    "domain": "",
+    "split": "apply-ab",
+    "round": 0,
+    "rounds": 1,
+    "k": 1,
+    "limit": 60000,
+    "mentor": "chat:deepseek-flash"
+  },
+  "response": {
+    "ID": "read-check",
+    "Text": "{\n  \"red\": \"J\",\n  \"green\": \"F\",\n  \"scope\": true,\n  \"versions\": [\"6\", \"3\"],\n  \"rows\": [\n    {\"e\": [\"57\", \"1\", \"14\"], \"r\": \"---\", \"check\": \"YYY\", \"result\": \"Y\"},\n    {\"e\": [\"57\", \"1\", \"14\"], \"r\": \"---\", \"check\": \"NYY\", \"result\": \"N\"},\n    {\"e\": [\"57\", \"1\", \"14\"], \"r\": \"---\", \"check\": \"YNN\", \"result\": \"N\"},\n    {\"e\": [\"57\", \"1\", \"14\"], \"r\": \"---\", \"check\": \"YYN\", \"result\": \"N\"},\n    {\"e\": [\"57\", \"1\", \"14\"], \"r\": \"---\", \"check\": \"YYY\", \"result\": \"Y\"},\n    {\"e\": [\"57\", \"1\", \"14\"], \"r\": \"---\", \"check\": \"NYY\", \"result\": \"N\"}\n  ]\n}",
+    "Stop": "end_turn",
+    "Usage": {
+      "uncached_input": 524,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 16238,
+      "reasoning": 16006
+    },
+    "Failed": false,
+    "digest": "57aa839ac1aba1a4491ea9c27beea2b3040f49c53b71ab73a8b7e446d2a56b23"
+  }
+}

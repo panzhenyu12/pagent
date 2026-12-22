@@ -94,6 +94,15 @@ class ApplyTests(unittest.TestCase):
         self.assertLessEqual(full["including_main"],load(BASE/"panel.json")["token_limit"])
         self.assertEqual([len(t["rules"]) for t in full["trials"].values()],[0,1,2])
 
+    def test_same_prompt_high_reading_receipt(self):
+        from read_check import run
+        report = run()
+        self.assertEqual(report["high"]["conditions"],18)
+        self.assertEqual(report["high"]["hits"],6)
+        self.assertTrue(report["high"]["over_budget"])
+        self.assertTrue(report["high"]["over_output"])
+        self.assertFalse(report["high"]["passed"])
+
     def test_replay_budget(self):
         report = run()
         self.assertEqual(report["requests"],17)

@@ -4,7 +4,7 @@ import json
 import unittest
 
 from run_series import (ARMS, DECK, PANEL, Session, answer, choose, experiment, grade, load,
-                        retrieve, usage)
+                        require_thinking, retrieve, usage)
 from series_audit import audit, normalize
 from series_cases import passed
 
@@ -12,6 +12,33 @@ from series_cases import passed
 class ProtocolTests(unittest.TestCase):
     def setUp(self):
         self.deck = load(DECK)
+
+    def test_series_requires_thinking_for_both_roles(self):
+        for path in PANEL.parent.parent.glob("m3f*/config.json"):
+            opts = load(path)
+            self.assertEqual((opts["thinking"],opts["mentor_thinking"]),("high","high"))
+            require_thinking(opts)
+            for field in ("thinking","mentor_thinking"):
+                for value in ("off","auto",""):
+                    with self.assertRaises(ValueError):
+                        require_thinking(dict(opts,**{field:value}))
+
+    def test_excess_output_stops_serial_dispatch(self):
+        from types import SimpleNamespace
+        from stream_calls import digest
+        session = Session(False)
+        opts = load(PANEL.parent/"config.json")
+        calls = []
+        def overrun(group):
+            calls.append(group)
+            return [dict(ID="first",digest=digest("Falsex"),Failed=False,
+                         Usage={"output":opts["max_tokens"]+1})]
+        session.ledger = SimpleNamespace(opts=opts,batch=overrun)
+        session.opts = opts
+        session.spent = 0
+        with self.assertRaisesRegex(ValueError,"reported output"):
+            session.batch([("first","x",False),("second","y",False)])
+        self.assertEqual(calls,[[("first","x",False)]])
 
     def test_oracles_and_subtype(self):
         self.assertEqual([r["truth"]["probes"] for r in self.deck],["YNNY","NYNY","NNYNY"])

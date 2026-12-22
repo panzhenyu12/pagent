@@ -2,6 +2,9 @@
 import json
 import sys
 
+from run_series import live_name
+from series_cases import ROOT
+
 from run_apply import (BASE, Revision, Session, check, compact, load, parse, prompt,
                        retained, retrieve, score, usage, vocab)
 
@@ -38,7 +41,8 @@ def recover(training,proposals):
 
 
 def run(live=False):
-    primary = load(BASE/"receipts.json")
+    folder = ROOT/"runs"/"stream"/live_name("m3f-apply") if live else BASE
+    primary = load(folder/"receipts.json")
     session = Session(live,base=BASE,run_name="m3f-apply-full",prior=(),receipt_file="complete.json")
     check(session.opts==primary["options"] and session.pin==primary["inputs"],"profile or panel changed")
     calls = primary["calls"]
