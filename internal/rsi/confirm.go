@@ -1,13 +1,18 @@
 package rsi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"syscall"
+
+	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
 // Confirmation repeats a frozen prompt pair in both orders. It never moves a
@@ -22,14 +27,22 @@ type Confirmation struct {
 func (c *Confirmation) finish() {
 	c.Stable = len(c.Blocks) == 2
 	for _, b := range c.Blocks {
-		if b.Decision == nil || !b.Decision.Accepted || b.Decision.Diagnostic || b.Decision.Comparison.Invalid || b.Decision.Comparison.DroppedPairs != 0 || b.Audit == nil || !b.Audit.Pass {
+		d := b.Decision
+		if b.Outcome != "passed" || b.Audit == nil || b.Audit.Pairs <= 0 || !b.Audit.Pass ||
+			d == nil || !d.Accepted || d.Diagnostic || d.Comparison.Invalid ||
+			d.Comparison.DroppedPairs != 0 || d.Comparison.ValidPairs <= 0 {
 			c.Stable = false
 		}
 	}
 }
 
+func validConfirmation(o EvolutionOptions) bool {
+	return o.K > 0 && o.Hook == "" && o.Skill == "" && o.TransferSplit == "" &&
+		splitName.MatchString(o.Split) && o.validateExecution() == nil
+}
+
 func Confirm(ctx context.Context, o EvolutionOptions, base, head, name string, log io.Writer) (*Confirmation, error) {
-	if !domainName.MatchString(name) || base == "" || head == "" || o.K <= 0 || o.Hook != "" || o.Skill != "" || o.TransferSplit != "" || !splitName.MatchString(o.Split) {
+	if !domainName.MatchString(name) || base == "" || head == "" || !validConfirmation(o) {
 		return nil, fmt.Errorf("expected -base, -head, -name and plain prompt evaluation settings")
 	}
 	root, err := os.Getwd()
@@ -40,7 +53,8 @@ func Confirm(ctx context.Context, o EvolutionOptions, base, head, name string, l
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Equal(changes.Components, []string{"prompt"}) {
+	paths, err := gitRead(root, "diff", "--name-only", changes.Base, changes.Head)
+	if err != nil || paths != "harness/system_prompt.md\n" || !slices.Equal(changes.Components, []string{"prompt"}) {
 		return nil, fmt.Errorf("confirmation requires a prompt-only candidate")
 	}
 	engine, err := resolve(root, "HEAD")
@@ -95,19 +109,82 @@ func Confirm(ctx context.Context, o EvolutionOptions, base, head, name string, l
 	if err = disjoint(train, sealed); err != nil {
 		return nil, err
 	}
+	return r.confirmBlocks(ctx, changes)
+}
+
+// Verification does not load credentials, initialize a provider, build code,
+// replace receipts or fill missing trials.
+func VerifyConfirmation(ctx context.Context, name string) (*Confirmation, error) {
+	if !domainName.MatchString(name) {
+		return nil, fmt.Errorf("invalid confirmation name")
+	}
+	home, err := filepath.Abs(filepath.Join("runs", "confirm", name))
+	if err != nil {
+		return nil, err
+	}
+	var plan struct {
+		Options                 EvolutionOptions
+		Changes                 Changes
+		Engine, Provider, Model string
+	}
+	raw, err := os.ReadFile(filepath.Join(home, "manifest.json"))
+	if err != nil {
+		return nil, err
+	}
+	if strictJSON(raw, &plan) != nil || !validConfirmation(plan.Options) {
+		return nil, fmt.Errorf("invalid manifest")
+	}
+	changes, err := InspectCandidate(".", plan.Changes.Base, plan.Changes.Head)
+	if err != nil || !reflect.DeepEqual(changes, plan.Changes) || !slices.Equal(changes.Components, []string{"prompt"}) {
+		return nil, fmt.Errorf("unexpected confirmation changes")
+	}
+	paths, err := gitRead(".", "diff", "--name-only", changes.Base, changes.Head)
+	if err != nil || paths != "harness/system_prompt.md\n" {
+		return nil, fmt.Errorf("unexpected confirmation paths")
+	}
+	o := plan.Options
+	cfg := RunConfig{PolicyProvider: plan.Provider, PolicyModel: plan.Model, ThinkingLevel: provider.ThinkingLevel(o.Thinking), Concurrency: o.Concurrency, MaxSteps: o.MaxSteps, MaxRepeat: o.MaxRepeat, Budget: o.TaskBudget, MaxOutputTokens: o.MaxTokens}
+	r := round{home: home, inc: filepath.Join(home, "base"), cand: filepath.Join(home, "tree"), engine: filepath.Join(home, "engine"), opt: o, proto: protocol{run: cfg, auditOnly: true}, log: io.Discard, confirmation: true}
+	if rev, err := cleanTree(r.engine, "HEAD"); err != nil || rev != plan.Engine {
+		return nil, fmt.Errorf("unexpected engine")
+	}
+	return r.confirmBlocks(ctx, changes)
+}
+
+func (r *round) receipt(path string, value any) error {
+	if !r.proto.auditOnly {
+		return save(path, value)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	expected, err := json.MarshalIndent(value, "", "  ")
+	if err != nil || !bytes.Equal(bytes.TrimSpace(raw), expected) {
+		return fmt.Errorf("receipt mismatch: %s", path)
+	}
+	return nil
+}
+
+func (r *round) confirmBlocks(ctx context.Context, changes Changes) (*Confirmation, error) {
+	var err error
+	home, o := r.home, r.opt
 	c := Confirmation{Changes: changes}
 	for i, order := range [][]string{{"control", "candidate"}, {"candidate", "control"}} {
 		r.dir = filepath.Join(home, fmt.Sprintf("b%02d", i+1))
-		if err = os.MkdirAll(r.dir, 0700); err != nil {
-			return nil, err
+		if !r.proto.auditOnly {
+			if err = os.MkdirAll(r.dir, 0700); err != nil {
+				return nil, err
+			}
+
+			if err = r.build(ctx, r.inc, "control"); err != nil {
+				return nil, err
+			}
+			if err = r.build(ctx, r.cand, "candidate"); err != nil {
+				return nil, err
+			}
 		}
 		r.result = RoundResult{Base: changes.Base, Changes: changes, Charges: map[string]Cost{}}
-		if err = r.build(ctx, r.inc, "control"); err != nil {
-			return nil, err
-		}
-		if err = r.build(ctx, r.cand, "candidate"); err != nil {
-			return nil, err
-		}
 		rows := map[string][]TrialResult{}
 		for _, side := range order {
 			if rows[side], _, err = r.measure(ctx, side, training); err != nil {
@@ -133,12 +210,12 @@ func Confirm(ctx context.Context, o EvolutionOptions, base, head, name string, l
 			}
 		}
 		r.result.Options = o
-		if err = save(filepath.Join(r.dir, "result.json"), r.result); err != nil {
+		if err = r.receipt(filepath.Join(r.dir, "result.json"), r.result); err != nil {
 			return nil, err
 		}
 		c.Blocks = append(c.Blocks, r.result)
 		c.Total = cost(c.Total.Usage.Add(r.result.Total.Usage))
 	}
 	c.finish()
-	return &c, save(filepath.Join(home, "result.json"), c)
+	return &c, r.receipt(filepath.Join(home, "result.json"), c)
 }

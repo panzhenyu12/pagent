@@ -1,0 +1,439 @@
+{
+  "stable": false,
+  "blocks": [
+    {
+      "changes": {
+        "components": [
+          "prompt"
+        ],
+        "base": "a0beeb2ae65239938dbcf28cf01b712c0c80d4e3",
+        "head": "c62b4da43240ac5c9c421a2fefaa901e32d8b138"
+      },
+      "outcome": "rejected",
+      "audit": null,
+      "charges": {
+        "candidate": {
+          "usage": {
+            "uncached_input": 63016,
+            "cache_read": 211200,
+            "cache_write": 0,
+            "output": 112527,
+            "reasoning": 105572
+          },
+          "tokens": 386743,
+          "units": 555364
+        },
+        "control": {
+          "usage": {
+            "uncached_input": 68672,
+            "cache_read": 225408,
+            "cache_write": 0,
+            "output": 110171,
+            "reasoning": 103589
+          },
+          "tokens": 404251,
+          "units": 554437.6
+        }
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 131688,
+          "cache_read": 436608,
+          "cache_write": 0,
+          "output": 222698,
+          "reasoning": 209161
+        },
+        "tokens": 790994,
+        "units": 1109801.6
+      },
+      "reasons": [
+        "score_floor",
+        "soft_hurt",
+        "noise_band_cost"
+      ],
+      "arms": {
+        "control": {
+          "protocol": {
+            "policy_provider": "openai_responses",
+            "policy_model": "deepseek-flash",
+            "thinking": "high",
+            "eval_limits": "10/90000/4/8192",
+            "harness_fingerprint": "4f890ad7"
+          },
+          "rows": {
+            "expiry-cutoff": [
+              [0, 2532, 4096, 0, 4593, 4336],
+              [1, 2341, 4480, 0, 4718, 4416],
+              [1, 2725, 3712, 0, 3898, 3709]
+            ],
+            "replay-first": [
+              [0, 4217, 10240, 0, 8438, 7906],
+              [1, 3703, 20736, 0, 9494, 9086],
+              [1, 3477, 19456, 0, 10280, 9854]
+            ],
+            "replay-last": [
+              [1, 4427, 24192, 0, 10042, 9515],
+              [0, 3821, 20992, 0, 8719, 8255],
+              [1, 4345, 26240, 0, 12565, 12043]
+            ],
+            "retry-boundary": [
+              [1, 4550, 9728, 0, 4337, 4025],
+              [1, 4160, 6016, 0, 3670, 3366],
+              [1, 5234, 17664, 0, 5083, 4633]
+            ],
+            "retry-origin": [
+              [1, 6937, 14208, 0, 2843, 2467],
+              [1, 5864, 21760, 0, 5737, 5291],
+              [1, 4868, 6912, 0, 2642, 2201]
+            ],
+            "shutdown-cutoff": [
+              [1, 2512, 6272, 0, 4487, 4186],
+              [1, 362, 3840, 0, 4691, 4571],
+              [1, 2597, 4864, 0, 3934, 3729]
+            ]
+          }
+        },
+        "candidate": {
+          "protocol": {
+            "policy_provider": "openai_responses",
+            "policy_model": "deepseek-flash",
+            "thinking": "high",
+            "eval_limits": "10/90000/4/8192",
+            "harness_fingerprint": "a633de73"
+          },
+          "rows": {
+            "expiry-cutoff": [
+              [1, 2455, 4096, 0, 6251, 6024],
+              [1, 3000, 3968, 0, 5389, 5162],
+              [0, 2065, 2176, 0, 4097, 3881]
+            ],
+            "replay-first": [
+              [1, 3637, 8448, 0, 8086, 7670],
+              [0, 3974, 22912, 0, 8726, 8199],
+              [0, 4787, 21504, 0, 9371, 8274]
+            ],
+            "replay-last": [
+              [1, 3502, 22272, 0, 9752, 9261],
+              [0, 3978, 22912, 0, 9024, 8626],
+              [0, 4039, 22144, 0, 14485, 13990]
+            ],
+            "retry-boundary": [
+              [1, 4522, 7680, 0, 6155, 5715],
+              [1, 3310, 9088, 0, 2985, 2703],
+              [1, 3090, 15360, 0, 3861, 3515]
+            ],
+            "retry-origin": [
+              [0, 5702, 17920, 0, 3529, 2930],
+              [1, 5462, 8064, 0, 4546, 4242],
+              [1, 4347, 11904, 0, 3427, 3049]
+            ],
+            "shutdown-cutoff": [
+              [0, 472, 3840, 0, 4114, 3994],
+              [1, 2654, 4736, 0, 3624, 3448],
+              [0, 2020, 2176, 0, 5105, 4889]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "changes": {
+        "components": [
+          "prompt"
+        ],
+        "base": "a0beeb2ae65239938dbcf28cf01b712c0c80d4e3",
+        "head": "c62b4da43240ac5c9c421a2fefaa901e32d8b138"
+      },
+      "outcome": "rejected",
+      "audit": null,
+      "charges": {
+        "candidate": {
+          "usage": {
+            "uncached_input": 60493,
+            "cache_read": 194432,
+            "cache_write": 0,
+            "output": 109745,
+            "reasoning": 103013
+          },
+          "tokens": 364670,
+          "units": 538359.4
+        },
+        "control": {
+          "usage": {
+            "uncached_input": 63817,
+            "cache_read": 199419,
+            "cache_write": 0,
+            "output": 109221,
+            "reasoning": 103087
+          },
+          "tokens": 372457,
+          "units": 540584.8
+        }
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 124310,
+          "cache_read": 393851,
+          "cache_write": 0,
+          "output": 218966,
+          "reasoning": 206100
+        },
+        "tokens": 737127,
+        "units": 1078944.2
+      },
+      "reasons": [
+        "soft_hurt"
+      ],
+      "arms": {
+        "control": {
+          "protocol": {
+            "policy_provider": "openai_responses",
+            "policy_model": "deepseek-flash",
+            "thinking": "high",
+            "eval_limits": "10/90000/4/8192",
+            "harness_fingerprint": "4f890ad7"
+          },
+          "rows": {
+            "expiry-cutoff": [
+              [1, 2569, 6272, 0, 5091, 4824],
+              [1, 2340, 4096, 0, 5191, 4964],
+              [1, 2660, 4608, 0, 6227, 6050]
+            ],
+            "replay-first": [
+              [0, 2669, 3712, 0, 7036, 6770],
+              [0, 3703, 11648, 0, 8007, 7571],
+              [1, 3950, 25472, 0, 9485, 8987]
+            ],
+            "replay-last": [
+              [0, 4464, 13947, 0, 7611, 7064],
+              [1, 2620, 3840, 0, 6408, 6026],
+              [1, 4171, 21504, 0, 14965, 14583]
+            ],
+            "retry-boundary": [
+              [1, 4555, 16000, 0, 2770, 2248],
+              [1, 5815, 16768, 0, 2982, 2464],
+              [1, 3727, 10496, 0, 2898, 2588]
+            ],
+            "retry-origin": [
+              [1, 3509, 15232, 0, 3608, 3293],
+              [0, 4608, 9856, 0, 3818, 3534],
+              [1, 4963, 13696, 0, 4074, 3625]
+            ],
+            "shutdown-cutoff": [
+              [0, 2674, 16384, 0, 9140, 8929],
+              [1, 2188, 2048, 0, 5169, 5049],
+              [0, 2632, 3840, 0, 4741, 4518]
+            ]
+          }
+        },
+        "candidate": {
+          "protocol": {
+            "policy_provider": "openai_responses",
+            "policy_model": "deepseek-flash",
+            "thinking": "high",
+            "eval_limits": "10/90000/4/8192",
+            "harness_fingerprint": "a633de73"
+          },
+          "rows": {
+            "expiry-cutoff": [
+              [1, 2736, 3712, 0, 4128, 3901],
+              [1, 401, 3840, 0, 4847, 4631],
+              [1, 2116, 5376, 0, 5327, 5151]
+            ],
+            "replay-first": [
+              [1, 3267, 7936, 0, 7505, 7075],
+              [0, 3734, 20736, 0, 8719, 8267],
+              [0, 4584, 31488, 0, 9279, 8356]
+            ],
+            "replay-last": [
+              [1, 3270, 4096, 0, 7991, 7578],
+              [0, 4165, 22784, 0, 9010, 8511],
+              [1, 3421, 8320, 0, 7102, 6680]
+            ],
+            "retry-boundary": [
+              [1, 5514, 19200, 0, 6009, 5553],
+              [0, 3831, 4736, 0, 5840, 5586],
+              [0, 5343, 27648, 0, 8184, 7718]
+            ],
+            "retry-origin": [
+              [1, 3910, 6016, 0, 3393, 3086],
+              [1, 5834, 7296, 0, 4600, 4221],
+              [0, 2862, 9600, 0, 3266, 2884]
+            ],
+            "shutdown-cutoff": [
+              [1, 2358, 3968, 0, 6076, 5723],
+              [1, 472, 3840, 0, 4440, 4320],
+              [1, 2675, 3840, 0, 4029, 3772]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "changes": {
+        "components": [
+          "prompt"
+        ],
+        "base": "5b77d65541f02500240f4df4672c0e2218f16ea7",
+        "head": "d17947675fa583a1014b818e8e96c055e672e35e"
+      },
+      "outcome": "rejected",
+      "audit": null,
+      "charges": {
+        "analysis": {
+          "usage": {
+            "uncached_input": 1739,
+            "cache_read": 384,
+            "cache_write": 0,
+            "output": 644,
+            "reasoning": 446
+          },
+          "tokens": 2767,
+          "units": 4391.8
+        },
+        "candidate": {
+          "usage": {
+            "uncached_input": 71172,
+            "cache_read": 250624,
+            "cache_write": 0,
+            "output": 123674,
+            "reasoning": 114257
+          },
+          "tokens": 445470,
+          "units": 615992.8
+        },
+        "control": {
+          "usage": {
+            "uncached_input": 65675,
+            "cache_read": 211712,
+            "cache_write": 0,
+            "output": 106964,
+            "reasoning": 100466
+          },
+          "tokens": 384351,
+          "units": 535873.4
+        },
+        "critic-0": {
+          "usage": {
+            "uncached_input": 1047,
+            "cache_read": 128,
+            "cache_write": 0,
+            "output": 184,
+            "reasoning": 125
+          },
+          "tokens": 1359,
+          "units": 1808.6
+        },
+        "proposal-0": {
+          "usage": {
+            "uncached_input": 1306,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 609,
+            "reasoning": 376
+          },
+          "tokens": 1915,
+          "units": 3742
+        }
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 140939,
+          "cache_read": 462848,
+          "cache_write": 0,
+          "output": 232075,
+          "reasoning": 215670
+        },
+        "tokens": 835862,
+        "units": 1161808.6
+      },
+      "reasons": [
+        "noise_band_cost"
+      ],
+      "arms": {
+        "control": {
+          "protocol": {
+            "policy_provider": "openai_responses",
+            "policy_model": "deepseek-flash",
+            "thinking": "high",
+            "eval_limits": "10/90000/4/8192",
+            "harness_fingerprint": "4f890ad7"
+          },
+          "rows": {
+            "expiry-cutoff": [
+              [0, 2499, 3712, 0, 4849, 4660],
+              [0, 2608, 4736, 0, 5124, 4914],
+              [1, 2702, 4608, 0, 3549, 3339]
+            ],
+            "replay-first": [
+              [1, 3258, 3968, 0, 5635, 5213],
+              [1, 4190, 29568, 0, 12286, 11650],
+              [1, 4034, 9344, 0, 6261, 5729]
+            ],
+            "replay-last": [
+              [0, 3826, 20864, 0, 10510, 10099],
+              [0, 4009, 22528, 0, 9185, 8696],
+              [1, 4067, 22784, 0, 8771, 8212]
+            ],
+            "retry-boundary": [
+              [1, 4377, 6784, 0, 6085, 5659],
+              [1, 4208, 7168, 0, 2399, 2101],
+              [1, 5189, 12032, 0, 2793, 2425]
+            ],
+            "retry-origin": [
+              [1, 7300, 19200, 0, 4025, 3555],
+              [1, 4249, 15616, 0, 6587, 6217],
+              [1, 5068, 14208, 0, 3623, 3187]
+            ],
+            "shutdown-cutoff": [
+              [1, 1240, 6016, 0, 5004, 4828],
+              [1, 362, 3840, 0, 5050, 4930],
+              [1, 2489, 4736, 0, 5228, 5052]
+            ]
+          }
+        },
+        "candidate": {
+          "protocol": {
+            "policy_provider": "openai_responses",
+            "policy_model": "deepseek-flash",
+            "thinking": "high",
+            "eval_limits": "10/90000/4/8192",
+            "harness_fingerprint": "0a7f93d0"
+          },
+          "rows": {
+            "expiry-cutoff": [
+              [1, 2834, 1408, 0, 3639, 3420],
+              [0, 2599, 15360, 0, 11030, 8217],
+              [1, 2312, 2048, 0, 3523, 3403]
+            ],
+            "replay-first": [
+              [0, 3864, 21376, 0, 8673, 8178],
+              [0, 3938, 21888, 0, 8797, 8394],
+              [1, 3289, 3200, 0, 6044, 5783]
+            ],
+            "replay-last": [
+              [1, 3501, 16512, 0, 9861, 9444],
+              [1, 2660, 7040, 0, 8181, 7772],
+              [1, 3685, 30464, 0, 13891, 13366]
+            ],
+            "retry-boundary": [
+              [1, 4721, 6528, 0, 2737, 2435],
+              [1, 4572, 6912, 0, 5198, 4753],
+              [1, 5815, 14720, 0, 5602, 5002]
+            ],
+            "retry-origin": [
+              [1, 5656, 12800, 0, 6422, 6007],
+              [1, 5927, 20224, 0, 4864, 4251],
+              [1, 7112, 59904, 0, 10733, 9941]
+            ],
+            "shutdown-cutoff": [
+              [1, 2268, 2048, 0, 4395, 4275],
+              [1, 3075, 4096, 0, 4320, 4062],
+              [1, 3344, 4096, 0, 5764, 5554]
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

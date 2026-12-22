@@ -24,7 +24,7 @@ func (r *round) audit(ctx context.Context) error {
 	}
 	audit := auditVerdict(d)
 	r.result.Audit = &audit
-	return save(filepath.Join(r.dir, "audit.json"), r.result.Audit)
+	return r.receipt(filepath.Join(r.dir, "audit.json"), r.result.Audit)
 }
 
 func auditVerdict(d Decision) Audit {

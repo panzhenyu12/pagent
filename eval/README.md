@@ -6,6 +6,8 @@
 
 ## 后续实验
 
+[M3 验收](../docs/M3-acceptance.md) 用 `python3 -B eval/replay_confirm.py` 调用本地 `bin/rsi` 重判三组筛选，用 `python3 -B eval/replay_m3_close.py` 复算第三版按需复核。两者默认使用[数值快照](experiments/m3-close/)，加 `--verify-runs` 可核验原始记录。
+
 [M3c 首轮与复测](../docs/M3c.md) 比较首稿、通用、固定和矛盾触发复核。运行 `python3 -B eval/replay_m3c.py` 离线复算两版配对结果。使用 `--verify-runs` 时需本机原始轨迹和 Go 工具链。
 
 [M3b 第 10 轮](../docs/M3b-round-10.md) 在[开发集](dev-combine/)和[迁移集](dev-combine-transfer/)上比较字段映射、状态重建、证据检查及其组合。运行 `python3 -B eval/replay_m3b_r10.py --details` 复算每个因素的增量贡献。追加 `--verify-runs` 可核对本地第 9 轮原始答案、第 10 轮全部首稿和复核。运行 `python3 -B eval/test_m3b_r10.py` 在临时目录重建题目并检查筛选结果。

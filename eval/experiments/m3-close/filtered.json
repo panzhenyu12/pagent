@@ -1,0 +1,782 @@
+{
+  "natural": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "5b77d65541f02500240f4df4672c0e2218f16ea7",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 3,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "name": "conflict",
+          "rule": "Check the requested key and output layout first. Discard explicitly excluded rows before comparing integer sequences. For each key check the maximum eligible sequence and copy all fields from that same row. Check missing and repeated keys. For build or test claims check the latest corresponding result. Keep supported answers.",
+          "on_demand": true,
+          "conflicts_only": true,
+          "check_filters": true,
+          "check_contract": true
+        }
+      ],
+      "splits": {
+        "dev-filter": [
+          "hub-route",
+          "job-zone",
+          "node-pool",
+          "registry-tenant"
+        ],
+        "dev-filter-transfer": [
+          "image-arch",
+          "region-runner",
+          "ring-owner",
+          "service-mirror"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "hub-route": "140c9835101074d859befa2d93a2b133a9b2ce2b7b3bbaca35269204ffad1bd4",
+        "image-arch": "4fc0ee5bce1e7ae224c1e59791c72d16db4ceff1b94c750ef7e3a2808d27e5d1",
+        "job-zone": "9d3c9ac806dd2d9b1ca8b17773ee5e26c070646721614961e21c9acfd4600c2d",
+        "node-pool": "515336f7a74267e8c9df076023b5ec3be26438a49fa534eaf6aebcae677cad78",
+        "region-runner": "c5c9eca09385184d2f15f21cba82deb2907af027feb9824d7feadddb0d2774b2",
+        "registry-tenant": "441326eb31428bc186bb779fe66617078e962b6982155af4cbd23fa25649babf",
+        "ring-owner": "39be1470d8b05b5fa1023e92eb0f305a7ed3a3a2eb014e5cd086777ffbded2a5",
+        "service-mirror": "1fe79ff9e826b8b673774bbe801c2fa4eacb2b7beede0cef3fbf693ebbf8f333"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "hub-route",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "image-arch",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "job-zone",
+            "block": 1,
+            "reasons": [
+              "line_count"
+            ]
+          },
+          {
+            "task_id": "node-pool",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "region-runner",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "registry-tenant",
+            "block": 1,
+            "reasons": [
+              "row_mismatch"
+            ]
+          },
+          {
+            "task_id": "ring-owner",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "service-mirror",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "hub-route",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "image-arch",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "job-zone",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "node-pool",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "region-runner",
+            "block": 2,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "registry-tenant",
+            "block": 2,
+            "reasons": [
+              "line_count"
+            ]
+          },
+          {
+            "task_id": "ring-owner",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "service-mirror",
+            "block": 2,
+            "reasons": [
+              "row_mismatch"
+            ]
+          },
+          {
+            "task_id": "hub-route",
+            "block": 3,
+            "reasons": [
+              "line_count"
+            ]
+          },
+          {
+            "task_id": "image-arch",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "job-zone",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "node-pool",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "region-runner",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "registry-tenant",
+            "block": 3,
+            "reasons": [
+              "line_count"
+            ]
+          },
+          {
+            "task_id": "ring-owner",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "service-mirror",
+            "block": 3,
+            "reasons": null
+          }
+        ],
+        "from_draft": {
+          "pairs": 24,
+          "passed_before": 15,
+          "passed_after": 20,
+          "fixed": 5,
+          "hurt": 0,
+          "tokens_before": 203243,
+          "tokens_after": 298681,
+          "units_before": 327577.80000000005,
+          "units_after": 391261.80000000005
+        },
+        "from_fixed": {
+          "pairs": 24,
+          "passed_before": 20,
+          "passed_after": 20,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 434238,
+          "tokens_after": 298681,
+          "units_before": 508078.8,
+          "units_after": 391261.80000000005
+        },
+        "triggered": {
+          "pairs": 8,
+          "passed_before": 0,
+          "passed_after": 5,
+          "fixed": 5,
+          "hurt": 0,
+          "tokens_before": 75725,
+          "tokens_after": 171163,
+          "units_before": 135855.6,
+          "units_after": 199539.6
+        },
+        "skipped_vs_fixed": {
+          "pairs": 16,
+          "passed_before": 15,
+          "passed_after": 15,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 127518,
+          "tokens_after": 263075,
+          "units_before": 191722.2,
+          "units_after": 308539.2
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 48629,
+          "cache_read": 89344,
+          "cache_write": 0,
+          "output": 65270,
+          "reasoning": 58751
+        },
+        "tokens": 203243,
+        "units": 327577.8
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 80796,
+          "cache_read": 513664,
+          "cache_write": 0,
+          "output": 125999,
+          "reasoning": 110818
+        },
+        "tokens": 720459,
+        "units": 687524.8
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 15,
+          "passed_after": 20,
+          "fixed": 5,
+          "hurt": 0,
+          "tokens_before": 203243,
+          "tokens_after": 434238,
+          "units_before": 327577.80000000005,
+          "units_after": 508078.8
+        },
+        "generic": {
+          "pairs": 24,
+          "passed_before": 15,
+          "passed_after": 19,
+          "fixed": 4,
+          "hurt": 0,
+          "tokens_before": 203243,
+          "tokens_after": 489464,
+          "units_before": 327577.80000000005,
+          "units_after": 507023.80000000005
+        }
+      },
+      "from_generic": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 19,
+          "passed_after": 20,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 489464,
+          "tokens_after": 434238,
+          "units_before": 507023.80000000005,
+          "units_after": 508078.8
+        }
+      }
+    },
+    "rows": {
+      "hub-route": [
+        {
+          "draft": [1, 2, 2705, 1792, 0, 2107, 1900],
+          "generic": [1, 3, 2894, 7168, 0, 3689, 3376],
+          "conflict": [1, 3, 2951, 7168, 0, 3075, 2762]
+        },
+        {
+          "draft": [1, 3, 2684, 4096, 0, 2925, 2675],
+          "conflict": [1, 4, 2856, 10368, 0, 9371, 9015],
+          "generic": [1, 6, 4439, 28544, 0, 6342, 5662]
+        },
+        {
+          "draft": [0, 3, 1671, 4096, 0, 4992, 4582],
+          "generic": [1, 6, 3304, 30336, 0, 7639, 6877],
+          "conflict": [1, 6, 3253, 27904, 0, 6746, 5832]
+        }
+      ],
+      "job-zone": [
+        {
+          "draft": [0, 3, 1649, 3456, 0, 3707, 3371],
+          "generic": [1, 5, 2591, 15488, 0, 5107, 4524],
+          "conflict": [1, 4, 1848, 9344, 0, 5739, 5297]
+        },
+        {
+          "draft": [1, 3, 1742, 2944, 0, 2052, 1792],
+          "conflict": [1, 4, 1916, 7296, 0, 4554, 4188],
+          "generic": [1, 5, 3385, 11648, 0, 3400, 2961]
+        },
+        {
+          "draft": [1, 2, 2704, 1792, 0, 2702, 2496],
+          "generic": [1, 3, 2848, 7808, 0, 4251, 3939],
+          "conflict": [1, 4, 3619, 14208, 0, 3963, 3512]
+        }
+      ],
+      "node-pool": [
+        {
+          "draft": [0, 3, 1806, 5504, 0, 6562, 6253],
+          "conflict": [0, 4, 1972, 14464, 0, 7141, 6726],
+          "generic": [0, 4, 2043, 14336, 0, 7165, 6750]
+        },
+        {
+          "draft": [0, 3, 1748, 3328, 0, 3387, 3097],
+          "generic": [0, 6, 2797, 21760, 0, 4232, 3520],
+          "conflict": [0, 4, 1929, 9088, 0, 4682, 4285]
+        },
+        {
+          "draft": [1, 3, 2287, 4608, 0, 4691, 4432],
+          "conflict": [1, 4, 2486, 12032, 0, 6056, 5691],
+          "generic": [1, 5, 3195, 20096, 0, 5419, 4918]
+        }
+      ],
+      "registry-tenant": [
+        {
+          "draft": [0, 2, 1510, 1792, 0, 2411, 2180],
+          "conflict": [0, 3, 1743, 6272, 0, 4913, 4576],
+          "generic": [0, 4, 3065, 11008, 0, 4646, 4236]
+        },
+        {
+          "draft": [0, 3, 3395, 8448, 0, 3670, 3140],
+          "generic": [1, 5, 4096, 24704, 0, 4943, 4175],
+          "conflict": [1, 4, 3656, 16000, 0, 5231, 4610]
+        },
+        {
+          "draft": [0, 3, 1854, 3072, 0, 3567, 3214],
+          "conflict": [1, 5, 2826, 15232, 0, 4429, 3844],
+          "generic": [1, 4, 2007, 8960, 0, 4363, 3919]
+        }
+      ],
+      "image-arch": [
+        {
+          "draft": [1, 3, 1704, 3456, 0, 1362, 1100],
+          "conflict": [1, 4, 1863, 7040, 0, 2488, 2135],
+          "generic": [1, 4, 1934, 6912, 0, 2246, 1893]
+        },
+        {
+          "draft": [1, 3, 1757, 3200, 0, 1936, 1674],
+          "generic": [1, 6, 2800, 16640, 0, 2492, 1966],
+          "conflict": [1, 5, 2652, 11904, 0, 2744, 2315]
+        },
+        {
+          "draft": [1, 3, 1666, 4736, 0, 1912, 1694],
+          "conflict": [1, 5, 2176, 13568, 0, 2501, 2047],
+          "generic": [1, 5, 3115, 13056, 0, 2569, 2103]
+        }
+      ],
+      "region-runner": [
+        {
+          "draft": [1, 3, 2988, 4864, 0, 1690, 1395],
+          "generic": [1, 4, 3192, 9984, 0, 2574, 2188],
+          "conflict": [1, 4, 3249, 9984, 0, 2656, 2270]
+        },
+        {
+          "draft": [0, 2, 1465, 1792, 0, 1591, 1429],
+          "conflict": [1, 4, 3030, 9600, 0, 2589, 2178],
+          "generic": [0, 4, 1945, 9344, 0, 1883, 1483]
+        },
+        {
+          "draft": [1, 3, 1697, 5248, 0, 1352, 1105],
+          "generic": [1, 4, 1843, 8832, 0, 2399, 2061],
+          "conflict": [1, 4, 1900, 8832, 0, 1763, 1425]
+        }
+      ],
+      "ring-owner": [
+        {
+          "draft": [1, 2, 1461, 1792, 0, 2136, 1959],
+          "generic": [1, 4, 2842, 10496, 0, 3196, 2840],
+          "conflict": [1, 4, 2489, 11520, 0, 3405, 2973]
+        },
+        {
+          "draft": [1, 3, 2781, 4736, 0, 2351, 2038],
+          "conflict": [1, 5, 4349, 16384, 0, 3065, 2464],
+          "generic": [1, 4, 2978, 10368, 0, 3697, 3278]
+        },
+        {
+          "draft": [1, 3, 1625, 5376, 0, 1566, 1333],
+          "generic": [1, 5, 3137, 13056, 0, 2363, 1888],
+          "conflict": [1, 4, 1857, 9088, 0, 2404, 2065]
+        }
+      ],
+      "service-mirror": [
+        {
+          "draft": [1, 3, 1467, 3456, 0, 3067, 2832],
+          "conflict": [1, 4, 1725, 8576, 0, 3836, 3495],
+          "generic": [1, 4, 1668, 8576, 0, 3693, 3352]
+        },
+        {
+          "draft": [0, 3, 1636, 3968, 0, 2111, 1845],
+          "generic": [0, 5, 3143, 12544, 0, 2791, 2267],
+          "conflict": [0, 5, 2158, 12672, 0, 2401, 1898]
+        },
+        {
+          "draft": [1, 2, 2627, 1792, 0, 1423, 1215],
+          "conflict": [1, 3, 2859, 6400, 0, 2180, 1866],
+          "generic": [1, 3, 2802, 6400, 0, 2238, 1924]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      null,
+      null,
+      [
+        "line_count"
+      ],
+      [
+        "superseded_row"
+      ],
+      null,
+      [
+        "row_mismatch"
+      ],
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      [
+        "line_count"
+      ],
+      null,
+      [
+        "row_mismatch"
+      ],
+      [
+        "line_count"
+      ],
+      null,
+      null,
+      null,
+      null,
+      [
+        "line_count"
+      ],
+      null,
+      null
+    ]
+  },
+  "controlled": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "5b77d65541f02500240f4df4672c0e2218f16ea7",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 1,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "probes": "9ea50d49ab1c153fcca471798c9ca0fbe9296242ab6b777782ce1228e1eb9e82",
+      "rules": [
+        {
+          "name": "conflict",
+          "rule": "Check the requested key and output layout first. Discard explicitly excluded rows before comparing integer sequences. For each key check the maximum eligible sequence and copy all fields from that same row. Check missing and repeated keys. For build or test claims check the latest corresponding result. Keep supported answers.",
+          "on_demand": true,
+          "conflicts_only": true,
+          "check_filters": true,
+          "check_contract": true
+        }
+      ],
+      "splits": {
+        "dev-filter": [
+          "hub-route",
+          "job-zone",
+          "node-pool",
+          "registry-tenant"
+        ],
+        "dev-filter-transfer": [
+          "image-arch",
+          "region-runner",
+          "ring-owner",
+          "service-mirror"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "hub-route": "140c9835101074d859befa2d93a2b133a9b2ce2b7b3bbaca35269204ffad1bd4",
+        "image-arch": "4fc0ee5bce1e7ae224c1e59791c72d16db4ceff1b94c750ef7e3a2808d27e5d1",
+        "job-zone": "9d3c9ac806dd2d9b1ca8b17773ee5e26c070646721614961e21c9acfd4600c2d",
+        "node-pool": "515336f7a74267e8c9df076023b5ec3be26438a49fa534eaf6aebcae677cad78",
+        "region-runner": "c5c9eca09385184d2f15f21cba82deb2907af027feb9824d7feadddb0d2774b2",
+        "registry-tenant": "441326eb31428bc186bb779fe66617078e962b6982155af4cbd23fa25649babf",
+        "ring-owner": "39be1470d8b05b5fa1023e92eb0f305a7ed3a3a2eb014e5cd086777ffbded2a5",
+        "service-mirror": "1fe79ff9e826b8b673774bbe801c2fa4eacb2b7beede0cef3fbf693ebbf8f333"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "scripted": true,
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "hub-route",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "image-arch",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "job-zone",
+            "block": 1,
+            "reasons": [
+              "excluded_row"
+            ]
+          },
+          {
+            "task_id": "node-pool",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "region-runner",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "registry-tenant",
+            "block": 1,
+            "reasons": [
+              "missing_key"
+            ]
+          },
+          {
+            "task_id": "ring-owner",
+            "block": 1,
+            "reasons": [
+              "missing_key"
+            ]
+          },
+          {
+            "task_id": "service-mirror",
+            "block": 1,
+            "reasons": [
+              "excluded_row"
+            ]
+          }
+        ],
+        "from_draft": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 6,
+          "fixed": 4,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 24617,
+          "units_before": 0,
+          "units_after": 49839.2
+        },
+        "from_fixed": {
+          "pairs": 8,
+          "passed_before": 6,
+          "passed_after": 6,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 33320,
+          "tokens_after": 24617,
+          "units_before": 68544.59999999999,
+          "units_after": 49839.2
+        },
+        "triggered": {
+          "pairs": 6,
+          "passed_before": 0,
+          "passed_after": 4,
+          "fixed": 4,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 24617,
+          "units_before": 0,
+          "units_after": 49839.2
+        },
+        "skipped_vs_fixed": {
+          "pairs": 2,
+          "passed_before": 2,
+          "passed_after": 2,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 8703,
+          "units_before": 0,
+          "units_after": 18705.4
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 0,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 0
+        },
+        "tokens": 0,
+        "units": 0
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 12499,
+          "cache_read": 7168,
+          "cache_write": 0,
+          "output": 13653,
+          "reasoning": 12850
+        },
+        "tokens": 33320,
+        "units": 68544.6
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 6,
+          "fixed": 4,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 33320,
+          "units_before": 0,
+          "units_after": 68544.59999999999
+        }
+      },
+      "from_generic": {}
+    },
+    "rows": {
+      "hub-route": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1607, 896, 0, 2815, 2709]
+        }
+      ],
+      "job-zone": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1607, 896, 0, 1627, 1521]
+        }
+      ],
+      "node-pool": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [0, 3, 1658, 896, 0, 2620, 2507]
+        }
+      ],
+      "registry-tenant": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1586, 896, 0, 1455, 1364]
+        }
+      ],
+      "image-arch": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1492, 896, 0, 1113, 1022]
+        }
+      ],
+      "region-runner": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1492, 896, 0, 997, 906]
+        }
+      ],
+      "ring-owner": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [0, 3, 1548, 896, 0, 1318, 1219]
+        }
+      ],
+      "service-mirror": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1509, 896, 0, 1708, 1602]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      null,
+      [
+        "superseded_row"
+      ],
+      [
+        "excluded_row"
+      ],
+      [
+        "superseded_row"
+      ],
+      null,
+      [
+        "missing_key"
+      ],
+      [
+        "missing_key"
+      ],
+      [
+        "excluded_row"
+      ]
+    ]
+  },
+  "retro": [
+    null,
+    null,
+    [
+      "duplicate_key"
+    ],
+    [
+      "superseded_row"
+    ],
+    null,
+    [
+      "line_count"
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      "duplicate_key"
+    ],
+    null,
+    [
+      "superseded_row"
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      "superseded_row"
+    ],
+    null,
+    null,
+    null,
+    null
+  ]
+}

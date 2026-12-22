@@ -37,6 +37,7 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		fs := flag.NewFlagSet("confirm", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		config := fs.String("config", "rsi.json", "experiment configuration")
+		verify := fs.Bool("verify-only", false, "verify local receipts and traces with no model calls")
 		base := fs.String("base", "", "trusted base commit")
 		head := fs.String("head", "", "frozen prompt candidate commit")
 		name := fs.String("name", "", "confirmation name under runs/confirm")
@@ -45,6 +46,16 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		}
 		if fs.NArg() != 0 {
 			return fmt.Errorf("expected named options")
+		}
+		if *verify {
+			if *base != "" || *head != "" {
+				return fmt.Errorf("verify uses the frozen manifest")
+			}
+			result, err := rsi.VerifyConfirmation(ctx, *name)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(stdout).Encode(result)
 		}
 		opt, err := rsi.LoadOptions(*config)
 		if err != nil {
