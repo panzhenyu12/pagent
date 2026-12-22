@@ -76,6 +76,7 @@ func reviewRules(raw []byte) ([]reviewRule, error) {
 // Replaying historical usage preserves the original guard and step limits.
 type draftReplay struct {
 	provider.Provider
+	probe    *reviewProbe
 	note     string
 	messages []provider.Message
 	steps    []agent.StepTrace
@@ -104,6 +105,9 @@ func (p *draftReplay) searchOrder(out string) string {
 }
 
 func (p *draftReplay) Complete(ctx context.Context, req provider.TurnRequest) (provider.TurnResponse, error) {
+	if p.probe != nil {
+		return p.probe.complete(req)
+	}
 	if p.started {
 		return p.Provider.Complete(ctx, req)
 	}
@@ -245,6 +249,7 @@ func checkRevision(draft, final TrialResult, note string, omitted bool) error {
 }
 
 type SelfReviewResult struct {
+	Scripted    bool                  `json:"scripted,omitempty"`
 	Routed      *RouteResult          `json:"on_demand,omitempty"`
 	Omission    bool                  `json:"omission,omitempty"`
 	Draft       Cost                  `json:"draft"`
@@ -254,7 +259,7 @@ type SelfReviewResult struct {
 	FromGeneric map[string]ReviewPair `json:"from_generic"`
 }
 
-func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, splits []string, output, source string, log io.Writer) (*SelfReviewResult, error) {
+func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, splits []string, output, source, probes string, log io.Writer) (*SelfReviewResult, error) {
 	if o.K <= 0 || len(splits) == 0 || output == "" {
 		return nil, fmt.Errorf("expected k, splits and output")
 	}
@@ -305,6 +310,35 @@ func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, spl
 		"policy": p.run.PolicyProvider + ":" + p.run.PolicyModel, "thinking": o.Thinking, "limits": p.run.limits(),
 		"k": o.K, "limit": o.Limit, "concurrency": o.Concurrency}
 	var seeds []TrialResult
+	if probes != "" {
+		if source != "" {
+			return nil, fmt.Errorf("choose either scripted or omission diagnostics")
+		}
+		raw, err := os.ReadFile(probes)
+		if err != nil {
+			return nil, err
+		}
+		var selected []reviewRule
+		for _, r := range rules {
+			if r.OnDemand {
+				selected = append(selected, r)
+			}
+		}
+		if len(selected) != 1 {
+			return nil, fmt.Errorf("probes need one routed check")
+		}
+		dir, err := os.MkdirTemp("", "pagent-synthetic-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(dir)
+		seeds, err = scriptedDrafts(ctx, p.run, dir, raw)
+		if err != nil {
+			return nil, err
+		}
+		o.K, rules = 1, selected
+		plan["k"], plan["rules"], plan["probes"] = 1, rules, hashText(string(raw))
+	}
 	if source != "" {
 		src, err := filepath.Abs(source)
 		if err != nil {
@@ -327,7 +361,7 @@ func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, spl
 	if err = bindPlan(out, plan); err != nil {
 		return nil, err
 	}
-	return reviewBatches(ctx, p, rules, o.K, o.Limit, out, seeds, log)
+	return reviewBatches(ctx, p, rules, o.K, o.Limit, out, seeds, probes != "", log)
 }
 
 func reviewBatch(ctx context.Context, p protocol, cfg RunConfig, out, stage string, remaining float64, log io.Writer) ([]TrialResult, error) {
@@ -400,9 +434,9 @@ func lessPrefix(a, b provider.NormalizedUsage) provider.NormalizedUsage {
 
 // Rotate check order across tasks and blocks. Each draft receives every arm.
 // The order is independent of grade, prompt content and tool outcomes.
-func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit int, out string, seeds []TrialResult, log io.Writer) (*SelfReviewResult, error) {
-	omitted := seeds != nil
-	result := &SelfReviewResult{Omission: omitted, FromDraft: map[string]ReviewPair{}, FromGeneric: map[string]ReviewPair{}}
+func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit int, out string, seeds []TrialResult, scripted bool, log io.Writer) (*SelfReviewResult, error) {
+	omitted := seeds != nil && !scripted
+	result := &SelfReviewResult{Scripted: scripted, Omission: omitted, FromDraft: map[string]ReviewPair{}, FromGeneric: map[string]ReviewPair{}}
 	var exposure PairResult
 	h := p.run.Harness
 	arm := pairArm{SystemSHA256: hashText(h.SystemPrompt), Fingerprint: h.Fingerprint}
@@ -432,7 +466,7 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 			}
 			batch := seeds
 			var err error
-			if pass >= 0 || !omitted {
+			if pass >= 0 || seeds == nil {
 				batch, err = reviewBatch(ctx, p, cfg, out, name, float64(limit)-result.Total.Units, log)
 				if err != nil {
 					return nil, fmt.Errorf("%s: %w", name, err)
@@ -459,7 +493,7 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 						return nil, fmt.Errorf("incomplete draft %s", row.TaskID)
 					}
 					result.Draft = cost(result.Draft.Usage.Add(usage))
-					if omitted {
+					if seeds != nil {
 						continue
 					}
 				} else {

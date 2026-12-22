@@ -119,15 +119,18 @@ func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
 			case "rg_search":
 				key := searchKey{path.Clean(args.Path), args.Pattern}
 				s := r.Content
+				// One search can truncate A while returning B in full. Only
+				// the files listed in the continuation hints have tail gaps.
+				// A source hit records access, not a successful verification.
+				for line := range strings.SplitSeq(s, "\n") {
+					if hit := searchMatch.FindStringSubmatch(line); hit != nil {
+						searched[path.Clean(hit[1])] = true
+					}
+				}
 				if !strings.HasPrefix(s, "[rg_search truncated:") {
 					delete(tails, key)
 					if s != "no matches found" {
 						searched[key.path] = true
-						for line := range strings.SplitSeq(s, "\n") {
-							if hit := searchMatch.FindStringSubmatch(line); hit != nil {
-								searched[path.Clean(hit[1])] = true
-							}
-						}
 					}
 					continue
 				}
@@ -143,7 +146,9 @@ func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
 					name, err := strconv.Unquote(match[1])
 					start, e := strconv.Atoi(match[2])
 					if err == nil && e == nil {
-						gaps["file:"+path.Clean(name)] = start
+						name = path.Clean(name)
+						searched[name] = true
+						gaps["file:"+name] = start
 					}
 				}
 				tails[key] = gaps

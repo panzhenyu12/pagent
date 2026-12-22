@@ -82,7 +82,7 @@ func TestOneRuleSharedDraft(t *testing.T) {
 	dir := t.TempDir()
 	rules := []reviewRule{{Name: "generic"}, {Name: "path", Rule: "Trace the active branch.", OnDemand: true}}
 	run := func() (*SelfReviewResult, error) {
-		return reviewBatches(context.Background(), p, rules, 2, 10000, dir, nil, io.Discard)
+		return reviewBatches(context.Background(), p, rules, 2, 10000, dir, nil, false, io.Discard)
 	}
 	for range 2 {
 		r, err := run()
@@ -114,7 +114,7 @@ func TestOneRuleSharedDraft(t *testing.T) {
 	// Generate the source through the same review controller. This includes
 	// its canonical missing-file errors, unlike an ordinary evaluation.
 	source := t.TempDir()
-	if _, err = reviewBatches(context.Background(), p, rules, 1, 10000, source, nil, io.Discard); err != nil {
+	if _, err = reviewBatches(context.Background(), p, rules, 1, 10000, source, nil, false, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	p.run.OutDir = filepath.Join(source, "b01-p00")
@@ -130,7 +130,7 @@ func TestOneRuleSharedDraft(t *testing.T) {
 	s.omit = true
 	dir = t.TempDir()
 	for range 2 {
-		r, err := reviewBatches(context.Background(), p, rules, 1, 10000, dir, seeds, io.Discard)
+		r, err := reviewBatches(context.Background(), p, rules, 1, 10000, dir, seeds, false, io.Discard)
 		if err != nil || !r.Omission || r.Total.Tokens != 20 || r.FromDraft["generic"].Fixed != 1 || s.calls != 14 {
 			t.Fatal("incorrect omission billing or grade", r, err, s.calls)
 		}
