@@ -1,0 +1,114 @@
+{
+  "inputs": "bdec4a63043f7fe86c427c5419296531ff0e4f0bb8c4379012821afb4c8753c6",
+  "options": {
+    "policy": "responses:deepseek-flash",
+    "thinking": "high",
+    "max_steps": 2,
+    "max_repeat": 1,
+    "max_tokens": 4096,
+    "task_budget": 20000,
+    "concurrency": 1,
+    "heldout_split": "repair-transfer",
+    "mentor_thinking": "high",
+    "mentor_max_tokens": 3072,
+    "mentor_timeout_sec": 120,
+    "domain": "",
+    "split": "repair-learn",
+    "round": 0,
+    "rounds": 8,
+    "k": 1,
+    "limit": 220000,
+    "mentor": "responses:deepseek-flash"
+  },
+  "calls": {
+    "check-1": {
+      "ID": "check-1",
+      "Text": "{\"id\":11,\"expected\":[1,2,3,4,5],\"reason\":\"该注记将查找时排除已检位置的边界更新泛化到递归排序，可能丢失中点元素，违反输出须包含全部元素。\",\"note\":\"仅用于有序查找：先确认终止条件，空输入或单元素直接返回，按中点比较后缩界并排除已检位置，再核查相邻端点与边界更新；划分排序不得排除元素。\"}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 783,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 2838,
+        "reasoning": 2740
+      },
+      "Failed": false,
+      "digest": "44dabe8bdfa4f344fba4a43d6c24e7bc82b978b876099742462dfca76385d0bb"
+    },
+    "check-2": {
+      "ID": "check-2",
+      "Text": "",
+      "Stop": "max_tokens",
+      "Usage": {
+        "uncached_input": 781,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 3072,
+        "reasoning": 3072
+      },
+      "Failed": false,
+      "digest": "2ec39c5da4356d4f7d98df0878f9556f6e3c94bce7015713c332f0713ee56b7b"
+    },
+    "check-3": {
+      "ID": "check-3",
+      "Text": "",
+      "Stop": "max_tokens",
+      "Usage": {
+        "uncached_input": 249,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 3072,
+        "reasoning": 3072
+      },
+      "Failed": false,
+      "digest": "a9e0e1a77388699a468134c9c67c67474ae6ebb5f1a874f3cc39cf6bbcbf39dd"
+    },
+    "check-4": {
+      "ID": "check-4",
+      "Text": "{\"id\":5,\"expected\":0,\"reason\":\"契约允许起止相同的空区间，其和为零；笔记排除空区间，导致全负输入返回负值而非零。\",\"note\":\"遍历时在累计值转负后重置并更新全局极值；允许空区间参与比较，覆盖全负及单元素边界，避免遗漏空区间零和。\"}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 347,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 844,
+        "reasoning": 765
+      },
+      "Failed": false,
+      "digest": "e8bff48f8dc9239a26893d1fdfbc9a23ac94bdc914868f7bc500130d4ebb2f36"
+    }
+  },
+  "report": {
+    "sources": {
+      "1": [
+        "find_in_sorted",
+        "mergesort"
+      ],
+      "2": [
+        "quicksort",
+        "kth"
+      ],
+      "3": [
+        "pascal"
+      ],
+      "4": [
+        "max_sublist_sum"
+      ]
+    },
+    "status": {
+      "1": "prediction_verified",
+      "2": "invalid",
+      "3": "invalid",
+      "4": "prediction_verified"
+    },
+    "tokens": 11986,
+    "units": 41464.0,
+    "prior": {
+      "tokens": 30221,
+      "units": 86431.8,
+      "requests": 24,
+      "reads": 0
+    },
+    "combined_tokens": 42207
+  }
+}

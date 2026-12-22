@@ -1,0 +1,674 @@
+{
+  "inputs": "bdec4a63043f7fe86c427c5419296531ff0e4f0bb8c4379012821afb4c8753c6",
+  "options": {
+    "policy": "responses:deepseek-flash",
+    "thinking": "high",
+    "max_steps": 2,
+    "max_repeat": 1,
+    "max_tokens": 4096,
+    "task_budget": 20000,
+    "concurrency": 1,
+    "heldout_split": "repair-transfer",
+    "mentor_thinking": "high",
+    "mentor_max_tokens": 3072,
+    "mentor_timeout_sec": 120,
+    "domain": "",
+    "split": "repair-learn",
+    "round": 0,
+    "rounds": 8,
+    "k": 1,
+    "limit": 220000,
+    "mentor": "responses:deepseek-flash"
+  },
+  "calls": {
+    "learn-find_in_sorted": {
+      "ID": "learn-find_in_sorted",
+      "Text": "{\"line\":9,\"code\":\"return binsearch(mid + 1, end)\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 298,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 142,
+        "reasoning": 118
+      },
+      "Failed": false,
+      "digest": "eb8b63c7755249c833ff9065727556d308c6e7075957aef69cc226af9dcc38e7"
+    },
+    "review-find_in_sorted": {
+      "ID": "review-find_in_sorted",
+      "Text": "{\"fix\":null,\"slot\":1,\"note\":\"递归缩小区间时，先追踪相邻端点与中点的分支走向，重点核查端点差一且目标落在区间外，更新边界须排除已检位置。\"}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 434,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 800,
+        "reasoning": 752
+      },
+      "Failed": false,
+      "digest": "c49c4b9c79add85aa55e328d8ae714aea2633c45547c6e99e8449bf1754779a4"
+    },
+    "learn-quicksort": {
+      "ID": "learn-quicksort",
+      "Text": "{\"line\":7,\"code\":\"greater = quicksort([x for x in arr[1:] if x >= pivot])\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 253,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 950,
+        "reasoning": 918
+      },
+      "Failed": false,
+      "digest": "8db136d56bd6a5aa32b477c4eb36a7c2cf0f14c66b6096a91f45ffcc38e72ef3"
+    },
+    "review-quicksort": {
+      "ID": "review-quicksort",
+      "Text": "{\"fix\":null,\"slot\":2,\"note\":\"划分时先核对等于枢轴的元素归属：每层仅保留一个枢轴，其余相等元素须进入一侧递归，并禁止把枢轴本身留入子区间，防止相等元素丢失或区间不缩小。\"}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 465,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 837,
+        "reasoning": 778
+      },
+      "Failed": false,
+      "digest": "14f77d9fdfe55e59a1058a1c49dbf4746ef605ba620e9783c8d3f811b5d4c9a2"
+    },
+    "learn-pascal": {
+      "ID": "learn-pascal",
+      "Text": "{\"line\":5,\"code\":\"for c in range(0, r + 1):\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 280,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 602,
+        "reasoning": 577
+      },
+      "Failed": false,
+      "digest": "2849a91bd22a71e8da049ecf4a3456aacba18cc9ae1b2b56e606a07c0019ca02"
+    },
+    "review-pascal": {
+      "ID": "review-pascal",
+      "Text": "{\"fix\":null,\"slot\":3,\"note\":\"按层构造等和序列时，先追踪循环上界与输出长度；若每层需保留两端边界，终点应覆盖新增位置，并验证最小合法输入。\"}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 537,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 348,
+        "reasoning": 298
+      },
+      "Failed": false,
+      "digest": "cc8ae19d3bc6d935aae7c9898c171ba4c37e81c64db3e4b907042da45af89157"
+    },
+    "learn-max_sublist_sum": {
+      "ID": "learn-max_sublist_sum",
+      "Text": "{\"line\":6,\"code\":\"max_ending_here = max(0, max_ending_here + x)\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 293,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 485,
+        "reasoning": 454
+      },
+      "Failed": false,
+      "digest": "209036375b9c9e28ae657194e8e33d0b9b325aaf474ed4d9b6c1ed89cb655a9d"
+    },
+    "review-max_sublist_sum": {
+      "ID": "review-max_sublist_sum",
+      "Text": "{\"fix\":null,\"slot\":4,\"note\":\"遍历求连续区间极值时，追踪累计值转负后的重置时机与全局极值更新次序；验证全为负及单元素边界，避免把空区间计入。\"}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 557,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 463,
+        "reasoning": 413
+      },
+      "Failed": false,
+      "digest": "0c6b577afe2fc60ff6a79242386b00dc86c37c02ec8eebb204e65d0fba7b52b6"
+    },
+    "learn-mergesort": {
+      "ID": "learn-mergesort",
+      "Text": "{\"line\":16,\"code\":\"if len(arr) <= 1:\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 343,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 490,
+        "reasoning": 469
+      },
+      "Failed": false,
+      "digest": "90c36d3dbe34b3c87cb5fc99122fe7dd68ea9b733af45ce0bdd6602966924c25"
+    },
+    "review-mergesort": {
+      "ID": "review-mergesort",
+      "Text": "{\"fix\":null,\"slot\":1,\"note\":\"递归缩小时先确认终止条件再按中点切分，追踪空输入与单元素不再自递归，并核查相邻端点及边界更新是否排除已检位置。\"}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 613,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 754,
+        "reasoning": 705
+      },
+      "Failed": false,
+      "digest": "40215751096bb6b084ee0b606090d589419f530901170066260db9b136485f69"
+    },
+    "learn-lcs_length": {
+      "ID": "learn-lcs_length",
+      "Text": "{\"line\":9,\"code\":\"dp[i, j] = dp[i - 1, j - 1] + 1\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 442,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 277,
+        "reasoning": 244
+      },
+      "Failed": false,
+      "digest": "ed94d2be31bec4b63915f0254fda3cd143b844562a722b3935567542328d8b3a"
+    },
+    "review-lcs_length": {
+      "ID": "review-lcs_length",
+      "Text": "{\"fix\":null,\"slot\":0,\"note\":\"\"}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 573,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 917,
+        "reasoning": 903
+      },
+      "Failed": false,
+      "digest": "efb06a94cb55d57b44b03896f7849dc59c4d249af9e68a1649a94741ddb3ff00"
+    },
+    "learn-kth": {
+      "ID": "learn-kth",
+      "Text": "{\"line\":12,\"code\":\"return kth(above, k - num_lessoreq)\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 333,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 2514,
+        "reasoning": 2487
+      },
+      "Failed": false,
+      "digest": "500be2a3cda765753807404fd447009d38d655f3b5b37fd8d323f16ac0843ffd"
+    },
+    "review-kth": {
+      "ID": "review-kth",
+      "Text": "{\"fix\":null,\"slot\":2,\"note\":\"分区递归时追踪枢轴与相等元素的归属及相对秩：较小侧索引不变，较大侧须扣除含枢轴的前缀数；验证全等与最小输入，防止漏值或越界。\"}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 597,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 444,
+        "reasoning": 387
+      },
+      "Failed": false,
+      "digest": "b81d440ce68a0365c11905414e14e3a39aaf1ce4daa9091e965d2dd605e6f926"
+    },
+    "learn-knapsack": {
+      "ID": "learn-knapsack",
+      "Text": "{\"line\":11,\"code\":\"if weight <= j:\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 588,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 373,
+        "reasoning": 355
+      },
+      "Failed": false,
+      "digest": "6aa887af9d44f2aaaa374f931f91f00e9cfa577dea5a1a363d66801b4f715f3c"
+    },
+    "review-knapsack": {
+      "ID": "review-knapsack",
+      "Text": "{\"fix\":null,\"slot\":0,\"note\":\"\"}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 717,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 1602,
+        "reasoning": 1588
+      },
+      "Failed": false,
+      "digest": "e458bc00aac3b3b60f359067f26019d1e98bc61f845d0677722698765fb5bbbe"
+    },
+    "none-find_first_in_sorted": {
+      "ID": "none-find_first_in_sorted",
+      "Text": "{\"line\":5,\"code\":\"while lo < hi:\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 311,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 1549,
+        "reasoning": 1531
+      },
+      "Failed": false,
+      "digest": "f7e353746d86ec3884806b0217b924b5511e495afde11bc828bdca10eba8bc81"
+    },
+    "learned-find_first_in_sorted": {
+      "ID": "learned-find_first_in_sorted",
+      "Text": "{\"line\":5,\"code\":\"while lo < hi:\",\"used\":1}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 349,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 1064,
+        "reasoning": 1046
+      },
+      "Failed": false,
+      "digest": "977a7610dbf2702f58950465754ea154740bd476d77b73d4b658853d1a97cc67"
+    },
+    "learned-next_permutation": {
+      "ID": "learned-next_permutation",
+      "Text": "{\"line\":5,\"code\":\"if perm[j] > perm[i]:\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 363,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 180,
+        "reasoning": 159
+      },
+      "Failed": false,
+      "digest": "d8bdef349e0cba39a252e4650df9bd1557117b6c9f1c78f115bcf7e1a269e743"
+    },
+    "none-next_permutation": {
+      "ID": "none-next_permutation",
+      "Text": "{\"line\":5,\"code\":\"if perm[j] > perm[i]:\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 325,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 163,
+        "reasoning": 142
+      },
+      "Failed": false,
+      "digest": "ab136c8460646013b7cd54b91ac26308da1ad4c7aca2c53370e671d000adf329"
+    },
+    "none-lis": {
+      "ID": "none-lis",
+      "Text": "{\"line\":13,\"code\":\"longest = max(longest, length + 1)\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 315,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 1415,
+        "reasoning": 1390
+      },
+      "Failed": false,
+      "digest": "4bd1f758a7228274b93f0b6adadc6f62c1fbc2d5124ea105d5be81780e43187d"
+    },
+    "learned-lis": {
+      "ID": "learned-lis",
+      "Text": "{\"line\":13,\"code\":\"longest = max(longest, length + 1)\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 353,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 1232,
+        "reasoning": 1207
+      },
+      "Failed": false,
+      "digest": "6d30ed68a45965877bb0534e29fbf8dc552c41fa0057a66b9fdc7d0ab4059750"
+    },
+    "learned-next_palindrome": {
+      "ID": "learned-next_palindrome",
+      "Text": "{\"line\":15,\"code\":\"return [1] + (len(digit_list) - 1) * [0] + [1]\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 443,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 760,
+        "reasoning": 724
+      },
+      "Failed": false,
+      "digest": "230a9297c8e664210b36c0f1cd843d58e3340b4edf34126c76e0b8984afe52b9"
+    },
+    "none-next_palindrome": {
+      "ID": "none-next_palindrome",
+      "Text": "{\"line\":15,\"code\":\"return [1] + (len(digit_list) - 1) * [0] + [1]\",\"used\":0}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 405,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 649,
+        "reasoning": 613
+      },
+      "Failed": false,
+      "digest": "743538b244b6eb387b757434c0eb3e1248af4d3832d09b034bd4ef96a2dbf9e2"
+    }
+  },
+  "report": {
+    "rounds": [
+      {
+        "name": "find_in_sorted",
+        "edit": {
+          "line": 9,
+          "code": "return binsearch(mid + 1, end)",
+          "used": 0
+        },
+        "first": {
+          "passed": true,
+          "total": 7,
+          "failed": 0
+        },
+        "used": 0,
+        "tokens": 440,
+        "passed": true,
+        "notes": {
+          "1": "递归缩小区间时，先追踪相邻端点与中点的分支走向，重点核查端点差一且目标落在区间外，更新边界须排除已检位置。"
+        }
+      },
+      {
+        "name": "quicksort",
+        "edit": {
+          "line": 7,
+          "code": "greater = quicksort([x for x in arr[1:] if x >= pivot])",
+          "used": 0
+        },
+        "first": {
+          "passed": true,
+          "total": 13,
+          "failed": 0
+        },
+        "used": 0,
+        "tokens": 1203,
+        "passed": true,
+        "notes": {
+          "1": "递归缩小区间时，先追踪相邻端点与中点的分支走向，重点核查端点差一且目标落在区间外，更新边界须排除已检位置。",
+          "2": "划分时先核对等于枢轴的元素归属：每层仅保留一个枢轴，其余相等元素须进入一侧递归，并禁止把枢轴本身留入子区间，防止相等元素丢失或区间不缩小。"
+        }
+      },
+      {
+        "name": "pascal",
+        "edit": {
+          "line": 5,
+          "code": "for c in range(0, r + 1):",
+          "used": 0
+        },
+        "first": {
+          "passed": true,
+          "total": 5,
+          "failed": 0
+        },
+        "used": 0,
+        "tokens": 1010,
+        "passed": true,
+        "notes": {
+          "1": "递归缩小区间时，先追踪相邻端点与中点的分支走向，重点核查端点差一且目标落在区间外，更新边界须排除已检位置。",
+          "2": "划分时先核对等于枢轴的元素归属：每层仅保留一个枢轴，其余相等元素须进入一侧递归，并禁止把枢轴本身留入子区间，防止相等元素丢失或区间不缩小。",
+          "3": "按层构造等和序列时，先追踪循环上界与输出长度；若每层需保留两端边界，终点应覆盖新增位置，并验证最小合法输入。"
+        }
+      },
+      {
+        "name": "max_sublist_sum",
+        "edit": {
+          "line": 6,
+          "code": "max_ending_here = max(0, max_ending_here + x)",
+          "used": 0
+        },
+        "first": {
+          "passed": true,
+          "total": 6,
+          "failed": 0
+        },
+        "used": 0,
+        "tokens": 906,
+        "passed": true,
+        "notes": {
+          "1": "递归缩小区间时，先追踪相邻端点与中点的分支走向，重点核查端点差一且目标落在区间外，更新边界须排除已检位置。",
+          "2": "划分时先核对等于枢轴的元素归属：每层仅保留一个枢轴，其余相等元素须进入一侧递归，并禁止把枢轴本身留入子区间，防止相等元素丢失或区间不缩小。",
+          "3": "按层构造等和序列时，先追踪循环上界与输出长度；若每层需保留两端边界，终点应覆盖新增位置，并验证最小合法输入。",
+          "4": "遍历求连续区间极值时，追踪累计值转负后的重置时机与全局极值更新次序；验证全为负及单元素边界，避免把空区间计入。"
+        }
+      },
+      {
+        "name": "mergesort",
+        "edit": {
+          "line": 16,
+          "code": "if len(arr) <= 1:",
+          "used": 0
+        },
+        "first": {
+          "passed": true,
+          "total": 14,
+          "failed": 0
+        },
+        "used": 0,
+        "tokens": 961,
+        "passed": true,
+        "notes": {
+          "1": "递归缩小时先确认终止条件再按中点切分，追踪空输入与单元素不再自递归，并核查相邻端点及边界更新是否排除已检位置。",
+          "2": "划分时先核对等于枢轴的元素归属：每层仅保留一个枢轴，其余相等元素须进入一侧递归，并禁止把枢轴本身留入子区间，防止相等元素丢失或区间不缩小。",
+          "3": "按层构造等和序列时，先追踪循环上界与输出长度；若每层需保留两端边界，终点应覆盖新增位置，并验证最小合法输入。",
+          "4": "遍历求连续区间极值时，追踪累计值转负后的重置时机与全局极值更新次序；验证全为负及单元素边界，避免把空区间计入。"
+        }
+      },
+      {
+        "name": "lcs_length",
+        "edit": {
+          "line": 9,
+          "code": "dp[i, j] = dp[i - 1, j - 1] + 1",
+          "used": 0
+        },
+        "first": {
+          "passed": true,
+          "total": 9,
+          "failed": 0
+        },
+        "used": 0,
+        "tokens": 719,
+        "passed": true,
+        "notes": {
+          "1": "递归缩小时先确认终止条件再按中点切分，追踪空输入与单元素不再自递归，并核查相邻端点及边界更新是否排除已检位置。",
+          "2": "划分时先核对等于枢轴的元素归属：每层仅保留一个枢轴，其余相等元素须进入一侧递归，并禁止把枢轴本身留入子区间，防止相等元素丢失或区间不缩小。",
+          "3": "按层构造等和序列时，先追踪循环上界与输出长度；若每层需保留两端边界，终点应覆盖新增位置，并验证最小合法输入。",
+          "4": "遍历求连续区间极值时，追踪累计值转负后的重置时机与全局极值更新次序；验证全为负及单元素边界，避免把空区间计入。"
+        }
+      },
+      {
+        "name": "kth",
+        "edit": {
+          "line": 12,
+          "code": "return kth(above, k - num_lessoreq)",
+          "used": 0
+        },
+        "first": {
+          "passed": true,
+          "total": 7,
+          "failed": 0
+        },
+        "used": 0,
+        "tokens": 2975,
+        "passed": true,
+        "notes": {
+          "1": "递归缩小时先确认终止条件再按中点切分，追踪空输入与单元素不再自递归，并核查相邻端点及边界更新是否排除已检位置。",
+          "2": "分区递归时追踪枢轴与相等元素的归属及相对秩：较小侧索引不变，较大侧须扣除含枢轴的前缀数；验证全等与最小输入，防止漏值或越界。",
+          "3": "按层构造等和序列时，先追踪循环上界与输出长度；若每层需保留两端边界，终点应覆盖新增位置，并验证最小合法输入。",
+          "4": "遍历求连续区间极值时，追踪累计值转负后的重置时机与全局极值更新次序；验证全为负及单元素边界，避免把空区间计入。"
+        }
+      },
+      {
+        "name": "knapsack",
+        "edit": {
+          "line": 11,
+          "code": "if weight <= j:",
+          "used": 0
+        },
+        "first": {
+          "passed": true,
+          "total": 9,
+          "failed": 0
+        },
+        "used": 0,
+        "tokens": 961,
+        "passed": true,
+        "notes": {
+          "1": "递归缩小时先确认终止条件再按中点切分，追踪空输入与单元素不再自递归，并核查相邻端点及边界更新是否排除已检位置。",
+          "2": "分区递归时追踪枢轴与相等元素的归属及相对秩：较小侧索引不变，较大侧须扣除含枢轴的前缀数；验证全等与最小输入，防止漏值或越界。",
+          "3": "按层构造等和序列时，先追踪循环上界与输出长度；若每层需保留两端边界，终点应覆盖新增位置，并验证最小合法输入。",
+          "4": "遍历求连续区间极值时，追踪累计值转负后的重置时机与全局极值更新次序；验证全为负及单元素边界，避免把空区间计入。"
+        }
+      }
+    ],
+    "pairs": [
+      {
+        "none": {
+          "name": "find_first_in_sorted",
+          "edit": {
+            "line": 5,
+            "code": "while lo < hi:",
+            "used": 0
+          },
+          "first": {
+            "passed": true,
+            "total": 7,
+            "failed": 0
+          },
+          "used": 0,
+          "tokens": 1860
+        },
+        "learned": {
+          "name": "find_first_in_sorted",
+          "edit": {
+            "line": 5,
+            "code": "while lo < hi:",
+            "used": 1
+          },
+          "first": {
+            "passed": true,
+            "total": 7,
+            "failed": 0
+          },
+          "used": 1,
+          "tokens": 1541
+        }
+      },
+      {
+        "learned": {
+          "name": "next_permutation",
+          "edit": {
+            "line": 5,
+            "code": "if perm[j] > perm[i]:",
+            "used": 0
+          },
+          "first": {
+            "passed": true,
+            "total": 8,
+            "failed": 0
+          },
+          "used": 0,
+          "tokens": 671
+        },
+        "none": {
+          "name": "next_permutation",
+          "edit": {
+            "line": 5,
+            "code": "if perm[j] > perm[i]:",
+            "used": 0
+          },
+          "first": {
+            "passed": true,
+            "total": 8,
+            "failed": 0
+          },
+          "used": 0,
+          "tokens": 488
+        }
+      },
+      {
+        "none": {
+          "name": "lis",
+          "edit": {
+            "line": 13,
+            "code": "longest = max(longest, length + 1)",
+            "used": 0
+          },
+          "first": {
+            "passed": true,
+            "total": 12,
+            "failed": 0
+          },
+          "used": 0,
+          "tokens": 1730
+        },
+        "learned": {
+          "name": "lis",
+          "edit": {
+            "line": 13,
+            "code": "longest = max(longest, length + 1)",
+            "used": 0
+          },
+          "first": {
+            "passed": true,
+            "total": 12,
+            "failed": 0
+          },
+          "used": 0,
+          "tokens": 1713
+        }
+      },
+      {
+        "learned": {
+          "name": "next_palindrome",
+          "edit": {
+            "line": 15,
+            "code": "return [1] + (len(digit_list) - 1) * [0] + [1]",
+            "used": 0
+          },
+          "first": {
+            "passed": true,
+            "total": 5,
+            "failed": 0
+          },
+          "used": 0,
+          "tokens": 1331
+        },
+        "none": {
+          "name": "next_palindrome",
+          "edit": {
+            "line": 15,
+            "code": "return [1] + (len(digit_list) - 1) * [0] + [1]",
+            "used": 0
+          },
+          "first": {
+            "passed": true,
+            "total": 5,
+            "failed": 0
+          },
+          "used": 0,
+          "tokens": 1054
+        }
+      }
+    ],
+    "tokens": 30221,
+    "units": 86431.8,
+    "prior": {
+      "tokens": 0,
+      "units": 0.0,
+      "requests": 0,
+      "reads": 0
+    },
+    "combined_tokens": 30221
+  }
+}

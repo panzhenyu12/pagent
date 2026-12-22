@@ -1,0 +1,18 @@
+{
+  "policy": "auto",
+  "thinking": "high",
+  "mentor": "policy",
+  "mentor_thinking": "high",
+  "mentor_max_tokens": 3072,
+  "mentor_timeout_sec": 120,
+  "split": "repair-agent",
+  "heldout_split": "repair-transfer",
+  "k": 1,
+  "concurrency": 1,
+  "max_steps": 9,
+  "max_repeat": 3,
+  "max_tokens": 4096,
+  "task_budget": 45000,
+  "rounds": 1,
+  "limit": 45000
+}

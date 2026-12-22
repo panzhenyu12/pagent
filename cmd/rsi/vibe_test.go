@@ -37,3 +37,34 @@ func TestVibeRejectsUnsafeTrialName(t *testing.T) {
 		}
 	}
 }
+
+func TestTrialMemoryIsOptionalAndLocal(t *testing.T) {
+	var trial, another trialMemory
+	save := trial.tool()
+	ctx := context.Background()
+	if save.Name != "save_experience" || len(trial.snapshot()) != 0 {
+		t.Fatal("unexpected initial state")
+	}
+	for _, bad := range []string{`{}`, `{"note":" "}`, `{"note":"` + strings.Repeat("x", 4097) + `"}`} {
+		if _, err := save.Handler(ctx, json.RawMessage(bad)); err == nil {
+			t.Fatal("invalid note accepted")
+		}
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	note := json.RawMessage(`{"note":"Boundary check"}`)
+	if _, err := save.Handler(canceled, note); err == nil {
+		t.Fatal("accepted after cancel")
+	}
+	if _, err := save.Handler(ctx, note); err != nil {
+		t.Fatal(err)
+	}
+	saved := trial.snapshot()
+	if len(saved) != 1 || saved[0] != "Boundary check" || len(another.snapshot()) != 0 {
+		t.Fatal("trial memory leak")
+	}
+	saved[0] = "modified"
+	if trial.snapshot()[0] != "Boundary check" {
+		t.Fatal("mutable snapshot")
+	}
+}

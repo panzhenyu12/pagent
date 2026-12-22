@@ -1,0 +1,105 @@
+{
+  "prompt": "问题：solution.py 中的 levenshtein(source, target) 计算两个字符串之间的最小单字符编辑次数时，结果有误，部分输入耗时过长。\n通过标准：保持函数接口，插入、删除、替换一个字符各计一次。修改后的 solution.py 在 Python 3.12 单核环境下须通过全部 7 组验收用例，每组在 0.5 秒内返回正确结果。",
+  "options": {
+    "policy": "responses:deepseek-flash",
+    "thinking": "high",
+    "max_steps": 9,
+    "max_repeat": 3,
+    "max_tokens": 4096,
+    "task_budget": 45000,
+    "concurrency": 1,
+    "heldout_split": "repair-transfer",
+    "mentor_thinking": "high",
+    "mentor_max_tokens": 3072,
+    "mentor_timeout_sec": 120,
+    "domain": "",
+    "split": "repair-agent",
+    "round": 0,
+    "rounds": 1,
+    "k": 1,
+    "limit": 45000,
+    "mentor": "responses:deepseek-flash"
+  },
+  "shell": 4,
+  "tokens": 15938,
+  "units": 18464.6,
+  "solution": "def levenshtein(source, target):\n    if source == target:\n        return 0\n    if not source:\n        return len(target)\n    if not target:\n        return len(source)\n\n    # Strip common prefix and suffix; they never need editing.\n    start = 0\n    limit = min(len(source), len(target))\n    while start < limit and source[start] == target[start]:\n        start += 1\n    source = source[start:]\n    target = target[start:]\n\n    end_s = len(source)\n    end_t = len(target)\n    while end_s > 0 and end_t > 0 and source[end_s - 1] == target[end_t - 1]:\n        end_s -= 1\n        end_t -= 1\n    source = source[:end_s]\n    target = target[:end_t]\n\n    if not source:\n        return len(target)\n    if not target:\n        return len(source)\n\n    # Myers' bit-parallel algorithm. Use the shorter string as the pattern.\n    if len(target) > len(source):\n        source, target = target, source\n    m = len(target)\n    mask = (1 << m) - 1\n    high_bit = 1 << (m - 1)\n\n    peq = {}\n    for i, ch in enumerate(target):\n        peq[ch] = peq.get(ch, 0) | (1 << i)\n\n    pv = mask\n    mv = 0\n    score = m  # distance between empty prefix of source and target\n\n    for ch in source:\n        eq = peq.get(ch, 0)\n        xv = eq | mv\n        xh = (((eq & pv) + pv) ^ pv) | eq\n        ph = mv | (~(xh | pv) & mask)\n        mh = pv & xh\n        if ph & high_bit:\n            score += 1\n        if mh & high_bit:\n            score -= 1\n        ph = ((ph << 1) | 1) & mask\n        mh = (mh << 1) & mask\n        pv = (mh | (~(xv | ph) & mask)) & mask\n        mv = ph & xv\n\n    return score\n\n\n\"\"\"\nLevenshtein Distance\n\n\nCalculates the Levenshtein distance between two strings.  The Levenshtein distance is defined as the minimum amount of single-character edits (either removing a character, adding a character, or changing a character) necessary to transform a source string into a target string.\n\nInput:\n    source: The string you begin with.\n    target: The string to transform into.\n\nOutput:\n    The Levenshtein distance between the source and target.\n\nExample:\n    electron can be transformed into neutron by removing the e, turning the l into n, and turning the c into u.\n    >>> levenshtein(electron, neutron)\n    3\n\"\"\"\n",
+  "experience": [],
+  "failed": false,
+  "guard": false,
+  "harness": "4f890ad7",
+  "steps": 5,
+  "usage": {
+    "uncached_input": 1963,
+    "cache_read": 10368,
+    "cache_write": 0,
+    "output": 3607,
+    "reasoning": 1043
+  },
+  "before": {
+    "total": 7,
+    "failed": 6,
+    "example": {
+      "args": [
+        "electron",
+        "neutron"
+      ],
+      "expected": 3,
+      "actual": "8"
+    }
+  },
+  "score": {
+    "total": 7,
+    "failed": 0
+  },
+  "activity": [
+    {
+      "available": [
+        "save_experience",
+        "shell"
+      ],
+      "thinking": "high",
+      "called": [
+        "shell"
+      ]
+    },
+    {
+      "available": [
+        "save_experience",
+        "shell"
+      ],
+      "thinking": "high",
+      "called": [
+        "shell"
+      ]
+    },
+    {
+      "available": [
+        "save_experience",
+        "shell"
+      ],
+      "thinking": "high",
+      "called": [
+        "shell"
+      ]
+    },
+    {
+      "available": [
+        "save_experience",
+        "shell"
+      ],
+      "thinking": "high",
+      "called": [
+        "shell"
+      ]
+    },
+    {
+      "available": [
+        "save_experience",
+        "shell"
+      ],
+      "thinking": "high",
+      "called": []
+    }
+  ]
+}

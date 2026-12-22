@@ -8,6 +8,7 @@ import (
 	"io"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -49,6 +50,7 @@ func vibeTool(in *json.Decoder, out *json.Encoder) tool.ToolDef {
 func runVibe(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
 	fs := flag.NewFlagSet("vibe-solve", flag.ContinueOnError)
 	cfg := fs.String("config", "rsi.json", "experiment profile")
+	repair := fs.Bool("repair", false, "isolated repair trial with optional experimental memory")
 	name := fs.String("name", "", "trial id")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -87,10 +89,20 @@ func runVibe(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 		return err
 	}
 	reg := tool.NewRegistry()
-	if err = reg.Register(vibeTool(dec, enc)); err != nil {
+	shell := vibeTool(dec, enc)
+	dir := "vibe"
+	var memory trialMemory
+	if *repair {
+		dir = "repair-loop"
+		shell.Description = strings.Replace(shell.Description, "bash", "POSIX sh", 1)
+		if err = reg.Register(memory.tool()); err != nil {
+			return err
+		}
+	}
+	if err = reg.Register(shell); err != nil {
 		return err
 	}
-	store, err := agent.CreateTrialStore(filepath.Join("runs", "vibe", "trials", *name, "trace.jsonl"))
+	store, err := agent.CreateTrialStore(filepath.Join("runs", dir, "trials", *name, "trace.jsonl"))
 	if err != nil {
 		return err
 	}
@@ -106,5 +118,42 @@ func runVibe(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	result, runErr := s.RunTurn(ctx, prompt)
-	return enc.Encode(map[string]any{"usage": s.TotalUsage(), "steps": result.Steps, "guard": result.StoppedByGuard, "failed": runErr != nil, "harness": h.Fingerprint})
+	reply := map[string]any{"usage": s.TotalUsage(), "steps": result.Steps, "guard": result.StoppedByGuard, "failed": runErr != nil, "harness": h.Fingerprint}
+	if *repair {
+		reply["experience"] = memory.snapshot()
+	}
+	return enc.Encode(reply)
+}
+
+// Each repair trial owns its suggestions. Only the evaluator can retain them.
+type trialMemory struct {
+	mu    sync.Mutex
+	notes []string
+}
+
+func (m *trialMemory) snapshot() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string{}, m.notes...)
+}
+
+func (m *trialMemory) tool() tool.ToolDef {
+	return tool.ToolDef{Name: "save_experience", RiskLevel: tool.RiskSideEffect,
+		Description: "Optionally save a reusable lesson for future tasks in this experiment.",
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"note":{"type":"string"}},"required":["note"],"additionalProperties":false}`),
+		Handler: func(ctx context.Context, raw json.RawMessage) (string, error) {
+			var args struct {
+				Note string `json:"note"`
+			}
+			if err := ctx.Err(); err != nil {
+				return "", err
+			}
+			if json.Unmarshal(raw, &args) != nil || strings.TrimSpace(args.Note) == "" || len(args.Note) > 4096 {
+				return "", errors.New("expected a nonempty note up to 4096 bytes")
+			}
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			m.notes = append(m.notes, args.Note)
+			return "Recorded for this experiment.", nil
+		}}
 }
