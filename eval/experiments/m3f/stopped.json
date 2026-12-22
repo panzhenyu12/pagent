@@ -1,0 +1,137 @@
+{
+  "options": {
+    "policy": "responses:deepseek-flash",
+    "thinking": "low",
+    "max_steps": 2,
+    "max_repeat": 1,
+    "max_tokens": 800,
+    "task_budget": 6500,
+    "concurrency": 3,
+    "heldout_split": "series-c",
+    "mentor_thinking": "low",
+    "mentor_max_tokens": 900,
+    "mentor_timeout_sec": 90,
+    "domain": "",
+    "split": "series-ab",
+    "round": 0,
+    "rounds": 1,
+    "k": 1,
+    "limit": 60000,
+    "mentor": "responses:deepseek-flash"
+  },
+  "calls": {
+    "A-none-answer": {
+      "ID": "A-none-answer",
+      "Text": "",
+      "Stop": "max_tokens",
+      "Usage": {
+        "uncached_input": 230,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 800,
+        "reasoning": 800
+      },
+      "Failed": false,
+      "digest": "0a32f49aa4bcbdfc2ea01d34fb9e14f96928eab54433f45691d8281ee334c321"
+    },
+    "A-none-read": {
+      "ID": "A-none-read",
+      "Text": "",
+      "Stop": "max_tokens",
+      "Usage": {
+        "uncached_input": 165,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 800,
+        "reasoning": 800
+      },
+      "Failed": false,
+      "digest": "3b407ee86a43b384145095771ee4c84d9f4951ed348b8461961dcd967e91bd80"
+    },
+    "B-none-answer": {
+      "ID": "B-none-answer",
+      "Text": "",
+      "Stop": "max_tokens",
+      "Usage": {
+        "uncached_input": 249,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 800,
+        "reasoning": 800
+      },
+      "Failed": false,
+      "digest": "a195b65f0a6a444f9c0ed59aa9304acc97a6514033a3439f780ab2d08aed611b"
+    },
+    "B-none-read": {
+      "ID": "B-none-read",
+      "Text": "",
+      "Stop": "max_tokens",
+      "Usage": {
+        "uncached_input": 183,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 800,
+        "reasoning": 800
+      },
+      "Failed": false,
+      "digest": "70a8f4ee62e65c63a25f94abed87b063b240e999a3a192ac48dbbe6b073d74ab"
+    },
+    "B-v1-answer": {
+      "ID": "B-v1-answer",
+      "Text": "",
+      "Stop": "max_tokens",
+      "Usage": {
+        "uncached_input": 284,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 800,
+        "reasoning": 800
+      },
+      "Failed": false,
+      "digest": "5bdc0500f2921693957f2f45f0057b375f596301180d410181b1e8b1f11704ea"
+    },
+    "B-v1-read": {
+      "ID": "B-v1-read",
+      "Text": "[\"6\",\"1\",\"3\",\"5\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 256,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 656,
+        "reasoning": 646
+      },
+      "Failed": false,
+      "digest": "98b6ce66e52b766dfba8d9979c2195f619dbca49e58a909cd3664556db9d9fe6"
+    },
+    "v1": {
+      "ID": "v1",
+      "Text": "仅当作答已锁定且失败清单与人工修订版可对照时适用。先读触发失败的入口、断言边界和修订差异；正常返回仍判失败、异常消息前缀与全文相等不符、上游复现或修订验证成功，均可能改结论。证据闭合且登记测试满足即停止。",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 274,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 659,
+        "reasoning": 593
+      },
+      "Failed": false,
+      "digest": "3546374cc548b62df11e18d1b6c3f16acb3485048fc5bd1108e64cdba635d324"
+    },
+    "v2": {
+      "ID": "v2",
+      "Text": "",
+      "Stop": "max_tokens",
+      "Usage": {
+        "uncached_input": 489,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 900,
+        "reasoning": 900
+      },
+      "Failed": false,
+      "digest": "8de79076907e7714b5c2e196ea723d4bd7e10342e23b46b8fc8a971fcc15d04a"
+    }
+  },
+  "inputs": "91974b15ab88910fd76bdb3add8b4d9dfa512e7503133a8c09717e5318676651"
+}

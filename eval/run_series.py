@@ -104,7 +104,11 @@ def usage(receipts):
 class Session:
     def __init__(self,live):
         self.cfg = load(PANEL)
-        self.ledger = Ledger("m3f-first","bin/rsi",str(CONFIG)) if live else None
+        self.stopped = load(BASE/"stopped.json")
+        prior = self.stopped["calls"]
+        check(not any(k.startswith("C-") for k in prior),"holdout already opened")
+        self.spent = usage(prior.values())["tokens"]
+        self.ledger = Ledger("m3f-compact","bin/rsi",str(CONFIG)) if live else None
         self.saved = None if live else load(TRACE)
         self.opts = self.ledger.opts if live else self.saved["options"]
         self.calls = {}
@@ -124,7 +128,7 @@ class Session:
             # before dispatch. The provider usage receipt is authoritative.
             reserve = sum(len(t.encode())+128+self.opts["mentor_max_tokens" if m else "max_tokens"]
                           for _,t,m in jobs)
-            check(usage(self.calls.values())["tokens"]+reserve<=self.cfg["token_limit"],"reserve")
+            check(self.spent+usage(self.calls.values())["tokens"]+reserve<=self.cfg["token_limit"],"reserve")
             receipts = self.ledger.batch(jobs)
         else:
             receipts = [self.saved["calls"][key] for key,_,_ in jobs]
@@ -134,10 +138,16 @@ class Session:
                   r["digest"]==digest(str(mentor)+text),"request drift")
             self.calls[key] = r
             responses[key] = r["Text"]
-        check(usage(self.calls.values())["tokens"]<=self.cfg["token_limit"],"token cap")
+        check(self.spent+usage(self.calls.values())["tokens"]<=self.cfg["token_limit"],"token cap")
         return responses
 
     def finish(self,report):
+        report["prior"] = usage(self.stopped["calls"].values())
+        report["prior"]["requests"] = len(self.stopped["calls"])
+        report["prior"]["reads"] = sum(
+            retrieve(load(DECK)["ABC".index(k[0])],r["Text"],self.cfg["max_reads"])["reads"]
+            for k,r in self.stopped["calls"].items() if k.endswith("-read"))
+        report["combined_tokens"] = self.spent+report["tokens"]
         payload = dict(inputs=self.pin,options=self.opts,calls=self.calls,report=report)
         if self.ledger:
             dest = self.ledger.directory/"receipts.json"
@@ -156,6 +166,7 @@ def experiment(session):
         # All prompts for a stage are fixed together. No sibling response in context.
         reads = session.batch([(key+"-read",choose(task,notes[arm],limit),False)
                                for arm,key in keys.items()])
+        check(any(t.strip() for t in reads.values()),"no usable selections; stop before spending more")
         traces = {k:retrieve(task,reads[k+"-read"],limit) for k in keys.values()}
         finals = session.batch([(key+"-answer",answer(task,notes[arm],traces[key]["pages"]),False)
                                 for arm,key in keys.items()])
