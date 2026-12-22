@@ -626,10 +626,10 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, p
 	s.mu.Lock()
 	s.totalUsage = s.totalUsage.Add(resp.Usage)
 	s.turnSteps = append(s.turnSteps, resp.Usage)
-	s.mu.Unlock()
 	if inTokens := resp.Usage.TotalInput(); inTokens > 0 {
 		s.lastInputTokens = inTokens
 	}
+	s.mu.Unlock()
 	stepDur := time.Since(stepStart)
 	trace := stepTrace(stepNo, phase, p, req, resp, guard.cfg.Weights, stepDur.Milliseconds())
 	if s.store != nil && s.store.trial {
@@ -656,6 +656,12 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, p
 }
 
 func (s *Session) shouldAutoCompact() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.shouldAutoCompactLocked()
+}
+
+func (s *Session) shouldAutoCompactLocked() bool {
 	if s.compactionCfg.MaxContextTokens <= 0 || s.lastInputTokens <= 0 {
 		return false
 	}

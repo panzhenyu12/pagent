@@ -114,7 +114,7 @@ func (p *skillPages) restoreTargets(changes []Change) (string, error) {
 	var b strings.Builder
 	for _, c := range changes {
 		for _, line := range []string{c.Target, c.Also} {
-			if p.includes(line) || len(p.seen) >= maxPageRequests*2 {
+			if p.includes(line) || len(p.seen) >= 1+maxPageRequests*2 {
 				continue
 			}
 			for i, part := range p.parts {

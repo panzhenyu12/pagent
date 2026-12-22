@@ -141,7 +141,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	var priorPages string
 	if prior := opts.Recheck; prior != nil {
 		stamp, ok := loaded[prior.SkillName]
-		if prior.Blocked == "" || len(prior.Changes) == 0 || prior.SkillName != opts.Target || !ok || prior.sourceHash != stamp.skill || prior.sourceHistory != stamp.history {
+		if !prior.CanRetry() || prior.SkillName != opts.Target || !ok || prior.sourceHash != stamp.skill || prior.sourceHistory != stamp.history {
 			return nil, usage, fmt.Errorf("learn: cannot recheck a changed or missing target")
 		}
 		priorPages, err = stamp.pages.restoreTargets(prior.Changes)
@@ -201,13 +201,35 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 					text = "Original user notes:\n" + notes + "\n" + text
 				}
 				req := base
+				if mode == Independent {
+					req.SystemPrompt = ""
+				}
 				req.Messages = append(base.Messages[:len(base.Messages):len(base.Messages)], provider.NewUserMessage(text))
 				resp, err := p.Complete(ctx, req)
 				usage = usage.Add(resp.Usage)
-				if err != nil || len(resp.ToolCalls) > 0 || resp.StopReason == provider.StopToolUse || resp.StopReason == provider.StopMaxTokens {
+				var warning string
+				switch {
+				case err != nil:
+					warning = "provider request failed"
+				case resp.StopReason == provider.StopMaxTokens:
+					err = ErrTruncated
+					warning = "output limit reached"
+				case len(resp.ToolCalls) > 0 || resp.StopReason == provider.StopToolUse:
+					warning = "unexpected tool call"
+				default:
+					if fixes := decodeRepairs(resp.Text); fixes != nil {
+						return fixes, nil
+					}
+					warning = "invalid repair response"
+				}
+				if len(partial.Changes) > 0 {
+					prop.Warnings = append(prop.Warnings, "Evidence review incomplete: "+warning+". Kept previously verified edits.")
 					return nil, nil
 				}
-				return decodeRepairs(resp.Text), nil
+				if err == nil {
+					err = errors.New(warning)
+				}
+				return nil, fmt.Errorf("learn: evidence review: %w", err)
 			}
 			if err := prop.prepareMerge(old, loaded[prop.SkillName], history, notes, opts, repair); err != nil {
 				return nil, usage, err

@@ -34,7 +34,8 @@ type Day struct {
 }
 
 type Counts struct {
-	Days map[string]Day `json:"days"`
+	Rated []string       `json:"rated,omitempty"`
+	Days  map[string]Day `json:"days"`
 	// Bounded hashed query features, learned only after positive user feedback.
 	Cues                                                    [][]string `json:"cues,omitempty"`
 	Suggested, Requested, Read, Partial, Revisited, Adopted int
@@ -200,6 +201,12 @@ func cueMatch(query, known []string) bool {
 }
 
 func (f *Feedback) Vote(u skill.Use, verdict, query string) error {
+	return f.VoteOnce(u, verdict, query, "")
+}
+
+// VoteOnce guards against voting again on a restored session, under the
+// same lock as the counters. Only store bounded hashes, never the query.
+func (f *Feedback) VoteOnce(u skill.Use, verdict, query, digest string) error {
 	s, ok := f.catalog.Get(u.Name)
 	if !ok || u.Version == "" || u.Version != currentRevision(s) {
 		return fmt.Errorf("no matching use of the current revision")
@@ -212,8 +219,17 @@ func (f *Feedback) Vote(u skill.Use, verdict, query string) error {
 	default:
 		return fmt.Errorf("expected helpful, misleading, stale or irrelevant")
 	}
-	return f.update(func(all counters) {
+	duplicate := false
+	err := f.update(func(all counters) {
 		c := all[key(u)]
+		if digest != "" {
+			if slices.Contains(c.Rated, digest) {
+				duplicate = true
+				return
+			}
+			c.Rated = append(c.Rated, digest)
+			c.Rated = c.Rated[max(0, len(c.Rated)-128):]
+		}
 		today := time.Now().UTC().Format(time.DateOnly)
 		if c.Days == nil {
 			c.Days = map[string]Day{}
@@ -240,6 +256,10 @@ func (f *Feedback) Vote(u skill.Use, verdict, query string) error {
 		c.Days[today] = d
 		all[key(u)] = c
 	})
+	if duplicate {
+		return fmt.Errorf("turn already rated")
+	}
+	return err
 }
 
 func (c Counts) Status() string {

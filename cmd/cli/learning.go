@@ -72,7 +72,8 @@ func (l *learningController) job(ctx context.Context, snap agent.LearningSnapsho
 	if l.catalog != nil {
 		existing = l.catalog.List()
 	}
-	return l.reviewJob(ctx, snap, existing, learn.Review{Mode: mode, Automatic: automatic, Target: target, Focus: l.focus, Guidance: guidance})
+	ref, _ := l.sess.LastRecordedTurn()
+	return l.reviewJob(ctx, snap, existing, learn.Review{Turn: ref, Mode: mode, Automatic: automatic, Target: target, Focus: l.focus, Guidance: guidance})
 }
 
 func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningSnapshot, existing []skill.Skill, record learn.Review) func() learnResult {
@@ -143,7 +144,7 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 				record.State = "conflict"
 			}
 		}
-		if record.Candidate != nil || record.State == "skipped" {
+		if record.State == "pending" || record.State == "skipped" {
 			record.Guidance, record.Focus = "", ""
 		}
 		l.reviewMu.Lock()
@@ -251,7 +252,10 @@ func (l *learningController) command(ctx context.Context, args, root, cases stri
 		}
 	}
 	job, err := l.manual(ctx, args)
-	return job, "Learning dismissed.", err
+	if job == nil && err == nil {
+		return nil, "Learning dismissed.", nil
+	}
+	return job, "", err
 }
 
 // review consumes the existing proposal without a second provider request.

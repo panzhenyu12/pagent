@@ -42,7 +42,7 @@ func patchProposal(t *testing.T, root string, mode Mode, auto bool, changes ...C
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(Proposal{Action: "merge", SkillName: "trace", Changes: changes})
-	p := &stubProvider{reply: "<learn_meta>" + string(raw) + "</learn_meta><learn_markdown></learn_markdown><learn_case>{}</learn_case>"}
+	p := &stubProvider{replies: []string{"<learn_meta>" + string(raw) + "</learn_meta><learn_markdown></learn_markdown><learn_case>{}</learn_case>", `{"repairs":[]}`}}
 	req := provider.TurnRequest{Messages: []provider.Message{
 		provider.NewUserMessage("investigate trace"),
 		provider.NewToolResultsMessage([]provider.ToolResult{{ToolName: "logs", Content: proof + "; local workers use UTC; a retry may arrive late"}}),

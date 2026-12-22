@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
@@ -15,6 +16,7 @@ import (
 // session log. Never persist incomplete model output or raw provider errors.
 type Review struct {
 	State                   string
+	Turn                    agent.TurnRef
 	Mode                    Mode
 	Automatic               bool
 	Target, Focus, Guidance string
@@ -33,6 +35,7 @@ type reviewDisk struct {
 	Hash, History                           [sha256.Size]byte
 	Notes                                   []ChangeNote
 	Checks                                  []Check
+	Retryable                               *bool
 	OriginalLines, NewLines, Added, Removed int
 	Diff                                    []string
 }
@@ -98,6 +101,7 @@ func (f *ReviewFile) Load() (*Review, error) {
 			return nil, invalid
 		}
 		p.Checks = d.Checks
+		p.retryable = d.Retryable
 		p.Blocked, p.source, p.header, p.sourcePath = d.Blocked, d.Source, d.Header, d.Path
 		p.sourceHash, p.sourceHistory, p.prepared, p.notes = d.Hash, d.History, p.Action == "merge", d.Notes
 		p.ExistingLines, p.NewLines, p.LinesAdded, p.LinesRemoved, p.DiffPreview = d.OriginalLines, d.NewLines, d.Added, d.Removed, d.Diff
@@ -130,6 +134,7 @@ func (f *ReviewFile) Save(r *Review) error {
 		}
 		d.Candidate = &candidate
 		d.Checks = p.Checks
+		d.Retryable = p.retryable
 		d.Blocked, d.Source, d.Header, d.Path = p.Blocked, p.source, p.header, p.sourcePath
 		d.Hash, d.History, d.Notes = p.sourceHash, p.sourceHistory, p.notes
 		d.OriginalLines, d.NewLines, d.Added, d.Removed, d.Diff = p.ExistingLines, p.NewLines, p.LinesAdded, p.LinesRemoved, p.DiffPreview

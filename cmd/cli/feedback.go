@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/curation"
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
@@ -152,16 +153,30 @@ func (l *learningController) rate(ctx context.Context, fields []string) (func() 
 	if snap.LastTurn >= len(snap.Request.Messages) {
 		return nil, "", fmt.Errorf("no current user turn")
 	}
-	if err := l.feedback.Vote(use, verdict, snap.Request.Messages[snap.LastTurn].Content); err != nil {
+	ref, _ := l.sess.LastRecordedTurn()
+	if err := l.feedback.VoteOnce(use, verdict, snap.Request.Messages[snap.LastTurn].Content, ref.Digest); err != nil {
 		return nil, "", err
 	}
 	delete(l.recent, name)
 	msg := fmt.Sprintf("Recorded %s · %s@%s", verdict, name, use.Version)
+	if l.reviewRoot != "" && verdict != "irrelevant" {
+		kind := curation.Negative
+		if verdict == "helpful" {
+			kind = curation.Helpful
+		}
+		if err := curation.Append(l.reviewRoot, l.workspace, l.sess.ID(), ref, kind, name, use.Version, verdict, strings.Join(fields[3:], " ")); err != nil {
+			msg += " · curation warning: " + err.Error()
+		}
+	}
 	if verdict != "stale" && verdict != "misleading" {
 		return nil, msg, nil
 	}
 	// An older unreviewed proposal for this skill may predate the correction.
-	if l.ready != nil && l.ready.SkillName == name {
+	saved, err := l.storedReview()
+	if err != nil {
+		return nil, msg, err
+	}
+	if l.ready != nil && l.ready.SkillName == name || saved != nil && saved.Candidate != nil && saved.Candidate.SkillName == name {
 		if err := l.forgetReview(); err != nil {
 			return nil, msg, err
 		}
@@ -183,7 +198,39 @@ func (l *learningController) rate(ctx context.Context, fields []string) (func() 
 		} else if r != nil && r.State != "skipped" {
 			return nil, msg + " · " + l.status(r), nil
 		}
-		return l.job(ctx, snap, l.mode(), strings.Join(fields[3:], " "), false, name), "", nil
+		return l.job(ctx, snap, l.mode(), strings.Join(fields[3:], " "), false, name), msg, nil
 	}
 	return nil, msg + " · use /learn with a verified observation to revise", nil
+}
+
+func (l *learningController) restoreRecent() {
+	if l == nil || l.feedback == nil {
+		return
+	}
+	_, uses := l.sess.LastRecordedTurn()
+	l.recent = make(map[string]skill.Use)
+	for _, u := range uses {
+		if u.Version != "" {
+			l.recent[u.Name] = u
+		}
+	}
+}
+
+func (l *learningController) tagApplied(p *learn.Proposal, result *learn.ApplyResult) error {
+	if l == nil || l.reviewRoot == "" || (p.Action != "create" && p.Action != "merge") {
+		return nil
+	}
+	r, err := l.storedReview()
+	if err != nil {
+		return err
+	}
+	if r == nil || r.State != "pending" || r.Candidate == nil || r.Candidate.SkillName != p.SkillName || r.Candidate.MarkdownBody != p.MarkdownBody {
+		return fmt.Errorf("no matching checkpoint")
+	}
+	// Never use the newest turn to label a delayed review. For an older
+	// checkpoint only use the live reference if the entire snapshot matches.
+	if r.Turn.Seq == 0 && l.sess.LearningSnapshot().Digest() == r.Digest {
+		r.Turn, _ = l.sess.LastRecordedTurn()
+	}
+	return curation.Append(l.reviewRoot, l.workspace, l.sess.ID(), r.Turn, curation.Positive, p.SkillName, result.Revision, "", "")
 }

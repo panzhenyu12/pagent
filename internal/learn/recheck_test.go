@@ -1,7 +1,9 @@
 package learn
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -108,7 +110,7 @@ func TestRecheckSavedConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := &stubProvider{reply: `{"repairs":[{"id":1,"text":"- Track stable jobs.","scope":"queue","reason":"retry changes attempt ID","quote":"a single job emitted two attempt IDs"}]}`}
+	stub := &stubProvider{reply: "```json\n" + `{"repairs":[{"id":1,"text":"- Track stable jobs.","scope":"queue","reason":"retry changes attempt ID","quote":"a single job emitted two attempt IDs"}]}` + "\n```"}
 	opts := ReviewOptions{Recheck: saved.Candidate, Target: "trace"}
 	req := provider.TurnRequest{Messages: []provider.Message{provider.NewUserMessage(proof)}}
 	p, _, err := DistillWithOptions(t.Context(), stub, req, skills, "", Context, opts)
@@ -121,5 +123,75 @@ func TestRecheckSavedConflict(t *testing.T) {
 	}
 	if _, _, err := DistillWithOptions(t.Context(), stub, req, skills, "", Context, opts); err == nil || len(stub.reqs) != 1 {
 		t.Fatal("sent a stale recheck")
+	}
+}
+
+type failedRepair struct {
+	*stubProvider
+	failure error
+}
+
+func (p *failedRepair) Complete(_ context.Context, r provider.TurnRequest) (provider.TurnResponse, error) {
+	p.reqs = append(p.reqs, r)
+	if len(p.reqs) == 1 && p.reply != "" {
+		return provider.TurnResponse{Text: p.reply}, nil
+	}
+	return provider.TurnResponse{StopReason: provider.StopMaxTokens}, p.failure
+}
+
+func TestRepairFailureAndEligibility(t *testing.T) {
+	root := t.TempDir()
+	saveVersion(t, root, "", initial(), 1)
+	skills, err := skill.Discover(".", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsupported := correction
+	unsupported.Quote = "wrong quote"
+	rejected := patchProposal(t, root, Context, true, unsupported)
+	if !rejected.CanRetry() {
+		t.Fatal("missing retry")
+	}
+	contested := patchProposal(t, root, Context, true, correction, correction)
+	if contested.CanRetry() {
+		t.Fatal("retry offered for competing edits")
+	}
+	req := provider.TurnRequest{Messages: []provider.Message{provider.NewUserMessage(proof)}}
+	for _, failure := range []error{errors.New("rate limit"), nil} {
+		want := failure
+		if want == nil {
+			want = ErrTruncated
+		}
+		p := &failedRepair{&stubProvider{}, failure}
+		_, _, err = DistillWithOptions(t.Context(), p, req, skills, "", Independent, ReviewOptions{Target: "trace", Recheck: rejected})
+		if !errors.Is(err, want) || len(p.reqs) != 1 || p.reqs[0].SystemPrompt != "" {
+			t.Fatalf("recheck: %v", err)
+		}
+		for _, partial := range []bool{false, true} {
+			edits := []Change{unsupported}
+			if partial {
+				edits = append(edits, Change{Kind: "add", Scope: "queue", Reason: "observed", Text: "- Verify job order.", Quote: proof})
+			}
+			raw, _ := json.Marshal(Proposal{Action: "merge", SkillName: "trace", Changes: edits})
+			p = &failedRepair{&stubProvider{reply: string(raw)}, failure}
+			prop, _, err := DistillWithOptions(t.Context(), p, req, skills, "trace", Context, ReviewOptions{})
+			if !partial && !errors.Is(err, want) {
+				t.Fatalf("lost error: %v", err)
+			}
+			if partial && (err != nil || prop == nil || len(prop.Warnings) == 0 || len(prop.Changes) != 1) {
+				t.Fatalf("partial: %+v %v", prop, err)
+			}
+		}
+	}
+}
+
+func TestRestoreInitialAndAdditionalPages(t *testing.T) {
+	pages := &skillPages{parts: []string{"one", "two", "three", "four", "five", "six"}}
+	var edits []Change
+	for _, part := range pages.parts {
+		edits = append(edits, Change{Target: part})
+	}
+	if _, err := pages.restoreTargets(edits); err != nil || !pages.includes("five") || pages.includes("six") {
+		t.Fatal(err, pages.seen)
 	}
 }

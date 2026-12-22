@@ -144,6 +144,8 @@ func (p *Proposal) reviewBatch(old string, pages *skillPages, history []provider
 		if c.State == "excluded" {
 			p.Summary, p.AbstractCase = "", nil
 			if len(accepted) == 0 {
+				retryable := len(problems) > 0
+				p.retryable = &retryable
 				p.Blocked = "No independently supported changes. " + c.Detail
 				p.Changes = nil
 				for _, edit := range edits {
@@ -158,6 +160,38 @@ func (p *Proposal) reviewBatch(old string, pages *skillPages, history []provider
 	}
 	p.Changes = accepted
 	return nil
+}
+
+// Only a conflict with a repairable operation may schedule another request.
+// Old checkpoints predate the eligibility flag, so revalidate against their
+// frozen body. A page miss may become repairable after restoring its page.
+func (p *Proposal) CanRetry() bool {
+	if p == nil || p.Blocked == "" || len(p.Changes) == 0 {
+		return false
+	}
+	if p.retryable != nil {
+		return *p.retryable
+	}
+	counts := map[string]int{}
+	for _, c := range p.Changes {
+		if c.Target != "" {
+			counts[c.Target]++
+		}
+		if c.Also != "" {
+			counts[c.Also]++
+		}
+	}
+	for _, c := range p.Changes {
+		if counts[c.Target] > 1 || counts[c.Also] > 1 {
+			continue
+		}
+		c.Quote = ""
+		_, _, err := applyChanges(p.MarkdownBody, []Change{c}, nil, "", ReviewOptions{})
+		if eligibleForRepair(c, err) {
+			return true
+		}
+	}
+	return false
 }
 
 func eligibleForRepair(c Change, err error) bool {
@@ -185,7 +219,11 @@ func decodeRepairs(text string) map[int]editRepair {
 	var out struct {
 		Repairs []json.RawMessage `json:"repairs"`
 	}
-	if json.Unmarshal([]byte(strings.TrimSpace(text)), &out) != nil {
+	text = strings.TrimSpace(text)
+	if first, body, ok := strings.Cut(text, "\n"); ok && (strings.TrimSpace(first) == "```" || strings.EqualFold(strings.TrimSpace(first), "```json")) && strings.HasSuffix(body, "```") {
+		text = strings.TrimSpace(strings.TrimSuffix(body, "```"))
+	}
+	if json.Unmarshal([]byte(text), &out) != nil || out.Repairs == nil {
 		return nil
 	}
 	seen := map[int]bool{}

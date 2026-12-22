@@ -319,8 +319,8 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 	s.refreshPrefixLocked()
 	s.history = res.NewHistory
 	s.origins = compactedOrigins(s.origins, res.DroppedCount, len(res.NewHistory))
-	s.mu.Unlock()
 	s.lastInputTokens = 0 // 压缩后重置输入水位估计，等待下次真实响应刷新
+	s.mu.Unlock()
 	if err := s.recordUsage(res.Usage); err != nil {
 		return res, err
 	}
@@ -425,8 +425,8 @@ func (s *Session) Reset() {
 	s.history = nil
 	s.origins = nil
 	s.turnSteps = nil
-	s.mu.Unlock()
 	s.lastInputTokens = 0
+	s.mu.Unlock()
 	s.ResetApprovals()
 	if s.store != nil {
 		_ = s.store.Append(SessionEvent{Type: EventReset, HarnessFingerprint: s.harnessFP})

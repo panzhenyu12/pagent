@@ -1062,6 +1062,9 @@ func (m *tuiModel) startLearn(guidance string) tea.Cmd {
 		m.syncViewport(true)
 		return nil
 	}
+	if text != "" {
+		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: text})
+	}
 	runCmd := func() tea.Msg {
 		defer cancel()
 		r := job()
@@ -1128,6 +1131,9 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 		return m, nil
 	}
 
+	if err := m.cfg.learner.tagApplied(prop, res); err != nil {
+		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Skill saved · curation warning", text: err.Error()})
+	}
 	if err := m.cfg.learner.forgetReview(); err != nil {
 		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Checkpoint cleanup", text: err.Error()})
 	}
@@ -1319,6 +1325,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 		}
 		if switched {
 			m.cfg.learner.clear()
+			m.cfg.learner.restoreRecent()
 			msg += m.cfg.learner.notice()
 			m.blocks = nil
 			m.activeIdx, m.turnBlockStart, m.historyPos = -1, -1, -1

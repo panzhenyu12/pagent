@@ -175,6 +175,7 @@ type StepTrace struct {
 
 // SessionStore 管理单个会话的追加写 JSONL 持久化文件。
 type SessionStore struct {
+	index     turnIndex
 	trial     bool
 	path      string
 	mu        sync.Mutex
@@ -300,6 +301,7 @@ func (s *SessionStore) Append(ev SessionEvent) error {
 	if _, err := s.file.Write(line); err != nil {
 		return fmt.Errorf("write session event: %w", err)
 	}
+	s.index.add(ev, line)
 	if s.emptySize == -1 && ev.Type == EventMeta {
 		s.emptySize = int64(len(line))
 	} else {
@@ -323,9 +325,23 @@ func (s *SessionStore) loadForResume() ([]SessionEvent, uint64, []provider.Norma
 	if s == nil {
 		return nil, 0, nil, nil
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	all, err := LoadAllSessionEvents(s.path)
 	if err != nil {
 		return nil, 0, nil, err
+	}
+	s.index = turnIndex{}
+	// Only the last task can receive a new vote after resume.
+	start := len(all)
+	for start > 0 {
+		start--
+		if IsUserInput(all[start]) || all[start].Type == EventReset {
+			break
+		}
+	}
+	for _, ev := range all[start:] {
+		s.index.add(ev, nil)
 	}
 	// A manual compaction can follow the last turn. Recover its steps
 	// before dropping pre-snapshot events, without replaying their messages.
@@ -372,7 +388,11 @@ func LoadAllSessionEvents(path string) ([]SessionEvent, error) {
 		return nil, fmt.Errorf("open session log %q: %w", path, err)
 	}
 	defer f.Close()
+	return ReadSessionEvents(f)
+}
 
+// ReadSessionEvents decodes a read-only stream without opening a writable store.
+func ReadSessionEvents(f io.Reader) ([]SessionEvent, error) {
 	var events []SessionEvent
 	scanner := bufio.NewScanner(f)
 	// 放宽单行上限到 16MB，snapshot 行可能较大（含完整 history 序列化）

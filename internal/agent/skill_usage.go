@@ -124,6 +124,14 @@ var (
 	skillRevision   = regexp.MustCompile(`^# Revision: ([a-f0-9]{16})(?:\n|$)`)
 )
 
+// SkillArtifactID identifies follow-up pages belonging to a clipped read_skill.
+func SkillArtifactID(content string) string {
+	if m := skillTruncation.FindStringSubmatch(content); m != nil {
+		return m[2]
+	}
+	return ""
+}
+
 type reading struct {
 	use      skill.Use
 	visible  []string

@@ -8,7 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/curation"
 	"github.com/panzhenyu12/pagent/internal/learn"
+	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
@@ -84,5 +87,90 @@ func TestFeedbackAfterDeniedSiblingAndTargetedReview(t *testing.T) {
 	c.clear()
 	if c.recent != nil || c.target != "" {
 		t.Fatal("feedback survived reset")
+	}
+}
+
+func TestRestoredFeedbackLabelsAndInvalidation(t *testing.T) {
+	root := t.TempDir()
+	applied, err := learn.Apply(root, "", &learn.Proposal{Action: "create", SkillName: "example", Description: "Trace a batch", MarkdownBody: "Read the trace."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	skills, err := skill.Discover(".", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog := skill.NewCatalog(skills)
+	feedback, err := learn.NewFeedback(root, root, catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, _ := curation.WorkspaceHash(root)
+	for _, verdict := range []string{"stale", "misleading", "helpful", "irrelevant", "warning"} {
+		t.Run(verdict, func(t *testing.T) {
+			store, id, err := agent.NewDailyStore(filepath.Join(t.TempDir(), "sessions"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := provider.NewUserMessage("inspect a failed batch")
+			a := provider.Message{Role: provider.RoleAssistant, Content: "reviewed"}
+			used := skill.Use{Name: "example", Version: applied.Revision, Read: true}
+			for _, e := range []agent.SessionEvent{{Type: agent.EventMeta, SessionID: id}, {Type: agent.EventMessage, Message: &q, Origin: agent.OriginUser}, {Type: agent.EventMessage, Message: &a}, {Type: agent.EventTurn, Turn: &agent.TurnTrace{Seq: 1, Skills: []skill.Use{used}}}} {
+				if err := store.Append(e); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s, err := agent.NewSession(agent.SessionConfig{Store: store, Provider: &stubProvider{"fixture", "mock"}, Registry: tool.NewRegistry()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			l := &learningController{reviewRoot: root, workspace: root, feedback: feedback, sess: s, catalog: catalog}
+			l.restoreRecent()
+			file, _ := l.reviewFile()
+			if err = file.Save(&learn.Review{State: "pending", Mode: learn.Context, Digest: "fixture", Candidate: &learn.Proposal{Action: "create", SkillName: "example"}}); err != nil {
+				t.Fatal(err)
+			}
+			vote := verdict
+			if verdict == "warning" {
+				vote = "helpful"
+				if err = os.Symlink(store.Path(), filepath.Join(root, ".curation", hash, id+".jsonl")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			args := []string{"--feedback", "example", vote, "private note"}
+			job, msg, err := l.rate(t.Context(), args)
+			if err != nil || job != nil {
+				t.Fatal(msg, err)
+			}
+			if verdict == "warning" {
+				if !strings.Contains(msg, "curation warning") {
+					t.Fatal(msg)
+				}
+				return
+			}
+			pending, err := file.Load()
+			negative := vote == "stale" || vote == "misleading"
+			if err != nil || (pending == nil) != negative {
+				t.Fatal(pending, err)
+			}
+			labels, err := curation.Load(root, hash, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if verdict == "irrelevant" {
+				if len(labels) != 0 {
+					t.Fatal(labels)
+				}
+				return
+			}
+			if len(labels) != 1 || labels[0].Verdict != vote || labels[0].SkillVersion != used.Version || labels[0].NoteHash == "" || (labels[0].Kind == curation.Negative) != negative {
+				t.Fatal(labels)
+			}
+			l.restoreRecent()
+			if _, _, err := l.rate(t.Context(), args); err == nil {
+				t.Fatal("double counted vote")
+			}
+		})
 	}
 }

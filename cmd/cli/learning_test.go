@@ -11,6 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/curation"
 	"github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/provider"
@@ -36,12 +37,21 @@ func (p *learningProvider) Complete(ctx context.Context, req provider.TurnReques
 
 func newLearningFixture(t *testing.T) (*learningController, *learningProvider, agent.TurnResult) {
 	t.Helper()
+	return learningFixture(t, nil)
+}
+
+func learningFixture(t *testing.T, store *agent.SessionStore) (*learningController, *learningProvider, agent.TurnResult) {
+	t.Helper()
 	p := &learningProvider{stubProvider: stubProvider{"mock", "runtime-model"}}
 	reg := tool.NewRegistry()
 	if err := reg.Register(tool.ToolDef{Name: "logs", InputSchema: json.RawMessage(`{"type":"object"}`), RiskLevel: tool.RiskReadOnly, Handler: func(context.Context, json.RawMessage) (string, error) { return "tool evidence", nil }}); err != nil {
 		t.Fatal(err)
 	}
-	s, err := agent.NewSession(agent.SessionConfig{SystemPrompt: "steady prefix", Provider: p, Registry: reg, ThinkingLevel: provider.ThinkingMedium, MaxOutputTokens: 7062})
+	var id string
+	if store != nil {
+		id = strings.TrimSuffix(filepath.Base(store.Path()), ".jsonl")
+	}
+	s, err := agent.NewSession(agent.SessionConfig{ID: id, Store: store, SystemPrompt: "steady prefix", Provider: p, Registry: reg, ThinkingLevel: provider.ThinkingMedium, MaxOutputTokens: 7062})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,8 +66,13 @@ func newLearningFixture(t *testing.T) (*learningController, *learningProvider, a
 }
 
 func TestM3gBackgroundProposalAndReview(t *testing.T) {
-	c, p, turn := newLearningFixture(t)
+	store, id, err := agent.NewDailyStore(filepath.Join(t.TempDir(), "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, p, turn := learningFixture(t, store)
 	root := t.TempDir()
+	c.reviewRoot, c.workspace = filepath.Join(root, "personal"), root
 	m := newTUIModel(tuiConfig{rootCtx: t.Context(), sess: c.sess, learner: c, rootDir: root, learnSkillsDir: filepath.Join(root, "personal"), learnedCasesDir: filepath.Join(root, "cases"), skillCatalog: c.catalog, basePrompt: "steady prefix"})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 110, Height: 30})
 	history := c.sess.History()
@@ -90,6 +105,11 @@ func TestM3gBackgroundProposalAndReview(t *testing.T) {
 	updated, _ = updated.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
 	if _, err := os.Stat(filepath.Join(root, "personal/job-trace/SKILL.md")); err != nil {
 		t.Fatal(err)
+	}
+	hash, _ := curation.WorkspaceHash(root)
+	labels, err := curation.Load(c.reviewRoot, hash, id)
+	if err != nil || len(labels) != 1 || labels[0].Kind != curation.Positive || labels[0].TurnStart != 1 || labels[0].SkillVersion == "" {
+		t.Fatalf("missing applied label: %+v %v", labels, err)
 	}
 	if _, ok := c.catalog.Get("job-trace"); !ok || len(p.requests) != 3 || c.sess.TotalUsage().Output != 60 {
 		t.Fatal("proposal replay was billed or not installed")

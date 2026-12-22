@@ -406,6 +406,7 @@ func main() {
 	learner := &learningController{feedback: feedback, cfg: lc, sess: sess, catalog: skillCatalog}
 	if store != nil {
 		learner.reviewRoot, learner.workspace = learnSkillsDir, *rootDir
+		learner.restoreRecent()
 		if picker != nil {
 			learner.sessionsDir = picker.dir
 		}
@@ -556,6 +557,7 @@ func handleCommand(
 		msg, switched, err := picker.command(sess, fields[1:])
 		if switched {
 			learner.clear()
+			learner.restoreRecent()
 			msg += learner.notice()
 		}
 		if err != nil {
@@ -614,6 +616,9 @@ func handleCommand(
 			ui.PrintInfo(info)
 			return false
 		}
+		if info != "" {
+			ui.PrintInfo(info)
+		}
 		r := job()
 		if r.mode != "" {
 			ui.PrintInfo(learnUsage(r))
@@ -646,6 +651,9 @@ func handleCommand(
 		if err != nil {
 			ui.PrintError(fmt.Errorf("save learned skill failed: %w", err))
 			return false
+		}
+		if err := learner.tagApplied(prop, res); err != nil {
+			ui.PrintInfo("Skill saved · curation warning: " + err.Error())
 		}
 		if err := learner.forgetReview(); err != nil {
 			ui.PrintError(err)

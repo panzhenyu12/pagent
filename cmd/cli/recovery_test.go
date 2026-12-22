@@ -11,6 +11,7 @@ import (
 
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
 type limitedProvider struct {
@@ -174,5 +175,68 @@ func TestNewSessionFindsOnlyWorkspaceDrafts(t *testing.T) {
 		if !strings.Contains(line, "/sessions "+id) || strings.Contains(line, other) || strings.Contains(line, "private") || strings.Contains(line, "hidden") {
 			t.Fatal(line)
 		}
+	}
+}
+
+type manualRepairProvider struct {
+	stubProvider
+	n int
+}
+
+func (p *manualRepairProvider) Complete(ctx context.Context, r provider.TurnRequest) (provider.TurnResponse, error) {
+	p.n++
+	text := `{"action":"merge","skill_name":"job-trace","changes":[{"kind":"add","text":"- Check delivery.","scope":"jobs","reason":"ordering","quote":"no proof yet"}]}`
+	switch p.n {
+	case 2:
+		text = `{"repairs":[]}`
+	case 3:
+		return provider.TurnResponse{}, errors.New("temporary failure")
+	case 4:
+		text = `{"repairs":[{"id":1,"text":"- Check delivery.","scope":"jobs","reason":"ordering","quote":"late deliveries observed"}]}`
+	}
+	return provider.TurnResponse{Text: text}, nil
+}
+
+func TestManualNotesSurviveConflictAndFailedRetry(t *testing.T) {
+	c, _, _ := newLearningFixture(t)
+	root := t.TempDir()
+	c.workspace, c.reviewRoot = root, root
+	_, err := learn.Apply(root, "", &learn.Proposal{Action: "create", SkillName: "job-trace", Description: "Job steps", MarkdownBody: "- Check the ID."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	existing, err := skill.Discover(".", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.catalog.Replace(existing)
+	p := &manualRepairProvider{stubProvider: stubProvider{"test", "fixture"}}
+	if err = c.sess.SwitchProvider(p); err != nil {
+		t.Fatal(err)
+	}
+	c.focus = "check timing"
+	notes := "late deliveries observed"
+	r := c.job(t.Context(), c.sess.LearningSnapshot(), learn.Context, notes, false, "job-trace")()
+	if r.err != nil || !r.prop.CanRetry() {
+		t.Fatal(r.err, r.prop)
+	}
+	for i := 0; i < 2; i++ {
+		c.clear()
+		saved, err := c.storedReview()
+		if err != nil || saved == nil || saved.State != "conflict" || saved.Guidance != notes || saved.Focus != "check timing" {
+			t.Fatalf("lost conflict: %+v %v", saved, err)
+		}
+		job, _, err := c.command(t.Context(), "--retry", root, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = job()
+		if i == 0 && (r.err == nil || !strings.Contains(r.err.Error(), "temporary failure")) {
+			t.Fatal("masked provider failure", r.err)
+		}
+	}
+	saved, err := c.storedReview()
+	if err != nil || r.err != nil || saved.State != "pending" || saved.Focus != "" || saved.Guidance != "" || !strings.Contains(saved.Candidate.MarkdownBody, "Check delivery.") || p.n != 4 {
+		t.Fatal(err, r.err, saved)
 	}
 }

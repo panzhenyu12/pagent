@@ -19,5 +19,6 @@ coverage.txt
 .artifacts/
 traces/
 runs/
-curation/
+/curation/
+.curation/
 training_data/

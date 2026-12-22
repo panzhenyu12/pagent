@@ -121,7 +121,7 @@ func (l *learningController) status(r *learn.Review) string {
 		if summary := r.Candidate.CheckSummary(); summary != "" {
 			state += " · " + summary
 		}
-		if r.State == "conflict" && len(r.Candidate.Changes) > 0 {
+		if r.State == "conflict" && r.Candidate.CanRetry() {
 			state += " · /learn --retry"
 		}
 		state += " · /learn --review or /learn --dismiss"
@@ -133,7 +133,7 @@ func (l *learningController) status(r *learn.Review) string {
 }
 
 func (l *learningController) retry(ctx context.Context, r *learn.Review) (func() learnResult, string, error) {
-	conflict := r != nil && r.State == "conflict" && len(r.Candidate.Changes) > 0
+	conflict := r != nil && r.State == "conflict" && r.Candidate.CanRetry()
 	if l.cancel != nil || r == nil || !conflict && (l.ready != nil || r.Candidate != nil) || r.State == "skipped" {
 		return nil, "", fmt.Errorf("no failed learning to retry · /learn --status")
 	}

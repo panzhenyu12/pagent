@@ -19,6 +19,7 @@ type LearningSnapshot struct {
 	Synthetic     map[int]bool
 	BeforeCompact bool
 	RecordUsage   func(provider.NormalizedUsage)
+	store         *SessionStore
 }
 
 func (s *Session) LearningSnapshot() LearningSnapshot {
@@ -46,7 +47,7 @@ func (s *Session) LearningSnapshot() LearningSnapshot {
 		}
 	}
 	p, store := s.provider, s.store
-	return LearningSnapshot{Provider: p, Synthetic: synthetic, Request: req, LastTurn: last, BeforeCompact: s.shouldAutoCompact(),
+	return LearningSnapshot{Provider: p, store: store, Synthetic: synthetic, Request: req, LastTurn: last, BeforeCompact: s.shouldAutoCompactLocked(),
 		RecordUsage: func(u provider.NormalizedUsage) { _ = s.recordUsageFor(p, store, u) },
 	}
 }
@@ -80,11 +81,14 @@ func (s *Session) refreshPrefixLocked() {
 }
 
 func (s *Session) appendSkillUpdates() error {
-	if len(s.skillUpdates) == 0 {
+	s.mu.Lock()
+	updates := s.skillUpdates
+	s.skillUpdates = nil
+	s.mu.Unlock()
+	if len(updates) == 0 {
 		return nil
 	}
-	msg := provider.NewUserMessage("Updated skill index. Use read_skill when relevant.\n" + strings.Join(s.skillUpdates, "\n"))
-	s.skillUpdates = nil
+	msg := provider.NewUserMessage("Updated skill index. Use read_skill when relevant.\n" + strings.Join(updates, "\n"))
 	return s.appendTaggedMessage(msg, messageTag{origin: OriginHook, originSubtype: SubtypeSkillUpdate})
 }
 
@@ -122,8 +126,8 @@ func (s *Session) RetrySnapshot(count int, digest string) (LearningSnapshot, err
 	if match(snap.Request.Messages, snap.Synthetic) {
 		return snap, nil
 	}
-	if s.store != nil {
-		events, err := LoadAllSessionEvents(s.store.Path())
+	if snap.store != nil {
+		events, err := LoadAllSessionEvents(snap.store.Path())
 		if err != nil {
 			return snap, err
 		}

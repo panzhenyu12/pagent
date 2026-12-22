@@ -1,0 +1,85 @@
+package agent
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"hash"
+	"slices"
+
+	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/skill"
+)
+
+// TurnRef identifies a completed turn in the append-only log. Seq never resets
+// on compaction or reset. The digest covers canonical message events, including
+// their origins and tool decisions, never a reconstructed snapshot.
+type TurnRef struct {
+	Seq    uint64
+	Count  int
+	Digest string
+}
+
+type turnIndex struct {
+	sum    hash.Hash
+	count  int
+	last   TurnRef
+	skills []skill.Use
+}
+
+func IsUserInput(e SessionEvent) bool {
+	return e.Type == EventMessage && e.Message != nil && e.Message.Role == provider.RoleUser && (e.Origin == OriginUser || e.Origin == "") && e.OriginSubtype == ""
+}
+
+func (ix *turnIndex) add(e SessionEvent, line []byte) {
+	switch e.Type {
+	case EventReset:
+		*ix = turnIndex{}
+	case EventCompaction:
+		if ix.sum != nil {
+			*ix = turnIndex{}
+		}
+	case EventMessage:
+		if IsUserInput(e) {
+			*ix = turnIndex{sum: sha256.New()}
+		}
+		if ix.sum != nil && e.Message != nil {
+			// Reuse the JSONL bytes that were just written on the hot path.
+			if line != nil {
+				ix.sum.Write(line)
+			} else if json.NewEncoder(ix.sum).Encode(e) != nil {
+				*ix = turnIndex{}
+				return
+			}
+			ix.count++
+		}
+	case EventTurn:
+		if ix.sum == nil || e.Turn == nil || e.Turn.Error != "" {
+			*ix = turnIndex{}
+			return
+		}
+		ix.last = TurnRef{Seq: e.Turn.Seq, Count: ix.count, Digest: hex.EncodeToString(ix.sum.Sum(nil))}
+		ix.skills = slices.Clone(e.Turn.Skills)
+		ix.sum = nil
+	}
+}
+
+// ReferenceTurn uses the same rules for offline verification as the writer.
+func ReferenceTurn(events []SessionEvent) TurnRef {
+	var ix turnIndex
+	for _, e := range events {
+		ix.add(e, nil)
+	}
+	return ix.last
+}
+
+func (s *Session) LastRecordedTurn() (TurnRef, []skill.Use) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.store == nil {
+		return TurnRef{}, nil
+	}
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	return s.store.index.last, slices.Clone(s.store.index.skills)
+}

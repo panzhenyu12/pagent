@@ -75,6 +75,7 @@ type Proposal struct {
 	Checks  []Check  `json:"-"`
 	// Local evidence only, never accepted from model output.
 	notes         []ChangeNote
+	retryable     *bool
 	source        string
 	restore       *restorePlan
 	header        string
@@ -93,6 +94,7 @@ type Proposal struct {
 
 // ApplyResult records the exact local files written after user confirmation.
 type ApplyResult struct {
+	Revision  string
 	SkillPath string
 	CasePath  string
 	Version   int
@@ -664,6 +666,9 @@ func FormatPreview(prop *Proposal, targetSkillPath string) string {
 	}
 	return b.String()
 }
+
+// ContainsSecret shares the learning credential guard with offline exporters.
+func ContainsSecret(text string) bool { return secretRe.MatchString(text) }
 
 func abstractCaseContainsSecret(c *LearnedCase) bool {
 	if c == nil {

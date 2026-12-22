@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -89,6 +90,9 @@ func (p *OpenAIResponsesProvider) Complete(ctx context.Context, req TurnRequest)
 		}
 		resp, err = p.client.Responses.New(ctx, params)
 	}
+	if err != nil && dropUnsupportedReasoning(&params, err) {
+		resp, err = p.client.Responses.New(ctx, params)
+	}
 	// 若中转网关不支持 text.format json_schema，依次降级为 json_object / 普通文本
 	if err != nil && req.JSONSchema != nil && params.Text.Format.OfJSONSchema != nil {
 		params.Text.Format = responses.ResponseFormatTextConfigUnionParam{
@@ -111,6 +115,35 @@ func (p *OpenAIResponsesProvider) Complete(ctx context.Context, req TurnRequest)
 	return parseOpenAIResponsesResponse(p.model, req.SystemPrompt, resp)
 }
 
+// Only relax an explicitly rejected optional parameter. Never retry a
+// network error or a failed stream after emitting deltas.
+func dropUnsupportedReasoning(params *responses.ResponseNewParams, err error) bool {
+	var api *openai.Error
+	if !errors.As(err, &api) || (api.StatusCode != 400 && api.StatusCode != 422) {
+		return false
+	}
+	field := strings.ToLower(api.Param)
+	message := strings.ToLower(api.Message + " " + api.Code)
+	if !strings.Contains(message, "unsupported") && !strings.Contains(message, "not support") && !strings.Contains(message, "unknown") && !strings.Contains(message, "unrecognized") && !strings.Contains(message, "not allowed") {
+		return false
+	}
+	if field == "" {
+		field = message
+	}
+	if strings.Contains(field, "summary") {
+		if params.Reasoning.Summary == "" {
+			return false
+		}
+		params.Reasoning.Summary = ""
+		return true
+	}
+	if !strings.Contains(field, "reasoning") || params.Reasoning.Effort == "" && params.Reasoning.Summary == "" {
+		return false
+	}
+	params.Reasoning = shared.ReasoningParam{}
+	return true
+}
+
 func (p *OpenAIResponsesProvider) completeStreaming(ctx context.Context, params responses.ResponseNewParams, req TurnRequest) (TurnResponse, error) {
 	resp, err := p.runResponsesStream(ctx, params, req)
 	if err != nil && !param.IsOmitted(params.PreviousResponseID) && strings.Contains(err.Error(), "previous_response_id") {
@@ -122,8 +155,7 @@ func (p *OpenAIResponsesProvider) completeStreaming(ctx context.Context, params 
 		}
 		resp, err = p.runResponsesStream(ctx, params, req)
 	}
-	if err != nil && p.model != "deepseek-flash" && (strings.Contains(err.Error(), "reasoning") || strings.Contains(err.Error(), "summary")) {
-		params.Reasoning = shared.ReasoningParam{}
+	for err != nil && dropUnsupportedReasoning(&params, err) {
 		resp, err = p.runResponsesStream(ctx, params, req)
 	}
 	if err != nil && !param.IsOmitted(params.Temperature) && strings.Contains(err.Error(), "temperature") {
