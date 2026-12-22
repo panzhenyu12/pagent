@@ -6,6 +6,8 @@
 
 ## 会话来源
 
+以下是首次扩题时的记录。[第 8 轮复查](../docs/M3b-round-8.md) 新增 `rsi analyze -all-workspaces`，在其他工作区找到一份真实 pagent 会话。两次统计的时间和范围不同。
+
 本机 pagent 默认会话目录没有日常日志，当前工作区 `rsi analyze` 返回 0 个会话。本轮分开使用两种信号。
 
 - pagent 本地三份 `/learn` 案例提供重试归因、关停与过期、提交重放三个主题。由此构造 [focused-v2](focused-v2/) 的六道题。主动保存的案例无法推断日常发生频率。

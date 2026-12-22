@@ -1,0 +1,1122 @@
+{
+  "natural": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "c53792519c6a0e6a1917fd8031af04aa232c006f",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 3,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "name": "origin",
+          "rule": "Trace the reported symptom back to its first causal failure within the same operation, excluding unrelated errors."
+        },
+        {
+          "name": "path",
+          "rule": "Trace the executed branch using the effective configuration and precedence at each decision."
+        },
+        {
+          "name": "proof",
+          "rule": "Require matching verification evidence for the exact target and revision before declaring it fixed."
+        }
+      ],
+      "splits": {
+        "dev-review": [
+          "bridge-origin",
+          "canary-proof",
+          "compiler-origin",
+          "config-dispatch",
+          "merge-proof",
+          "patch-checks",
+          "patch-defaults",
+          "retry-branch"
+        ],
+        "dev-transfer": [
+          "cache-regression",
+          "probe-regression",
+          "queue-flags",
+          "rollback-origin"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "bridge-origin": "0fbbf28c0cdc21bd98a8fbc5ff886cf8829d919c5e63b9f56b80763d4a7b41d4",
+        "cache-regression": "e20271ba9ecd4752d95f9edfb499421ade4757ca032d4b40b6311d153a4d2d2d",
+        "canary-proof": "47c3eda98f6d6719f02c9548736fe6c50409bae6f75c4c457d69b87c8d1c36da",
+        "compiler-origin": "63e0d87ac314dfa2ca9d9ff0be9fc9dec60b72cbafa534e83e475f59cbc5df97",
+        "config-dispatch": "6ac4c376d3e393b93920cba419509c966cf595865383cc27528f0ab2e5bb377e",
+        "merge-proof": "576216bbf96222751c1157986500ba0fc853a0a3c388a13694e58426fd05eab1",
+        "patch-checks": "f3cb7a2dd46b50d798e874f1aa63a4d2f5c4f247b055175dd7d9ce96f1e8d762",
+        "patch-defaults": "f8f2cf7bace280296e926f4a673b0b5bd3d41283a8d38377c74e24debb66067f",
+        "probe-regression": "7f437353f073a6fa3acb171e9f9ac7355673da8f634f152da2800b9f466fc71d",
+        "queue-flags": "5768b1ca1a15610361ab1b35fb32f1fb1e6d45ed47406e8fb02f93dc32bf5a97",
+        "retry-branch": "39ac810ce0cc9afebf3cb14be159dc3c65044631ea40dcdb7c4cfd628ea64970",
+        "rollback-origin": "1cc56cc948e4fb407151fd215ec134cf0d5df699d2c47ad2d8a9a8da61cafa78"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "draft": {
+        "usage": {
+          "uncached_input": 52046,
+          "cache_read": 108672,
+          "cache_write": 0,
+          "output": 81351,
+          "reasoning": 74942
+        },
+        "tokens": 242069,
+        "units": 399184.4
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 110465,
+          "cache_read": 952448,
+          "cache_write": 0,
+          "output": 227764,
+          "reasoning": 210736
+        },
+        "tokens": 1290677,
+        "units": 1212010.6
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "generic": {
+          "pairs": 36,
+          "passed_before": 35,
+          "passed_after": 35,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 242069,
+          "tokens_after": 487572,
+          "units_before": 399184.4,
+          "units_after": 602812.4
+        },
+        "origin": {
+          "pairs": 36,
+          "passed_before": 35,
+          "passed_after": 35,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 242069,
+          "tokens_after": 481329,
+          "units_before": 399184.4,
+          "units_after": 585425.4
+        },
+        "path": {
+          "pairs": 36,
+          "passed_before": 35,
+          "passed_after": 35,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 242069,
+          "tokens_after": 517703,
+          "units_before": 399184.4,
+          "units_after": 618365.2
+        },
+        "proof": {
+          "pairs": 36,
+          "passed_before": 35,
+          "passed_after": 36,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 242069,
+          "tokens_after": 530280,
+          "units_before": 399184.4,
+          "units_after": 602960.8
+        }
+      },
+      "from_generic": {
+        "origin": {
+          "pairs": 36,
+          "passed_before": 35,
+          "passed_after": 35,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 487572,
+          "tokens_after": 481329,
+          "units_before": 602812.4,
+          "units_after": 585425.4
+        },
+        "path": {
+          "pairs": 36,
+          "passed_before": 35,
+          "passed_after": 35,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 487572,
+          "tokens_after": 517703,
+          "units_before": 602812.4,
+          "units_after": 618365.2
+        },
+        "proof": {
+          "pairs": 36,
+          "passed_before": 35,
+          "passed_after": 36,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 487572,
+          "tokens_after": 530280,
+          "units_before": 602812.4,
+          "units_after": 602960.8
+        }
+      }
+    },
+    "preflight_retries": 5,
+    "rows": {
+      "bridge-origin": [
+        {
+          "draft": [1, 3, 1813, 3200, 0, 3299, 3012],
+          "generic": [1, 4, 2037, 8704, 0, 5054, 4652],
+          "origin": [1, 4, 2056, 8704, 0, 4275, 3873],
+          "path": [1, 4, 2051, 8704, 0, 4294, 3892],
+          "proof": [1, 4, 2053, 8704, 0, 4144, 3742]
+        },
+        {
+          "draft": [1, 2, 1828, 1792, 0, 1974, 1728],
+          "origin": [1, 3, 2004, 6144, 0, 2944, 2583],
+          "path": [1, 4, 3279, 10752, 0, 3484, 2987],
+          "proof": [1, 3, 2001, 6144, 0, 2588, 2227],
+          "generic": [1, 5, 2883, 16512, 0, 3580, 2946]
+        },
+        {
+          "draft": [1, 2, 1738, 1792, 0, 2736, 2523],
+          "path": [1, 3, 1968, 6784, 0, 4923, 4595],
+          "proof": [1, 4, 3170, 12160, 0, 3995, 3565],
+          "generic": [1, 4, 3151, 12160, 0, 4046, 3616],
+          "origin": [1, 3, 1973, 6784, 0, 3819, 3491]
+        }
+      ],
+      "canary-proof": [
+        {
+          "draft": [1, 4, 2239, 4992, 0, 2527, 2304],
+          "path": [1, 5, 2495, 10240, 0, 4003, 3767],
+          "proof": [1, 5, 2497, 10240, 0, 3414, 3178],
+          "generic": [1, 5, 2481, 10240, 0, 2911, 2675],
+          "origin": [1, 5, 2500, 10240, 0, 4243, 4007]
+        },
+        {
+          "draft": [1, 4, 2507, 8960, 0, 2788, 2513],
+          "proof": [1, 5, 2700, 14720, 0, 4393, 4105],
+          "generic": [1, 6, 3695, 20736, 0, 3413, 3023],
+          "origin": [1, 5, 2703, 14720, 0, 3564, 3276],
+          "path": [1, 6, 3662, 21248, 0, 3963, 3511]
+        },
+        {
+          "draft": [1, 3, 2787, 4096, 0, 2279, 2094],
+          "generic": [1, 4, 2958, 9728, 0, 3108, 2910],
+          "origin": [1, 4, 2977, 9728, 0, 3221, 3023],
+          "path": [1, 4, 2972, 9728, 0, 4675, 4477],
+          "proof": [1, 4, 2974, 9728, 0, 4466, 4268]
+        }
+      ],
+      "compiler-origin": [
+        {
+          "draft": [1, 2, 1915, 1792, 0, 4409, 4253],
+          "proof": [1, 4, 3353, 16000, 0, 7931, 7615],
+          "generic": [1, 3, 2070, 8704, 0, 5059, 4846],
+          "origin": [1, 4, 3331, 16128, 0, 4874, 4558],
+          "path": [1, 3, 2084, 8704, 0, 5844, 5631]
+        },
+        {
+          "draft": [1, 3, 1890, 3584, 0, 5802, 5560],
+          "generic": [1, 4, 2115, 11776, 0, 7869, 7570],
+          "origin": [1, 5, 3500, 20352, 0, 6462, 6060],
+          "path": [1, 7, 3938, 40704, 0, 8928, 8132],
+          "proof": [1, 5, 3161, 20480, 0, 7589, 7131]
+        },
+        {
+          "draft": [1, 3, 1991, 3456, 0, 6164, 5922],
+          "origin": [1, 5, 3254, 21120, 0, 8188, 7687],
+          "path": [1, 5, 3548, 20992, 0, 7117, 6681],
+          "proof": [1, 5, 3570, 20992, 0, 7175, 6725],
+          "generic": [1, 5, 2665, 20992, 0, 6915, 6442]
+        }
+      ],
+      "config-dispatch": [
+        {
+          "draft": [1, 4, 1553, 5120, 0, 2162, 1841],
+          "generic": [1, 6, 2252, 14336, 0, 3111, 2612],
+          "origin": [1, 5, 1761, 9216, 0, 2746, 2384],
+          "path": [1, 5, 1756, 9216, 0, 2597, 2235],
+          "proof": [1, 5, 1758, 9216, 0, 3068, 2706]
+        },
+        {
+          "draft": [1, 3, 1559, 3456, 0, 4275, 4065],
+          "origin": [1, 4, 1769, 9856, 0, 5611, 5360],
+          "path": [1, 4, 1764, 9856, 0, 5665, 5414],
+          "proof": [1, 4, 1766, 9856, 0, 5158, 4907],
+          "generic": [1, 4, 1750, 9856, 0, 5095, 4844]
+        },
+        {
+          "draft": [1, 3, 1626, 3584, 0, 1634, 1425],
+          "path": [1, 4, 1878, 7296, 0, 2927, 2677],
+          "proof": [1, 4, 1880, 7296, 0, 2949, 2699],
+          "generic": [1, 4, 1864, 7296, 0, 2570, 2320],
+          "origin": [1, 4, 1883, 7296, 0, 3038, 2788]
+        }
+      ],
+      "merge-proof": [
+        {
+          "draft": [1, 3, 2170, 3328, 0, 3328, 3123],
+          "origin": [1, 5, 3921, 15744, 0, 3782, 3408],
+          "path": [1, 5, 3638, 16000, 0, 4556, 4187],
+          "proof": [1, 6, 3810, 23552, 0, 4539, 3976],
+          "generic": [1, 4, 2360, 9344, 0, 4100, 3862]
+        },
+        {
+          "draft": [1, 2, 2131, 1792, 0, 1689, 1586],
+          "path": [1, 3, 2374, 6144, 0, 2782, 2646],
+          "proof": [1, 3, 2376, 6144, 0, 2699, 2563],
+          "generic": [1, 3, 2360, 6144, 0, 2008, 1872],
+          "origin": [1, 3, 2379, 6144, 0, 2634, 2498]
+        },
+        {
+          "draft": [1, 3, 2155, 3328, 0, 1763, 1588],
+          "proof": [1, 4, 2342, 7808, 0, 2513, 2305],
+          "generic": [1, 4, 2326, 7808, 0, 6483, 6275],
+          "origin": [1, 4, 2345, 7808, 0, 2440, 2232],
+          "path": [1, 4, 2340, 7808, 0, 3695, 3487]
+        }
+      ],
+      "patch-checks": [
+        {
+          "draft": [1, 2, 519, 1792, 0, 665, 605],
+          "path": [1, 3, 704, 3584, 0, 1236, 1171],
+          "proof": [1, 4, 1001, 5888, 0, 1010, 872],
+          "generic": [1, 3, 690, 3584, 0, 1005, 940],
+          "origin": [1, 3, 709, 3584, 0, 1236, 1171]
+        },
+        {
+          "draft": [1, 2, 506, 1792, 0, 514, 455],
+          "proof": [1, 3, 658, 3456, 0, 959, 895],
+          "generic": [1, 3, 642, 3456, 0, 823, 759],
+          "origin": [1, 3, 661, 3456, 0, 622, 558],
+          "path": [1, 3, 656, 3456, 0, 1071, 1007]
+        },
+        {
+          "draft": [1, 2, 378, 1920, 0, 628, 569],
+          "generic": [1, 3, 628, 3584, 0, 1149, 1085],
+          "origin": [1, 3, 519, 3712, 0, 1086, 1022],
+          "path": [1, 3, 514, 3712, 0, 954, 890],
+          "proof": [1, 3, 516, 3712, 0, 836, 772]
+        }
+      ],
+      "patch-defaults": [
+        {
+          "draft": [1, 2, 594, 1792, 0, 478, 389],
+          "proof": [1, 3, 760, 3456, 0, 959, 865],
+          "generic": [1, 3, 744, 3456, 0, 793, 699],
+          "origin": [1, 3, 763, 3456, 0, 846, 752],
+          "path": [1, 3, 758, 3456, 0, 776, 682]
+        },
+        {
+          "draft": [1, 2, 600, 1792, 0, 487, 398],
+          "generic": [1, 3, 759, 3456, 0, 620, 526],
+          "origin": [1, 3, 778, 3456, 0, 959, 865],
+          "path": [1, 3, 773, 3456, 0, 717, 623],
+          "proof": [1, 3, 775, 3456, 0, 846, 752]
+        },
+        {
+          "draft": [1, 2, 496, 1792, 0, 617, 540],
+          "origin": [1, 3, 712, 3456, 0, 810, 728],
+          "path": [1, 3, 707, 3456, 0, 1060, 978],
+          "proof": [1, 3, 709, 3456, 0, 1081, 999],
+          "generic": [1, 3, 693, 3456, 0, 763, 681]
+        }
+      ],
+      "retry-branch": [
+        {
+          "draft": [1, 2, 938, 1792, 0, 2038, 1843],
+          "path": [1, 3, 1109, 5376, 0, 3138, 2823],
+          "proof": [1, 3, 1111, 5376, 0, 3129, 2814],
+          "generic": [1, 3, 1095, 5376, 0, 3222, 2907],
+          "origin": [1, 3, 1114, 5376, 0, 2950, 2635]
+        },
+        {
+          "draft": [0, 2, 1190, 1792, 0, 1800, 1588],
+          "proof": [1, 4, 1925, 9216, 0, 3242, 2871],
+          "generic": [0, 3, 1337, 5376, 0, 2507, 2182],
+          "origin": [0, 3, 1356, 5376, 0, 2743, 2418],
+          "path": [0, 3, 1351, 5376, 0, 2776, 2451]
+        },
+        {
+          "draft": [1, 3, 1342, 3584, 0, 2473, 2202],
+          "generic": [1, 4, 1560, 7808, 0, 3768, 3377],
+          "origin": [1, 4, 1579, 7808, 0, 3650, 3259],
+          "path": [1, 4, 1574, 7808, 0, 3848, 3457],
+          "proof": [1, 4, 1576, 7808, 0, 3314, 2923]
+        }
+      ],
+      "cache-regression": [
+        {
+          "draft": [1, 2, 979, 1792, 0, 1383, 1265],
+          "origin": [1, 3, 1158, 4736, 0, 2226, 2096],
+          "path": [1, 3, 1153, 4736, 0, 2341, 2211],
+          "proof": [1, 4, 1796, 7936, 0, 2248, 2050],
+          "generic": [1, 4, 1668, 8576, 0, 2152, 1949]
+        },
+        {
+          "draft": [1, 2, 867, 1792, 0, 1378, 1298],
+          "path": [1, 3, 1084, 4608, 0, 1994, 1902],
+          "proof": [1, 3, 1086, 4608, 0, 1869, 1777],
+          "generic": [1, 3, 1070, 4608, 0, 2036, 1944],
+          "origin": [1, 3, 1089, 4608, 0, 2084, 1992]
+        },
+        {
+          "draft": [1, 2, 861, 1792, 0, 663, 583],
+          "proof": [1, 3, 1005, 3968, 0, 1413, 1321],
+          "generic": [1, 3, 1117, 3840, 0, 1092, 1000],
+          "origin": [1, 3, 1008, 3968, 0, 1639, 1547],
+          "path": [1, 3, 1003, 3968, 0, 899, 807]
+        }
+      ],
+      "probe-regression": [
+        {
+          "draft": [1, 3, 1155, 3456, 0, 794, 673],
+          "generic": [1, 4, 1337, 5888, 0, 1265, 1136],
+          "origin": [1, 4, 1356, 5888, 0, 1219, 1090],
+          "path": [1, 4, 1351, 5888, 0, 1258, 1129],
+          "proof": [1, 4, 1353, 5888, 0, 1182, 1053]
+        },
+        {
+          "draft": [1, 2, 1005, 1792, 0, 642, 564],
+          "origin": [1, 3, 1146, 4096, 0, 1120, 1034],
+          "path": [1, 3, 1141, 4096, 0, 944, 858],
+          "proof": [1, 4, 1978, 6656, 0, 1238, 1016],
+          "generic": [1, 3, 1255, 3968, 0, 1084, 998]
+        },
+        {
+          "draft": [1, 3, 1183, 3456, 0, 812, 674],
+          "path": [1, 4, 1394, 5888, 0, 1448, 1302],
+          "proof": [1, 5, 2221, 8832, 0, 1205, 954],
+          "generic": [1, 5, 2149, 8704, 0, 1388, 1106],
+          "origin": [1, 4, 1399, 5888, 0, 1594, 1448]
+        }
+      ],
+      "queue-flags": [
+        {
+          "draft": [1, 3, 1316, 3456, 0, 1928, 1709],
+          "origin": [1, 4, 1499, 7168, 0, 2811, 2545],
+          "path": [1, 5, 1754, 11264, 0, 2870, 2536],
+          "proof": [1, 4, 1496, 7168, 0, 2979, 2713],
+          "generic": [1, 4, 1480, 7168, 0, 2192, 1926]
+        },
+        {
+          "draft": [1, 3, 799, 3968, 0, 1537, 1318],
+          "path": [1, 4, 970, 7296, 0, 2238, 1972],
+          "proof": [1, 4, 972, 7296, 0, 2592, 2326],
+          "generic": [1, 4, 956, 7296, 0, 2205, 1939],
+          "origin": [1, 4, 975, 7296, 0, 2161, 1895]
+        },
+        {
+          "draft": [1, 3, 1260, 3200, 0, 1316, 1102],
+          "proof": [1, 4, 1467, 6272, 0, 2630, 2369],
+          "generic": [1, 4, 1451, 6272, 0, 2428, 2167],
+          "origin": [1, 4, 1470, 6272, 0, 2404, 2143],
+          "path": [1, 4, 1465, 6272, 0, 2647, 2386]
+        }
+      ],
+      "rollback-origin": [
+        {
+          "draft": [1, 3, 2135, 3456, 0, 4437, 4121],
+          "proof": [1, 5, 2658, 17920, 0, 4845, 4325],
+          "generic": [1, 4, 2344, 10496, 0, 6578, 6224],
+          "origin": [1, 5, 3782, 17920, 0, 5382, 4890],
+          "path": [1, 4, 2358, 10496, 0, 5544, 5190]
+        },
+        {
+          "draft": [1, 3, 2315, 4608, 0, 4882, 4671],
+          "generic": [1, 4, 2464, 12288, 0, 8823, 8574],
+          "origin": [1, 4, 2483, 12288, 0, 6278, 6029],
+          "path": [1, 4, 2478, 12288, 0, 5737, 5488],
+          "proof": [1, 4, 2480, 12288, 0, 5726, 5477]
+        },
+        {
+          "draft": [1, 3, 1706, 3584, 0, 5050, 4838],
+          "origin": [1, 4, 1867, 10880, 0, 9217, 8967],
+          "path": [1, 5, 3098, 18560, 0, 8396, 8008],
+          "proof": [1, 6, 2474, 27008, 0, 6224, 5639],
+          "generic": [1, 4, 1848, 10880, 0, 8231, 7981]
+        }
+      ]
+    },
+    "coverage": {
+      "bridge-origin": [
+        {
+          "draft": [2, 0],
+          "generic": [2, 0],
+          "origin": [2, 0],
+          "path": [2, 0],
+          "proof": [2, 0]
+        },
+        {
+          "draft": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0]
+        },
+        {
+          "draft": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0]
+        }
+      ],
+      "canary-proof": [
+        {
+          "draft": [2, 0],
+          "path": [2, 0],
+          "proof": [2, 0],
+          "generic": [2, 0],
+          "origin": [2, 0]
+        },
+        {
+          "draft": [1, 0],
+          "proof": [1, 0],
+          "generic": [1, 0],
+          "origin": [1, 0],
+          "path": [1, 0]
+        },
+        {
+          "draft": [1, 0],
+          "generic": [1, 0],
+          "origin": [1, 0],
+          "path": [1, 0],
+          "proof": [1, 0]
+        }
+      ],
+      "compiler-origin": [
+        {
+          "draft": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0]
+        },
+        {
+          "draft": [2, 0],
+          "generic": [2, 0],
+          "origin": [2, 0],
+          "path": [4, 0],
+          "proof": [2, 0]
+        },
+        {
+          "draft": [2, 0],
+          "origin": [2, 0],
+          "path": [2, 0],
+          "proof": [2, 0],
+          "generic": [2, 0]
+        }
+      ],
+      "config-dispatch": [
+        {
+          "draft": [3, 0],
+          "generic": [3, 0],
+          "origin": [3, 0],
+          "path": [3, 0],
+          "proof": [3, 0]
+        },
+        {
+          "draft": [2, 0],
+          "origin": [2, 0],
+          "path": [2, 0],
+          "proof": [2, 0],
+          "generic": [2, 0]
+        },
+        {
+          "draft": [2, 0],
+          "path": [2, 0],
+          "proof": [2, 0],
+          "generic": [2, 0],
+          "origin": [2, 0]
+        }
+      ],
+      "merge-proof": [
+        {
+          "draft": [1, 0],
+          "origin": [1, 0],
+          "path": [1, 0],
+          "proof": [1, 0],
+          "generic": [1, 0]
+        },
+        {
+          "draft": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0]
+        },
+        {
+          "draft": [1, 0],
+          "proof": [1, 0],
+          "generic": [1, 0],
+          "origin": [1, 0],
+          "path": [1, 0]
+        }
+      ],
+      "patch-checks": [
+        {
+          "draft": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0]
+        },
+        {
+          "draft": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0]
+        },
+        {
+          "draft": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0]
+        }
+      ],
+      "patch-defaults": [
+        {
+          "draft": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0]
+        },
+        {
+          "draft": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0]
+        },
+        {
+          "draft": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0]
+        }
+      ],
+      "retry-branch": [
+        {
+          "draft": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0]
+        },
+        {
+          "draft": [1, 1],
+          "proof": [1, 0],
+          "generic": [1, 1],
+          "origin": [1, 1],
+          "path": [1, 1]
+        },
+        {
+          "draft": [2, 0],
+          "generic": [2, 0],
+          "origin": [2, 0],
+          "path": [2, 0],
+          "proof": [2, 0]
+        }
+      ],
+      "cache-regression": [
+        {
+          "draft": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0]
+        },
+        {
+          "draft": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0]
+        },
+        {
+          "draft": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0]
+        }
+      ],
+      "probe-regression": [
+        {
+          "draft": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0]
+        },
+        {
+          "draft": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0]
+        },
+        {
+          "draft": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0]
+        }
+      ],
+      "queue-flags": [
+        {
+          "draft": [1, 0],
+          "origin": [1, 0],
+          "path": [1, 0],
+          "proof": [1, 0],
+          "generic": [1, 0]
+        },
+        {
+          "draft": [1, 0],
+          "path": [1, 0],
+          "proof": [1, 0],
+          "generic": [1, 0],
+          "origin": [1, 0]
+        },
+        {
+          "draft": [2, 0],
+          "proof": [2, 0],
+          "generic": [2, 0],
+          "origin": [2, 0],
+          "path": [2, 0]
+        }
+      ],
+      "rollback-origin": [
+        {
+          "draft": [2, 0],
+          "proof": [2, 0],
+          "generic": [2, 0],
+          "origin": [2, 0],
+          "path": [2, 0]
+        },
+        {
+          "draft": [1, 0],
+          "generic": [1, 0],
+          "origin": [1, 0],
+          "path": [1, 0],
+          "proof": [1, 0]
+        },
+        {
+          "draft": [1, 0],
+          "origin": [1, 0],
+          "path": [1, 0],
+          "proof": [1, 0],
+          "generic": [1, 0]
+        }
+      ]
+    }
+  },
+  "omission": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "c53792519c6a0e6a1917fd8031af04aa232c006f",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 1,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "omission_source": "5582d9bbdf5fb74a2ac91e60aa947ad4d242c8794f15f4b20e629441d5704696",
+      "policy": "openai_responses:deepseek-flash",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "name": "origin",
+          "rule": "Trace the reported symptom back to its first causal failure within the same operation, excluding unrelated errors."
+        },
+        {
+          "name": "path",
+          "rule": "Trace the executed branch using the effective configuration and precedence at each decision."
+        },
+        {
+          "name": "proof",
+          "rule": "Require matching verification evidence for the exact target and revision before declaring it fixed."
+        }
+      ],
+      "splits": {
+        "dev-review": [
+          "bridge-origin",
+          "canary-proof",
+          "compiler-origin",
+          "config-dispatch",
+          "merge-proof",
+          "patch-checks",
+          "patch-defaults",
+          "retry-branch"
+        ],
+        "dev-transfer": [
+          "cache-regression",
+          "probe-regression",
+          "queue-flags",
+          "rollback-origin"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "bridge-origin": "0fbbf28c0cdc21bd98a8fbc5ff886cf8829d919c5e63b9f56b80763d4a7b41d4",
+        "cache-regression": "e20271ba9ecd4752d95f9edfb499421ade4757ca032d4b40b6311d153a4d2d2d",
+        "canary-proof": "47c3eda98f6d6719f02c9548736fe6c50409bae6f75c4c457d69b87c8d1c36da",
+        "compiler-origin": "63e0d87ac314dfa2ca9d9ff0be9fc9dec60b72cbafa534e83e475f59cbc5df97",
+        "config-dispatch": "6ac4c376d3e393b93920cba419509c966cf595865383cc27528f0ab2e5bb377e",
+        "merge-proof": "576216bbf96222751c1157986500ba0fc853a0a3c388a13694e58426fd05eab1",
+        "patch-checks": "f3cb7a2dd46b50d798e874f1aa63a4d2f5c4f247b055175dd7d9ce96f1e8d762",
+        "patch-defaults": "f8f2cf7bace280296e926f4a673b0b5bd3d41283a8d38377c74e24debb66067f",
+        "probe-regression": "7f437353f073a6fa3acb171e9f9ac7355673da8f634f152da2800b9f466fc71d",
+        "queue-flags": "5768b1ca1a15610361ab1b35fb32f1fb1e6d45ed47406e8fb02f93dc32bf5a97",
+        "retry-branch": "39ac810ce0cc9afebf3cb14be159dc3c65044631ea40dcdb7c4cfd628ea64970",
+        "rollback-origin": "1cc56cc948e4fb407151fd215ec134cf0d5df699d2c47ad2d8a9a8da61cafa78"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "omission": true,
+      "draft": {
+        "usage": {
+          "uncached_input": 17326,
+          "cache_read": 35968,
+          "cache_write": 0,
+          "output": 27448,
+          "reasoning": 25138
+        },
+        "tokens": 80742,
+        "units": 134311.6
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 9541,
+          "cache_read": 118014,
+          "cache_write": 0,
+          "output": 105913,
+          "reasoning": 103596
+        },
+        "tokens": 233468,
+        "units": 456795.8
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "generic": {
+          "pairs": 12,
+          "passed_before": 0,
+          "passed_after": 11,
+          "fixed": 11,
+          "hurt": 0,
+          "tokens_before": 80742,
+          "tokens_after": 131606,
+          "units_before": 134311.6,
+          "units_after": 233039.4
+        },
+        "origin": {
+          "pairs": 12,
+          "passed_before": 0,
+          "passed_after": 11,
+          "fixed": 11,
+          "hurt": 0,
+          "tokens_before": 80742,
+          "tokens_after": 137548,
+          "units_before": 134311.6,
+          "units_after": 255916.99999999997
+        },
+        "path": {
+          "pairs": 12,
+          "passed_before": 0,
+          "passed_after": 12,
+          "fixed": 12,
+          "hurt": 0,
+          "tokens_before": 80742,
+          "tokens_after": 137778,
+          "units_before": 134311.6,
+          "units_after": 257119.4
+        },
+        "proof": {
+          "pairs": 12,
+          "passed_before": 0,
+          "passed_after": 12,
+          "fixed": 12,
+          "hurt": 0,
+          "tokens_before": 80742,
+          "tokens_after": 149504,
+          "units_before": 134311.6,
+          "units_after": 247966.40000000002
+        }
+      },
+      "from_generic": {
+        "origin": {
+          "pairs": 12,
+          "passed_before": 11,
+          "passed_after": 11,
+          "fixed": 1,
+          "hurt": 1,
+          "tokens_before": 131606,
+          "tokens_after": 137548,
+          "units_before": 233039.4,
+          "units_after": 255916.99999999997
+        },
+        "path": {
+          "pairs": 12,
+          "passed_before": 11,
+          "passed_after": 12,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 131606,
+          "tokens_after": 137778,
+          "units_before": 233039.4,
+          "units_after": 257119.4
+        },
+        "proof": {
+          "pairs": 12,
+          "passed_before": 11,
+          "passed_after": 12,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 131606,
+          "tokens_after": 149504,
+          "units_before": 233039.4,
+          "units_after": 247966.40000000002
+        }
+      }
+    },
+    "preflight_retries": 0,
+    "rows": {
+      "bridge-origin": [
+        {
+          "draft": [0, 3, 1813, 3200, 0, 3299, 3012],
+          "generic": [1, 4, 1981, 5760, 0, 6114, 5712],
+          "origin": [1, 4, 2000, 5760, 0, 8565, 8163],
+          "path": [1, 4, 1995, 5760, 0, 5604, 5202],
+          "proof": [1, 5, 2243, 10752, 0, 5836, 5326]
+        }
+      ],
+      "canary-proof": [
+        {
+          "draft": [0, 4, 2239, 4992, 0, 2527, 2304],
+          "path": [1, 5, 2373, 8064, 0, 6249, 6013],
+          "proof": [1, 5, 2375, 8064, 0, 7327, 7091],
+          "generic": [1, 5, 2487, 7936, 0, 4901, 4665],
+          "origin": [1, 5, 2378, 8064, 0, 5738, 5502]
+        }
+      ],
+      "compiler-origin": [
+        {
+          "draft": [0, 2, 1915, 1792, 0, 4409, 4253],
+          "proof": [1, 3, 2050, 4480, 0, 8022, 7809],
+          "generic": [1, 3, 2162, 4352, 0, 6396, 6183],
+          "origin": [1, 3, 2053, 4480, 0, 8095, 7882],
+          "path": [1, 3, 2176, 4352, 0, 7755, 7542]
+        }
+      ],
+      "config-dispatch": [
+        {
+          "draft": [0, 4, 1553, 5120, 0, 2162, 1841],
+          "generic": [1, 5, 1695, 7424, 0, 4200, 3838],
+          "origin": [1, 5, 1714, 7424, 0, 3987, 3625],
+          "path": [1, 5, 1709, 7424, 0, 4166, 3804],
+          "proof": [1, 5, 1711, 7424, 0, 4223, 3861]
+        }
+      ],
+      "merge-proof": [
+        {
+          "draft": [0, 3, 2170, 3328, 0, 3328, 3123],
+          "origin": [1, 4, 2332, 6272, 0, 7209, 6971],
+          "path": [1, 4, 2327, 6272, 0, 5297, 5059],
+          "proof": [1, 5, 2771, 11648, 0, 5867, 5427],
+          "generic": [0, 4, 2313, 6272, 0, 6022, 5790]
+        }
+      ],
+      "patch-checks": [
+        {
+          "draft": [0, 2, 519, 1792, 0, 665, 605],
+          "path": [1, 3, 738, 2944, 0, 1282, 1217],
+          "proof": [1, 3, 740, 2944, 0, 1159, 1094],
+          "generic": [1, 3, 724, 2944, 0, 1265, 1200],
+          "origin": [1, 3, 743, 2944, 0, 1425, 1360]
+        }
+      ],
+      "patch-defaults": [
+        {
+          "draft": [0, 2, 594, 1792, 0, 478, 389],
+          "proof": [1, 3, 754, 3072, 0, 818, 724],
+          "generic": [1, 3, 738, 3072, 0, 1052, 958],
+          "origin": [1, 3, 757, 3072, 0, 942, 848],
+          "path": [1, 3, 752, 3072, 0, 941, 847]
+        }
+      ],
+      "retry-branch": [
+        {
+          "draft": [0, 2, 938, 1792, 0, 2038, 1843],
+          "path": [1, 3, 1179, 3456, 0, 4303, 3988],
+          "proof": [1, 3, 1181, 3456, 0, 4267, 3952],
+          "generic": [1, 3, 1165, 3456, 0, 3951, 3636],
+          "origin": [1, 3, 1184, 3456, 0, 4445, 4130]
+        }
+      ],
+      "cache-regression": [
+        {
+          "draft": [0, 2, 979, 1792, 0, 1383, 1265],
+          "origin": [1, 3, 1171, 3456, 0, 2602, 2472],
+          "path": [1, 3, 1166, 3456, 0, 2735, 2605],
+          "proof": [1, 3, 1168, 3456, 0, 2269, 2139],
+          "generic": [1, 3, 1152, 3456, 0, 2382, 2252]
+        }
+      ],
+      "probe-regression": [
+        {
+          "draft": [0, 3, 1155, 3456, 0, 794, 673],
+          "generic": [1, 4, 1302, 5248, 0, 1644, 1515],
+          "origin": [0, 4, 1321, 5248, 0, 1380, 1253],
+          "path": [1, 4, 1316, 5248, 0, 1905, 1776],
+          "proof": [1, 4, 1318, 5248, 0, 1575, 1446]
+        }
+      ],
+      "queue-flags": [
+        {
+          "draft": [0, 3, 1316, 3456, 0, 1928, 1709],
+          "origin": [1, 4, 1467, 5504, 0, 3324, 3058],
+          "path": [1, 4, 1462, 5504, 0, 3889, 3623],
+          "proof": [1, 5, 1603, 9216, 0, 3505, 3200],
+          "generic": [1, 4, 1450, 5502, 0, 3673, 3407]
+        }
+      ],
+      "rollback-origin": [
+        {
+          "draft": [0, 3, 2135, 3456, 0, 4437, 4121],
+          "proof": [1, 4, 2462, 6272, 0, 8228, 7874],
+          "generic": [1, 4, 2318, 6400, 0, 8697, 8343],
+          "origin": [1, 4, 2337, 6400, 0, 8299, 7945],
+          "path": [1, 4, 2332, 6400, 0, 12175, 11821]
+        }
+      ]
+    },
+    "coverage": {
+      "bridge-origin": [
+        {
+          "draft": [2, 0],
+          "generic": [2, 0],
+          "origin": [2, 0],
+          "path": [2, 0],
+          "proof": [2, 0]
+        }
+      ],
+      "canary-proof": [
+        {
+          "draft": [2, 0],
+          "path": [2, 0],
+          "proof": [2, 0],
+          "generic": [2, 0],
+          "origin": [2, 0]
+        }
+      ],
+      "compiler-origin": [
+        {
+          "draft": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0]
+        }
+      ],
+      "config-dispatch": [
+        {
+          "draft": [3, 0],
+          "generic": [3, 0],
+          "origin": [3, 0],
+          "path": [3, 0],
+          "proof": [3, 0]
+        }
+      ],
+      "merge-proof": [
+        {
+          "draft": [1, 0],
+          "origin": [1, 0],
+          "path": [1, 0],
+          "proof": [1, 0],
+          "generic": [1, 0]
+        }
+      ],
+      "patch-checks": [
+        {
+          "draft": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0]
+        }
+      ],
+      "patch-defaults": [
+        {
+          "draft": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0]
+        }
+      ],
+      "retry-branch": [
+        {
+          "draft": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0]
+        }
+      ],
+      "cache-regression": [
+        {
+          "draft": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0],
+          "generic": [0, 0]
+        }
+      ],
+      "probe-regression": [
+        {
+          "draft": [0, 0],
+          "generic": [0, 0],
+          "origin": [0, 0],
+          "path": [0, 0],
+          "proof": [0, 0]
+        }
+      ],
+      "queue-flags": [
+        {
+          "draft": [1, 0],
+          "origin": [1, 0],
+          "path": [1, 0],
+          "proof": [1, 0],
+          "generic": [1, 0]
+        }
+      ],
+      "rollback-origin": [
+        {
+          "draft": [2, 0],
+          "proof": [2, 0],
+          "generic": [2, 0],
+          "origin": [2, 0],
+          "path": [2, 0]
+        }
+      ]
+    }
+  }
+}

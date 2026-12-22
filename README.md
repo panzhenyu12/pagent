@@ -69,6 +69,7 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 ```bash
 ./bin/rsi analyze                        # 当前工作区全部自动会话
+./bin/rsi analyze -all-workspaces        # 汇总本机各工作区的 pagent 自动会话
 ./bin/rsi analyze -root /path/to/project
 ./bin/rsi analyze -in .artifacts/demo.jsonl
 ./bin/rsi analyze -pi-dir "$HOME/.modao/agents/pi/sessions"
@@ -76,7 +77,13 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 统计包含压缩和重置前的事件。每轮同名且参数规范化后相同的工具调用从第二次起计入 `repeated_calls`。工具返回的 `is_error` 计入 `tool_errors`，护栏拦截、审批拒绝、取消分别计入 `blocked`、`denied`、`canceled`。整轮熔断计入 `guard_stops`。旧日志缺少旁路标注时只能按已有事件统计。输出仅含汇总数字。
 
+工具超时、命令非零退出、结果截断和后续读取对应工件分别计数。`same_tool_success_after_error` 仅表示同一轮内该工具报错后又有成功调用，不能证明原问题解决。`-all-workspaces` 只检查标准自动会话目录，手动保存的日志用 `-in` 指定。
+
 `-pi-dir` 单独读取本地 Modao Pi 会话，按错误事件、涉及的会话和用户轮次汇总，并按固定的工具类别报告结果总数和错误分布。它不输出会话文本或原始工具名，也不并入 pagent 的统计。一次用户请求可能经历多次失败再恢复。
+
+#### 可选的自我纠错
+
+用 `pagent -self-review` 在交付前增加一次只读复核，也可用 `pagent -self-review -review-rule "核对测试覆盖的提交是否就是待合并版本"` 追加一条经验。首稿仍按当前权限执行，复核阶段禁止写操作和命令，共用本轮预算。终端只展示最终答复，保存的会话会保留首稿和复核。此功能默认关闭，会增加模型调用，无法撤销首稿阶段已执行的操作。
 
 评测命令和实测结果见 [M1b 评测记录](eval/README.md)、[检索实验](eval/rg-experiment.md)、[计算校验实验](eval/calculation-experiment.md) 和 [专项扩题与会话分析](eval/trace-expansion.md)。运行 `rsi smoke -tasks eval/focused-v2 -assert-fixture-unchanged` 可以离线检查新专项集。
 
@@ -89,6 +96,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 [M3a 自动筛选](docs/M3a.md) 提供离线判定、历史账本和故障重测。构建 `go build -o ./bin/rsi ./cmd/rsi` 后运行 `python3 -B eval/replay_selection.py`，可离线复算前三轮实验。10 组对照中只有 RSI 02 通过筛选。
 
 [M3b 自动演化](docs/M3b.md) 用 `rsi run` 在独立工作树中完成分析、提案、审查、修订、评测和有条件的本地快进。首轮专项集从 12/18 提高至 14/18，加权用量下降 14.62%，通过降本筛选。运行 `python3 -B eval/replay_m3b.py` 可离线复算。启动新一轮会调用真实模型。
+
+[第 8 轮单条经验与自我纠错](docs/M3b-round-8.md) 用 12 道开发题比较同一首稿的四种复核。仅版本证据组修正了唯一的自然错答，通过数从 35/36 到 36/36，完整 Token 增加 119%。保留为复验候选。
 
 [第 7 轮 Skill 正文复测](docs/M3b-round-7.md) 用 `rsi skill-pair` 固定加载两版经验，交替执行 120 次评测。新题通过次数从 20/24 到 18/24，未观察到稳定迁移收益。
 

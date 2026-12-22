@@ -6,6 +6,8 @@
 
 ## 后续实验
 
+[M3b 第 8 轮](../docs/M3b-round-8.md) 增加 [8 道开发题](dev-review/)和 [4 道迁移题](dev-transfer/)。运行 `python3 -B eval/replay_m3b_r08.py` 离线复算，自带原始轨迹时可追加 `--verify-runs` 核验首稿、工具结果和复核边界。生成脚本和评分器由 `python3 -B eval/test_m3b_r08.py` 在临时目录重建并核对。
+
 [M3b 第 7 轮](../docs/M3b-round-7.md) 用 `rsi skill-pair` 固定加载两版 Skill 正文。执行 `python3 -B eval/replay_m3b_r07.py` 复算通过率、成本、运行顺序和逐题剔除结果。追加 `--verify-runs` 可检查本地请求摘要、交替顺序和逐步用量。
 
 [M3b 第 6 轮](../docs/M3b-round-6.md) 比较无技能、初始模板与演化正文。运行 `python3 -B eval/replay_m3b_r06.py` 离线核账，追加 `--verify-runs` 核验本地六轮判定、技能内容和诊断轨迹。

@@ -42,6 +42,10 @@ def verify_plan(plan):
             raise ValueError("skill or rendered system prompt drift")
         meta = head
 
+    return verify_specs(plan)
+
+
+def verify_specs(plan):
     specs = {}
     for split, keys in plan["splits"].items():
         if sorted(keys) != sorted(p.stem for p in (ROOT / split).glob("*.json")):
