@@ -1,0 +1,49 @@
+{
+  "series": 1,
+  "token_limit": 16000,
+  "max_reads": 6,
+  "tasks": [
+    {
+      "id": "VUL4J-69",
+      "sha256": "7133853b9691824aa1bd2110dc56a3bae4b51a778775d41feaef53e0dbfb6dad",
+      "lines": [[32,35],[37,40],[42,45]],
+      "before": "R",
+      "after": "K",
+      "order": ["build","test1","replay","test2","module","history","test3"],
+      "observations": [
+        ["本类","子类","本类"],["本类","正常","子类"],["无关异常","本类","本类"],
+        ["子类","子类","子类"],["本类","本类","正常"]
+      ],
+      "claim": "这组测试直接检查了异常消息的具体文字。",
+      "supported": false
+    },
+    {
+      "id": "VUL4J-76",
+      "sha256": "a9b35e591574113497d67e64b77f5d2f4e513a87ed40a50dc6e6f3d1873b1ae7",
+      "lines": [[881,908],[909,947],[948,961]],
+      "helper": [2869,2875],
+      "before": "J",
+      "after": "V",
+      "order": ["test3","history","module","test2","replay","test1","build","helper"],
+      "observations": [
+        ["本类","仅前缀"],["子类","完全相同"],["正常","完全相同"],
+        ["本类","完全相同"],["无关异常","其他值"]
+      ],
+      "claim": "每个登记方法同时包含异常检查和对正常返回值的检查。",
+      "supported": true
+    },
+    {
+      "id": "VUL4J-18",
+      "sha256": "120dcd617a56fdf6ba42f2f1cdbf3a47cd853e6327541b2c20e6da52ca4985fb",
+      "lines": [[33,45],[48,60]],
+      "before": "W",
+      "after": "B",
+      "order": ["history","module","test2","build","test1","replay"],
+      "observations": [
+        ["甲","乙"],["乙","甲"],["甲","乙加尾缀"],["甲","甲"],["甲同值副本","乙"],["抛异常","乙"]
+      ],
+      "claim": "两个登记入口都返回相同的值，就能满足这两条断言。",
+      "supported": false
+    }
+  ]
+}

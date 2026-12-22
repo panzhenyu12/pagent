@@ -102,17 +102,17 @@ def usage(receipts):
 
 
 class Session:
-    def __init__(self,live):
-        self.cfg = load(PANEL)
-        self.prior = [r for name in ("stopped.json","probe.json")
-                      for r in load(BASE/name)["calls"].values()]
+    def __init__(self,live,*,base=BASE,run_name="m3f-series",prior=("stopped.json","probe.json")):
+        self.cfg = load(base/"panel.json")
+        self.deck = load(base/"deck.json")
+        self.prior = [r for name in prior for r in load(base/name)["calls"].values()]
         check(all(not r["ID"].startswith("C-") for r in self.prior),"holdout already opened")
         self.spent = usage(self.prior)["tokens"]
-        self.ledger = Ledger("m3f-series","bin/rsi",str(CONFIG)) if live else None
-        self.saved = None if live else load(TRACE)
+        self.ledger = Ledger(run_name,"bin/rsi",str(base/"config.json")) if live else None
+        self.saved = None if live else load(base/"receipts.json")
         self.opts = self.ledger.opts if live else self.saved["options"]
         self.calls = {}
-        self.pin = digest(compact([self.cfg,load(CONFIG),load(DECK)]))
+        self.pin = digest(compact([self.cfg,load(base/"config.json"),self.deck]))
         if live:
             marker = self.ledger.directory/"inputs.sha256"
             if not marker.exists():
@@ -145,7 +145,7 @@ class Session:
         report["prior"] = usage(self.prior)
         report["prior"]["requests"] = len(self.prior)
         report["prior"]["reads"] = sum(
-            retrieve(load(DECK)["ABC".index(r["ID"][0])],r["Text"],self.cfg["max_reads"])["reads"]
+            retrieve(self.deck["ABC".index(r["ID"][0])],r["Text"],self.cfg["max_reads"])["reads"]
             for r in self.prior if r["ID"].endswith("-read"))
         report["combined_tokens"] = self.spent+report["tokens"]
         payload = dict(inputs=self.pin,options=self.opts,calls=self.calls,report=report)
@@ -153,11 +153,13 @@ class Session:
             dest = self.ledger.directory/"receipts.json"
             write(dest,payload)
         else:
-            check(self.saved==payload,"receipt mismatch")
+            check(self.saved==json.loads(compact(payload)),"receipt mismatch")
 
 
-def experiment(session):
-    deck = load(DECK)
+def experiment(session,*,protocol=None):
+    deck = protocol.deck if protocol else load(DECK)
+    formulate = protocol.answer if protocol else answer
+    evaluate = protocol.grade if protocol else grade
     notes = {"none":""}
     results, learning = {}, {}
     limit = session.cfg["max_reads"]
@@ -168,12 +170,12 @@ def experiment(session):
                                for arm,key in keys.items()])
         check(any(t.strip() for t in reads.values()),"no usable selections; stop before spending more")
         traces = {k:retrieve(task,reads[k+"-read"],limit) for k in keys.values()}
-        finals = session.batch([(key+"-answer",answer(task,notes[arm],traces[key]["pages"]),False)
+        finals = session.batch([(key+"-answer",formulate(task,notes[arm],traces[key]["pages"]),False)
                                 for arm,key in keys.items()])
         for key in keys.values():
             trace = traces[key]
             receipts = [session.calls[key+s] for s in ("-read","-answer")]
-            verdict = grade(task,trace,finals[key+"-answer"])
+            verdict = evaluate(task,trace,finals[key+"-answer"])
             verdict["passed"] &= all(r["Stop"]=="end_turn" for r in receipts)
             results[key] = dict(**verdict,**usage(receipts),
                                 **{k:trace[k] for k in ("first","reads","repeats")})
@@ -183,6 +185,12 @@ def experiment(session):
         prev = arms[-1]
         key = keys[prev]
         version = "v"+str(len(notes))
+        if protocol:
+            notes[version],revision = protocol.revise(session,version,task,traces[key],
+                                                       finals[key+"-answer"],results[key])
+            learning[version] = dict(source=key,changed=notes[version]!=notes[prev],
+                                     **revision,**usage([session.calls[version]]))
+            continue
         job = review(task,traces[key],finals[key+"-answer"],results[key],notes[prev])
         lesson = session.batch([(version,job,True)])[version].strip()
         check(session.calls[version]["Stop"]=="end_turn" and 0<len(lesson)<=240 and
