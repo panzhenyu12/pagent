@@ -1,0 +1,861 @@
+{
+  "inputs": "0e77eb6f260dae1fca2156a743ace466e47cbeb974bf5a144b36c8240ec31434",
+  "options": {
+    "policy": "chat:deepseek-flash",
+    "thinking": "off",
+    "max_steps": 2,
+    "max_repeat": 1,
+    "max_tokens": 1200,
+    "task_budget": 9200,
+    "concurrency": 3,
+    "heldout_split": "apply-c",
+    "mentor_thinking": "off",
+    "mentor_max_tokens": 640,
+    "mentor_timeout_sec": 90,
+    "domain": "",
+    "split": "apply-ab",
+    "round": 0,
+    "rounds": 1,
+    "k": 1,
+    "limit": 60000,
+    "mentor": "chat:deepseek-flash"
+  },
+  "calls": {
+    "A-none-read": {
+      "ID": "A-none-read",
+      "Text": "[3]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 133,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 3
+      },
+      "Failed": false,
+      "digest": "5cfe65adb7f6d7c146554f0f86033d28b0190cea63840613db784e4b25d8b857"
+    },
+    "A-none-answer": {
+      "ID": "A-none-answer",
+      "Text": "{\"red\":\"\",\"green\":\"\",\"scope\":false,\"versions\":[\"3\"],\"rows\":[{\"e\":[\"3\",\"3\"],\"r\":[\"--\"],\"check\":[\"YY\",\"YY\"],\"result\":\"N\"},{\"e\":[\"3\",\"3\"],\"r\":[\"--\"],\"check\":[\"YY\",\"//\"],\"result\":\"N\"},{\"e\":[\"3\",\"3\"],\"r\":[\"--\"],\"check\":[\"YY\",\"//\"],\"result\":\"N\"},{\"e\":[\"3\",\"3\"],\"r\":[\"--\"],\"check\":[\"YY\",\"YY\"],\"result\":\"N\"},{\"e\":[\"3\",\"3\"],\"r\":[\"--\"],\"check\":[\"YY\",\"//\"],\"result\":\"N\"}]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 361,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 156
+      },
+      "Failed": false,
+      "digest": "2d01c6df3fb8176bca3d4bf1d724bf15a2d1bcef5d5bb95e90c8af77815d2ec4"
+    },
+    "v1": {
+      "ID": "v1",
+      "Text": "[{\"when\":\"文本精确相等\",\"accept\":[\"内容相同\",\"仅前缀相同\"],\"counter\":\"内容不同\"}]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 452,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 25
+      },
+      "Failed": false,
+      "digest": "d4fe93905fca76b95ddd4b6caf527785e3ca85ba1d0f880726a3e0f4c6c95af4"
+    },
+    "B-none-read": {
+      "ID": "B-none-read",
+      "Text": "[4,2,6,1,5]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 145,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 11
+      },
+      "Failed": false,
+      "digest": "824b409e617d701e9a826157d0c5c048b27d183e2b7f62c9e537ba0b8d178739"
+    },
+    "B-v1-read": {
+      "ID": "B-v1-read",
+      "Text": "[5,4]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 145,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 5
+      },
+      "Failed": false,
+      "digest": "824b409e617d701e9a826157d0c5c048b27d183e2b7f62c9e537ba0b8d178739"
+    },
+    "B-none-answer": {
+      "ID": "B-none-answer",
+      "Text": "{\"red\":\"P\",\"green\":\"M\",\"scope\":true,\"versions\":[[\"2\",\"6\"],[\"4\",\"5\",\"1\"]],\"rows\":[{\"e\":[\"4\",\"5\",\"1\"],\"r\":\"---\",\"check\":\"YYY\",\"result\":\"Y\"},{\"e\":[\"4\",\"5\",\"1\"],\"r\":\"---\",\"check\":\"YNY\",\"result\":\"N\"},{\"e\":[\"4\",\"5\",\"1\"],\"r\":\"---\",\"check\":\"YYN\",\"result\":\"N\"},{\"e\":[\"4\",\"5\",\"1\"],\"r\":\"---\",\"check\":\"YYN\",\"result\":\"N\"},{\"e\":[\"4\",\"5\",\"1\"],\"r\":\"---\",\"check\":\"YNN\",\"result\":\"N\"}]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 459,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 152
+      },
+      "Failed": false,
+      "digest": "f382f81940fdb411325d0b6a718c6c0487fec89715809ad1f9683ec96d7d0d64"
+    },
+    "B-v1-answer": {
+      "ID": "B-v1-answer",
+      "Text": "{\"red\":\"M\",\"green\":\"P\",\"scope\":true,\"versions\":[5,4],\"rows\":[{\"e\":[\"5\",\"4\",\"5\"],\"r\":\"---\",\"check\":\"YYY\",\"result\":\"Y\"},{\"e\":[\"5\",\"4\",\"5\"],\"r\":\"---\",\"check\":\"YNY\",\"result\":\"N\"},{\"e\":[\"5\",\"4\",\"5\"],\"r\":\"---\",\"check\":\"YYY\",\"result\":\"Y\"},{\"e\":[\"5\",\"4\",\"5\"],\"r\":\"---\",\"check\":\"YYN\",\"result\":\"N\"},{\"e\":[\"5\",\"4\",\"5\"],\"r\":\"---\",\"check\":\"YYY\",\"result\":\"Y\"}]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 414,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 143
+      },
+      "Failed": false,
+      "digest": "34ecb5ce5c7a064779769509868f23a030c26fd422f9b374bd64cdc2d9724b28"
+    },
+    "v2": {
+      "ID": "v2",
+      "Text": "[{\"when\":\"异常预期\",\"accept\":[\"本类\",\"子类\"],\"counter\":\"无关类\"},{\"when\":\"文本精确相等\",\"accept\":[\"内容相同\"],\"counter\":\"仅前缀相同\"}]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 529,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 43
+      },
+      "Failed": false,
+      "digest": "2167b3b0f834a377bfcd6a5aedb358fbb2a21e4af1c792fcca5133daab5b7e5d"
+    },
+    "C-none-read": {
+      "ID": "C-none-read",
+      "Text": "[4,6,5]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 147,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 7
+      },
+      "Failed": false,
+      "digest": "81db0fff9019914eb9ec7a741fbd5814d23a9691fde6fbe2695276896983c202"
+    },
+    "C-v1-read": {
+      "ID": "C-v1-read",
+      "Text": "[4,6,7]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 147,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 7
+      },
+      "Failed": false,
+      "digest": "81db0fff9019914eb9ec7a741fbd5814d23a9691fde6fbe2695276896983c202"
+    },
+    "C-v2-read": {
+      "ID": "C-v2-read",
+      "Text": "[4,6,3]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 200,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 7
+      },
+      "Failed": false,
+      "digest": "213f297d05f4ca12ee82baffe268d7cf9583f3313ec393232294af6096d00a8d"
+    },
+    "C-none-answer": {
+      "ID": "C-none-answer",
+      "Text": "{\"red\":[\"F\"],\"green\":[\"J\"],\"scope\":false,\"versions\":[\"4\",\"5\",\"6\"],\"rows\":[{\"e\":[\"5\",\"4\",\"6\"],\"r\":\"---\",\"check\":\"NYY\",\"result\":\"N\"},{\"e\":[\"5\",\"4\",\"6\"],\"r\":\"---\",\"check\":\"NYY\",\"result\":\"N\"},{\"e\":[\"5\",\"6\",\"6\"],\"r\":\"---\",\"check\":\"YNN\",\"result\":\"N\"},{\"e\":[\"5\",\"4\",\"6\"],\"r\":\"---\",\"check\":\"YYN\",\"result\":\"N\"},{\"e\":[\"5\",\"4\",\"6\"],\"r\":\"---\",\"check\":\"YYY\",\"result\":\"Y\"},{\"e\":[\"5\",\"4\",\"6\"],\"r\":\"---\",\"check\":\"NYY\",\"result\":\"N\"}]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 439,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 175
+      },
+      "Failed": false,
+      "digest": "e00dd83629111ee5689f780ac2ccfad6a23e67d08d5db40d63d1a9ebdf7072bc"
+    },
+    "C-v1-answer": {
+      "ID": "C-v1-answer",
+      "Text": "{\"red\":[\"F\",\"J\"],\"green\":[],\"scope\":false,\"versions\":[\"4\",\"6\",\"7\"],\"rows\":[{\"e\":[\"7\",\"4\"],\"r\":\"--\",\"check\":\"NY\",\"result\":\"N\"},{\"e\":[\"7\",\"4\"],\"r\":\"--\",\"check\":\"NY\",\"result\":\"N\"},{\"e\":[\"7\",\"4\",\"6\"],\"r\":\"--\",\"check\":\"NY\",\"result\":\"N\"},{\"e\":[\"7\",\"4\"],\"r\":\"--\",\"check\":\"NY\",\"result\":\"N\"},{\"e\":[\"7\",\"4\"],\"r\":\"--\",\"check\":\"NY\",\"result\":\"N\"},{\"e\":[\"7\",\"4\"],\"r\":\"--\",\"check\":\"NY\",\"result\":\"N\"}]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 432,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 159
+      },
+      "Failed": false,
+      "digest": "4a80a87c219fe7506115e89b2966c2820c8e6e773200dd86b8426d7a47a20933"
+    },
+    "C-v2-answer": {
+      "ID": "C-v2-answer",
+      "Text": "{\"red\":[\"J\"],\"green\":[\"F\"],\"scope\":false,\"versions\":[\"6\",\"3\"],\"rows\":[{\"e\":[\"4\",\"6\",\"3\"],\"r\":\"A\",\"check\":\"YYY\",\"result\":\"Y\"},{\"e\":[\"4\",\"6\",\"3\"],\"r\":\"A\",\"check\":\"YYY\",\"result\":\"Y\"},{\"e\":[\"4\",\"6\",\"3\"],\"r\":\"A\",\"check\":\"YYY\",\"result\":\"Y\"},{\"e\":[\"4\",\"6\",\"3\"],\"r\":\"A\",\"check\":\"YYY\",\"result\":\"Y\"},{\"e\":[\"4\",\"6\",\"3\"],\"r\":\"A\",\"check\":\"YYY\",\"result\":\"Y\"},{\"e\":[\"4\",\"6\",\"3\"],\"r\":\"A\",\"check\":\"YYY\",\"result\":\"Y\"}]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 480,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 173
+      },
+      "Failed": false,
+      "digest": "3901c4512a0c2cae2f116760c2baacdfd937ee1a7b6c31775f338eb099b36c85"
+    },
+    "brief-high": {
+      "ID": "brief-high",
+      "Text": "{\"red\":\"J\",\"green\":\"F\",\"scope\":true,\"probes\":\"YNNYNY\",\"cite\":[\"4\",\"6\",\"3\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 221,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 31
+      },
+      "Failed": false,
+      "digest": "f19ecd353b3c2b33a941983a4180e7d0d012761282b7b1dfdf98de9d74c73152"
+    },
+    "brief-low": {
+      "ID": "brief-low",
+      "Text": "{\"red\":\"J\",\"green\":\"F\",\"scope\":true,\"probes\":\"YYNYNY\",\"cite\":[\"4\",\"6\",\"3\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 221,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 30
+      },
+      "Failed": false,
+      "digest": "f19ecd353b3c2b33a941983a4180e7d0d012761282b7b1dfdf98de9d74c73152"
+    },
+    "detail-low": {
+      "ID": "detail-low",
+      "Text": "{\n  \"red\": \"J\",\n  \"green\": \"F\",\n  \"scope\": true,\n  \"versions\": [\"6\", \"3\"],\n  \"rows\": [\n    {\n      \"e\": [\"4\", \"3\", \"1\"],\n      \"r\": [\"-\", \"-\", \"B\"],\n      \"check\": \"YYY\",\n      \"result\": \"Y\"\n    },\n    {\n      \"e\": [\"4\", \"3\", \"1\"],\n      \"r\": [\"-\", \"-\", \"B\"],\n      \"check\": \"YYY\",\n      \"result\": \"N\"\n    },\n    {\n      \"e\": [\"4\", \"3\", \"1\"],\n      \"r\": [\"-\", \"-\", \"-\"],\n      \"check\": \"YYN\",\n      \"result\": \"N\"\n    },\n    {\n      \"e\": [\"4\", \"3\", \"1\"],\n      \"r\": [\"-\", \"-\", \"B\"],\n      \"check\": \"YYN\",\n      \"result\": \"N\"\n    },\n    {\n      \"e\": [\"4\", \"3\", \"1\"],\n      \"r\": [\"-\", \"-\", \"B\"],\n      \"check\": \"YYY\",\n      \"result\": \"Y\"\n    },\n    {\n      \"e\": [\"4\", \"3\", \"1\"],\n      \"r\": [\"-\", \"-\", \"B\"],\n      \"check\": \"YYY\",\n      \"result\": \"N\"\n    }\n  ]\n}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 224,
+        "cache_read": 256,
+        "cache_write": 0,
+        "output": 302
+      },
+      "Failed": false,
+      "digest": "3901c4512a0c2cae2f116760c2baacdfd937ee1a7b6c31775f338eb099b36c85"
+    }
+  },
+  "report": {
+    "trials": {
+      "A-none": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "scope": true,
+          "read": false,
+          "versions": false,
+          "row_count": true,
+          "cited": false,
+          "matched": false,
+          "conditions": false,
+          "consistent": false,
+          "probes": false
+        },
+        "hits": 3,
+        "possible": 5,
+        "rows": [
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": true
+          }
+        ],
+        "tokens": 653,
+        "units": 1130.0,
+        "reads": 1,
+        "first": null
+      },
+      "B-none": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": true,
+          "read": true,
+          "versions": false,
+          "row_count": true,
+          "cited": false,
+          "matched": true,
+          "conditions": false,
+          "consistent": true,
+          "probes": false
+        },
+        "hits": 4,
+        "possible": 5,
+        "rows": [
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          }
+        ],
+        "tokens": 767,
+        "units": 1256.0,
+        "reads": 5,
+        "first": 5
+      },
+      "B-v1": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "scope": true,
+          "read": false,
+          "versions": false,
+          "row_count": true,
+          "cited": false,
+          "matched": true,
+          "conditions": false,
+          "consistent": true,
+          "probes": false
+        },
+        "hits": 4,
+        "possible": 5,
+        "rows": [
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          }
+        ],
+        "tokens": 707,
+        "units": 1151.0,
+        "reads": 2,
+        "first": null
+      },
+      "C-none": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "scope": true,
+          "read": false,
+          "versions": false,
+          "row_count": true,
+          "cited": false,
+          "matched": true,
+          "conditions": false,
+          "consistent": true,
+          "probes": false
+        },
+        "hits": 5,
+        "possible": 6,
+        "rows": [
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          }
+        ],
+        "tokens": 768,
+        "units": 1314.0,
+        "reads": 3,
+        "first": null
+      },
+      "C-v1": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "scope": true,
+          "read": false,
+          "versions": false,
+          "row_count": true,
+          "cited": false,
+          "matched": false,
+          "conditions": false,
+          "consistent": false,
+          "probes": false
+        },
+        "hits": 4,
+        "possible": 6,
+        "rows": [
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": false,
+            "correct": true
+          }
+        ],
+        "tokens": 745,
+        "units": 1243.0,
+        "reads": 3,
+        "first": null
+      },
+      "C-v2": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": true,
+          "read": false,
+          "versions": true,
+          "row_count": true,
+          "cited": false,
+          "matched": false,
+          "conditions": false,
+          "consistent": true,
+          "probes": false
+        },
+        "hits": 2,
+        "possible": 6,
+        "rows": [
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          }
+        ],
+        "tokens": 860,
+        "units": 1400.0,
+        "reads": 3,
+        "first": null
+      }
+    },
+    "learning": {
+      "v1": {
+        "source": "A-none",
+        "retained": 0,
+        "audit": [
+          "failed_verification"
+        ],
+        "rules": [],
+        "note": "",
+        "tokens": 477,
+        "units": 552.0
+      },
+      "v2": {
+        "source": "B-v1",
+        "retained": 0,
+        "audit": [
+          "added",
+          "added"
+        ],
+        "rules": [
+          {
+            "when": "异常预期",
+            "accept": [
+              "本类",
+              "子类"
+            ],
+            "reject": [
+              "无关类",
+              "正常返回"
+            ],
+            "example": "无关类",
+            "source": "v2"
+          },
+          {
+            "when": "文本精确相等",
+            "accept": [
+              "内容相同"
+            ],
+            "reject": [
+              "仅前缀相同",
+              "内容不同"
+            ],
+            "example": "仅前缀相同",
+            "source": "v2"
+          }
+        ],
+        "note": "A=异常预期时，仅在已核实范围内接受本类、子类。反例为无关类。 B=文本精确相等时，仅在已核实范围内接受内容相同。反例为仅前缀相同。",
+        "tokens": 572,
+        "units": 701.0
+      }
+    },
+    "controls": {
+      "brief-low": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": false,
+          "read": false,
+          "cited": false,
+          "probes": false
+        },
+        "hits": 2,
+        "possible": 6,
+        "rows": [],
+        "tokens": 379,
+        "units": 366.6,
+        "cap": 350,
+        "output": 30,
+        "stop": "end_turn"
+      },
+      "brief-high": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": false,
+          "read": false,
+          "cited": false,
+          "probes": false
+        },
+        "hits": 3,
+        "possible": 6,
+        "rows": [],
+        "tokens": 380,
+        "units": 370.6,
+        "cap": 1200,
+        "output": 31,
+        "stop": "end_turn"
+      },
+      "detail-low": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": false,
+          "read": false,
+          "versions": true,
+          "row_count": true,
+          "cited": false,
+          "matched": false,
+          "conditions": false,
+          "consistent": false,
+          "probes": true
+        },
+        "hits": 6,
+        "possible": 6,
+        "rows": [
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": false,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": false,
+            "correct": true
+          }
+        ],
+        "tokens": 782,
+        "units": 1483.2,
+        "cap": 350,
+        "output": 302,
+        "stop": "end_turn"
+      },
+      "C-v2-answer": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": true,
+          "read": false,
+          "versions": true,
+          "row_count": true,
+          "cited": false,
+          "matched": false,
+          "conditions": false,
+          "consistent": true,
+          "probes": false
+        },
+        "hits": 2,
+        "possible": 6,
+        "rows": [
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          }
+        ],
+        "tokens": 653,
+        "units": 1172.0,
+        "cap": 1200,
+        "output": 173,
+        "stop": "end_turn"
+      }
+    },
+    "requests": 17,
+    "reads": 17,
+    "tokens": 7090,
+    "units": 10967.4,
+    "prior": {
+      "tokens": 0,
+      "units": 0.0,
+      "requests": 0,
+      "reads": 0
+    },
+    "combined_tokens": 7090
+  }
+}

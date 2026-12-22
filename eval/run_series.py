@@ -102,14 +102,15 @@ def usage(receipts):
 
 
 class Session:
-    def __init__(self,live,*,base=BASE,run_name="m3f-series",prior=("stopped.json","probe.json")):
+    def __init__(self,live,*,base=BASE,run_name="m3f-series",prior=("stopped.json","probe.json"),
+                 receipt_file="receipts.json"):
         self.cfg = load(base/"panel.json")
         self.deck = load(base/"deck.json")
         self.prior = [r for name in prior for r in load(base/name)["calls"].values()]
         check(all(not r["ID"].startswith("C-") for r in self.prior),"holdout already opened")
         self.spent = usage(self.prior)["tokens"]
         self.ledger = Ledger(run_name,"bin/rsi",str(base/"config.json")) if live else None
-        self.saved = None if live else load(base/"receipts.json")
+        self.saved = None if live else load(base/receipt_file)
         self.opts = self.ledger.opts if live else self.saved["options"]
         self.calls = {}
         self.pin = digest(compact([self.cfg,load(base/"config.json"),self.deck]))
