@@ -11,17 +11,31 @@ import (
 
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/harness"
+	"github.com/panzhenyu12/pagent/internal/harness/hooks"
 	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
+const devGenericNote = "Review your draft once against the request and available evidence. Correct supported mistakes within the user's permission, keep correct parts, and return just the final answer in the requested format."
+
+type genericRepair struct{ hooks.NoopPipeline }
+
+func (genericRepair) BeforeComplete(_ context.Context, v hooks.CompleteView) hooks.CompleteAdvice {
+	if v.Bounces == 0 {
+		return hooks.CompleteAdvice{BouncePrompt: devGenericNote}
+	}
+	return hooks.CompleteAdvice{}
+}
+
 type devPlan struct {
+	Generic                                             bool `json:"generic,omitempty"`
 	Options                                             EvolutionOptions
 	Model, Provider, Engine, Suite, System, Fingerprint string
 }
 type devJob struct {
-	task   devCase
-	seeded bool
-	path   string
+	generic bool
+	task    devCase
+	seeded  bool
+	path    string
 }
 
 func readDevCases() ([]devCase, string, error) {
@@ -83,9 +97,13 @@ func (j devJob) collect(ctx context.Context, cfg RunConfig) error {
 		return err
 	}
 	defer store.Close()
+	var pipe hooks.Pipeline
+	if j.generic {
+		pipe = genericRepair{}
+	}
 	s, err := agent.NewSession(agent.SessionConfig{
 		ID: filepath.Base(j.path), Provider: p, Registry: reg, RootDir: root, Store: store, ApprovalMode: agent.ModeYOLO,
-		ReviewDevelopment: true, DisableExtraTools: true, SystemPrompt: cfg.Harness.SystemPrompt,
+		ReviewDevelopment: !j.generic, Pipeline: pipe, DisableExtraTools: true, SystemPrompt: cfg.Harness.SystemPrompt,
 		HarnessFingerprint: cfg.Harness.Fingerprint, GuardConfig: loopGuardFromConfig(cfg), ThinkingLevel: cfg.ThinkingLevel,
 		MaxOutputTokens: cfg.MaxOutputTokens,
 	})
@@ -107,13 +125,13 @@ func devJobs(dir string, cases []devCase, k int, split string) []devJob {
 			}
 			seeded[t.Group] = true
 			path := filepath.Join(dir, fmt.Sprintf("%s-%03d-%03d.jsonl", split, i, len(jobs)))
-			jobs = append(jobs, devJob{t, split == "controlled", path})
+			jobs = append(jobs, devJob{task: t, seeded: split == "controlled", path: path})
 		}
 	}
 	return jobs
 }
 
-func RunDevCheck(ctx context.Context, o EvolutionOptions, name string, verify bool, log io.Writer) (*DevReport, error) {
+func RunDevCheck(ctx context.Context, o EvolutionOptions, name string, verify, generic bool, log io.Writer) (*DevReport, error) {
 	if !domainName.MatchString(name) {
 		return nil, fmt.Errorf("invalid dev run name")
 	}
@@ -153,7 +171,7 @@ func RunDevCheck(ctx context.Context, o EvolutionOptions, name string, verify bo
 		if e != nil {
 			return nil, e
 		}
-		plan = devPlan{o, p.run.PolicyModel, p.run.PolicyProvider, rev, suite, hashText(h.SystemPrompt), h.Fingerprint}
+		plan = devPlan{generic, o, p.run.PolicyModel, p.run.PolicyProvider, rev, suite, hashText(h.SystemPrompt), h.Fingerprint}
 		if err = os.MkdirAll(home, 0700); err != nil {
 			return nil, err
 		}
@@ -165,8 +183,15 @@ func RunDevCheck(ctx context.Context, o EvolutionOptions, name string, verify bo
 		return nil, fmt.Errorf("invalid development settings")
 	}
 	result := &DevReport{Groups: map[string]*devStats{}}
-	for _, split := range []string{"natural", "transfer", "controlled"} {
+	splits := []string{"natural", "transfer", "controlled"}
+	if plan.Generic {
+		splits = []string{"controlled"}
+	}
+	for _, split := range splits {
 		jobs := devJobs(home, cases, o.K, split)
+		for i := range jobs {
+			jobs[i].generic = plan.Generic
+		}
 		for i := 0; i < len(jobs); i += o.Concurrency {
 			batch := jobs[i:min(i+o.Concurrency, len(jobs))]
 			if !verify {

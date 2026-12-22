@@ -208,7 +208,11 @@ func (j devJob) grade(ctx context.Context, plan devPlan) (devPair, error) {
 			}
 		}
 		if e.OriginSubtype == agent.SubtypeBeforeComplete {
-			if cut != -1 || len(history) == 0 || e.Message == nil || e.Message.Content == "" || e.Message.Content != agent.DevelopmentEvidence(j.task.Prompt, history).Advice() {
+			expected := agent.DevelopmentEvidence(j.task.Prompt, history).Advice()
+			if j.generic {
+				expected = devGenericNote
+			}
+			if cut != -1 || len(history) == 0 || e.Message == nil || e.Message.Content == "" || e.Message.Content != expected {
 				return row, fmt.Errorf("bad intervention")
 			}
 			cut = i
