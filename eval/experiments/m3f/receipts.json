@@ -1,0 +1,326 @@
+{
+  "inputs": "47340920fe0c26eefe868a3c798af7d009cd020ac89db6548a1073ed2520d108",
+  "options": {
+    "policy": "chat:deepseek-flash",
+    "thinking": "off",
+    "max_steps": 2,
+    "max_repeat": 1,
+    "max_tokens": 350,
+    "task_budget": 6500,
+    "concurrency": 3,
+    "heldout_split": "series-c",
+    "mentor_thinking": "off",
+    "mentor_max_tokens": 430,
+    "mentor_timeout_sec": 90,
+    "domain": "",
+    "split": "series-ab",
+    "round": 0,
+    "rounds": 1,
+    "k": 1,
+    "limit": 60000,
+    "mentor": "chat:deepseek-flash"
+  },
+  "calls": {
+    "A-none-read": {
+      "ID": "A-none-read",
+      "Text": "[\"2\",\"5\",\"3\",\"4\",\"6\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 139,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 11
+      },
+      "Failed": false,
+      "digest": "3b407ee86a43b384145095771ee4c84d9f4951ed348b8461961dcd967e91bd80"
+    },
+    "A-none-answer": {
+      "ID": "A-none-answer",
+      "Text": "{\"red\":\"S\",\"green\":\"D\",\"probes\":[\"N\",\"Y\",\"N\",\"N\"],\"scope\":true,\"cite\":[\"2\",\"4\",\"5\",\"6\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 288,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 38
+      },
+      "Failed": false,
+      "digest": "3fb743b11e9c94edcc6feabd9327e717c760ca0400fd6d6eacc72a9afdfe6216"
+    },
+    "v1": {
+      "ID": "v1",
+      "Text": "优先核对上游复现记录与修订版是否满足登记测试，再看异常分支是否只校验提示前缀。若出现正常返回即失败的入口、捕获异常后仍断言全文相等或范围声明与证据不符，则改判。停止于新旧版本差异已被复现证据解释且无相反入口时。",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 384,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 65
+      },
+      "Failed": false,
+      "digest": "6125d5d1a26563151e08b60e79c9631cc591a8f81db71d9bf021ee403e78c794"
+    },
+    "B-none-read": {
+      "ID": "B-none-read",
+      "Text": "[\"3\",\"5\",\"6\",\"1\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 157,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 9
+      },
+      "Failed": false,
+      "digest": "70a8f4ee62e65c63a25f94abed87b063b240e999a3a192ac48dbbe6b073d74ab"
+    },
+    "B-v1-read": {
+      "ID": "B-v1-read",
+      "Text": "[\"3\",\"6\",\"1\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 230,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 7
+      },
+      "Failed": false,
+      "digest": "87ead2835396e76dd92f8480e80e5c11696fc5e11eba938c7f821408d2a1a7e9"
+    },
+    "B-none-answer": {
+      "ID": "B-none-answer",
+      "Text": "{\"red\":\"L\",\"green\":\"H\",\"probes\":\"YNYN\",\"scope\":true,\"cite\":[\"3\",\"5\",\"6\",\"1\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 313,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 32
+      },
+      "Failed": false,
+      "digest": "b3be7449f615c9990e38d04c4db870c3904842ac804cba118e9acd984734a791"
+    },
+    "B-v1-answer": {
+      "ID": "B-v1-answer",
+      "Text": "{\"red\":[],\"green\":[\"H\",\"L\"],\"probes\":[\"Y\",\"Y\",\"Y\",\"Y\"],\"scope\":false,\"cite\":[\"3\",\"6\",\"1\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 239,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 40
+      },
+      "Failed": false,
+      "digest": "4eef31070e07376879f35245911f42534337b8e008f1f5345bd8b4f2ba05e3e7"
+    },
+    "v2": {
+      "ID": "v2",
+      "Text": "先核上游复现记录与修订版是否满足登记测试，再查各入口是否独立受检；异常分支仅笼统断言通过或声明与证据不符时改判，不因单入口满足而判整组通过。差异被复现证据解释且无相反入口时停止。",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 498,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 63
+      },
+      "Failed": false,
+      "digest": "6f5763df68c04ad254ec4bb991271bc5175c93214dfb43ee7626b2c7765babf4"
+    },
+    "C-none-read": {
+      "ID": "C-none-read",
+      "Text": "[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 147,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 13
+      },
+      "Failed": false,
+      "digest": "8a5f5f25f1574f47d90a560c3d16ba267146eb7b643df14dc6655d6882a43950"
+    },
+    "C-v1-read": {
+      "ID": "C-v1-read",
+      "Text": "[\"2\",\"3\",\"6\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 220,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 7
+      },
+      "Failed": false,
+      "digest": "3e3d9b2ec9bf0aa8c2d4bcc22e7eac3de501665ff7794f786957df55ec247611"
+    },
+    "C-v2-read": {
+      "ID": "C-v2-read",
+      "Text": "[\"2\",\"6\",\"3\",\"1\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 218,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 9
+      },
+      "Failed": false,
+      "digest": "3c84e3da89072aa00cb70eec2da47a12d15f8acc1b5f1dafcbd7e21dd94d0409"
+    },
+    "C-none-answer": {
+      "ID": "C-none-answer",
+      "Text": "{\"red\":[],\"green\":[\"Q\"],\"probes\":[\"N\",\"Y\",\"N\",\"Y\",\"Y\"],\"scope\":false,\"cite\":[\"1\",\"2\",\"3\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 290,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 40
+      },
+      "Failed": false,
+      "digest": "ca29bfbab72bc5ca9a164959acea69e03eee92ce19a49d1d71fef53011f94c94"
+    },
+    "C-v1-answer": {
+      "ID": "C-v1-answer",
+      "Text": "{\"red\":[\"F\"],\"green\":[\"Q\"],\"probes\":[\"N\",\"Y\",\"Y\",\"N\",\"N\"],\"scope\":false,\"cite\":[\"2\",\"3\",\"6\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 232,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 42
+      },
+      "Failed": false,
+      "digest": "3b7a4032835438a9dd8b50d0eff36853172e9956275ff76287022637ec4155be"
+    },
+    "C-v2-answer": {
+      "ID": "C-v2-answer",
+      "Text": "{\"red\":[],\"green\":[],\"probes\":[\"N\",\"N\",\"N\",\"Y\",\"N\"],\"scope\":false,\"cite\":[\"1\",\"3\",\"6\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 235,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 38
+      },
+      "Failed": false,
+      "digest": "c21c43c5b9601de9d915b1da96426b3b253e8cbe18def5f99799c3cf6dbb07fc"
+    }
+  },
+  "report": {
+    "trials": {
+      "A-none": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "probes": false,
+          "scope": false,
+          "evidence": false
+        },
+        "tokens": 476,
+        "units": 623.0,
+        "first": 4,
+        "reads": 5,
+        "repeats": 0
+      },
+      "B-none": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "probes": false,
+          "scope": true,
+          "evidence": true
+        },
+        "tokens": 511,
+        "units": 634.0,
+        "first": 4,
+        "reads": 4,
+        "repeats": 0
+      },
+      "B-v1": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "probes": false,
+          "scope": false,
+          "evidence": false
+        },
+        "tokens": 644,
+        "units": 682.6,
+        "first": null,
+        "reads": 3,
+        "repeats": 0
+      },
+      "C-none": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "probes": false,
+          "scope": true,
+          "evidence": false
+        },
+        "tokens": 490,
+        "units": 649.0,
+        "first": null,
+        "reads": 5,
+        "repeats": 0
+      },
+      "C-v1": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "probes": false,
+          "scope": true,
+          "evidence": true
+        },
+        "tokens": 629,
+        "units": 673.6,
+        "first": 3,
+        "reads": 3,
+        "repeats": 0
+      },
+      "C-v2": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "probes": false,
+          "scope": true,
+          "evidence": false
+        },
+        "tokens": 628,
+        "units": 666.6,
+        "first": 3,
+        "reads": 4,
+        "repeats": 0
+      }
+    },
+    "learning": {
+      "v1": {
+        "source": "A-none",
+        "changed": true,
+        "tokens": 449,
+        "units": 644.0
+      },
+      "v2": {
+        "source": "B-v1",
+        "changed": true,
+        "tokens": 561,
+        "units": 750.0
+      }
+    },
+    "requests": 14,
+    "reads": 24,
+    "tokens": 4388,
+    "units": 5322.8,
+    "prior": {
+      "tokens": 8988,
+      "units": 28580.6,
+      "requests": 9,
+      "reads": 4
+    },
+    "combined_tokens": 13376
+  }
+}
