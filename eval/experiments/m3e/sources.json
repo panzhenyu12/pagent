@@ -1,0 +1,145 @@
+[
+  {
+    "id": "allegro__marathon-consul-212",
+    "earlier": 8,
+    "excluded": [],
+    "selected": [
+      "allegro__marathon-consul-207",
+      "allegro__marathon-consul-157",
+      "allegro__marathon-consul-147"
+    ],
+    "reference": "allegro__marathon-consul-207",
+    "history_sha": "67c46a7b0091981d6bf195a613f0856757404895749a132bed74542ad9205a3c"
+  },
+  {
+    "id": "aquasecurity__tfsec-1326",
+    "earlier": 16,
+    "excluded": [],
+    "selected": [
+      "aquasecurity__tfsec-1304",
+      "aquasecurity__tfsec-1303",
+      "aquasecurity__tfsec-1317"
+    ],
+    "reference": "aquasecurity__tfsec-1304",
+    "history_sha": "a8dfde81ea309d082643387ba9d8772c2f66b583624324671d61ff3c05b87f94"
+  },
+  {
+    "id": "argoproj__argo-4735",
+    "earlier": 79,
+    "excluded": [
+      "argoproj__argo-4412"
+    ],
+    "selected": [
+      "argoproj__argo-2365",
+      "argoproj__argo-2514",
+      "argoproj__argo-2830"
+    ],
+    "reference": "argoproj__argo-4494",
+    "history_sha": "7e945a28efebddfc0d841409cde6b1bcee4b9fd3f0d6db4ca29eaf698d9f2e43"
+  },
+  {
+    "id": "benbjohnson__litestream-522",
+    "earlier": 7,
+    "excluded": [],
+    "selected": [
+      "benbjohnson__litestream-301",
+      "benbjohnson__litestream-84",
+      "benbjohnson__litestream-203"
+    ],
+    "reference": "benbjohnson__litestream-519",
+    "history_sha": "ff973c45539bf37451c1da5d9e79f2f42dc7b340e53e605adf84d3c34524ac92"
+  },
+  {
+    "id": "cli__cli-10417",
+    "earlier": 14,
+    "excluded": [],
+    "selected": [
+      "cli__cli-10374",
+      "cli__cli-10363",
+      "cli__cli-10398"
+    ],
+    "reference": "cli__cli-10374",
+    "history_sha": "df2c9686d31184d5a65dcf6d6da4dcd977993793bd6ee6cb6f6b822aaba04e5c"
+  },
+  {
+    "id": "danvergara__dblab-126",
+    "earlier": 5,
+    "excluded": [],
+    "selected": [
+      "danvergara__dblab-48",
+      "danvergara__dblab-87",
+      "danvergara__dblab-40"
+    ],
+    "reference": "danvergara__dblab-87",
+    "history_sha": "c49e585bee346abbf2607aa768d2e69f73f1fca7878663a6b73335108a1daaf5"
+  },
+  {
+    "id": "gardener__machine-controller-manager-995",
+    "earlier": 14,
+    "excluded": [],
+    "selected": [
+      "gardener__machine-controller-manager-492",
+      "gardener__machine-controller-manager-821",
+      "gardener__machine-controller-manager-589"
+    ],
+    "reference": "gardener__machine-controller-manager-821",
+    "history_sha": "7c301e0d9ef7ea83e0ffbe83c381d8b9bc60b00fe474137e0887f3e63e2ab536"
+  },
+  {
+    "id": "google__yamlfmt-42",
+    "earlier": 6,
+    "excluded": [],
+    "selected": [
+      "google__yamlfmt-36",
+      "google__yamlfmt-17",
+      "google__yamlfmt-19"
+    ],
+    "reference": "google__yamlfmt-36",
+    "history_sha": "023eea12a6e4426463c66033d53f11048955a42432efaea697c6c21fcbcfebdf"
+  },
+  {
+    "id": "imdario__mergo-231",
+    "earlier": 1,
+    "excluded": [],
+    "selected": [
+      "imdario__mergo-177"
+    ],
+    "reference": "imdario__mergo-177",
+    "history_sha": "aa1e80101da689232539bab3ab78dfeeb6b5869759d615d4b8c9b605b810a6e6"
+  },
+  {
+    "id": "jhillyerd__enmime-360",
+    "earlier": 9,
+    "excluded": [],
+    "selected": [
+      "jhillyerd__enmime-234",
+      "jhillyerd__enmime-114",
+      "jhillyerd__enmime-178"
+    ],
+    "reference": "jhillyerd__enmime-234",
+    "history_sha": "d7e0e1fa6b080e63e816b9ab513d13ad9ee5ef4d015062db4797df5c6edf2c11"
+  },
+  {
+    "id": "jhump__protoreflect-337",
+    "earlier": 2,
+    "excluded": [],
+    "selected": [
+      "jhump__protoreflect-272",
+      "jhump__protoreflect-294"
+    ],
+    "reference": "jhump__protoreflect-272",
+    "history_sha": "f0e9e8f0b180f7bffc3a213d2704fa1f53f98085866f19f19d855717c4180dfb"
+  },
+  {
+    "id": "kubernetes-sigs__cloud-provider-azure-4234",
+    "earlier": 23,
+    "excluded": [],
+    "selected": [
+      "kubernetes-sigs__cloud-provider-azure-1195",
+      "kubernetes-sigs__cloud-provider-azure-815",
+      "kubernetes-sigs__cloud-provider-azure-1980"
+    ],
+    "reference": "kubernetes-sigs__cloud-provider-azure-1195",
+    "history_sha": "367e02b1ff6718d558e4337ea1c07d4de5924b48e6f9aee85e399876516dde7d"
+  }
+]

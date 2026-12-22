@@ -1,0 +1,14 @@
+[
+  {"repo":"allegro/marathon-consul","source":207,"note":"历史中 main.go 会把错误传给 log.Fatal，Marathon 请求代码在 marathon/。检查请求构造、返回的错误及最终日志这三层。用假凭据触发失败，既检查不泄漏，也要保留有用的连接诊断。仅检查正常启动日志不够。"},
+  {"repo":"aquasecurity/tfsec","source":1304,"note":"同仓库 Athena 迁移涉及 internal/app/tfsec/adapter/aws 下的适配层和 rules/aws 下的规则注册。对照已迁移服务的模块遍历、类型与 Metadata 来源，核对规则是否重复执行。历史中的资源字段不能直接套用。"},
+  {"repo":"argoproj/argo","source":4494,"note":"历史中 server/auth 分开处理模式和 SSO 会话，先查看 mode_test.go、模式选择入口和调用方，再判断是否真的进入 sso/sso.go。用单模式和组合模式对照，避免局部修改破坏其他模式。"},
+  {"repo":"benbjohnson/litestream","source":519,"note":"db.go 同时管理数据库和文件句柄，checkpoint 有独立锁。把一次操作前后的内存状态、磁盘状态和锁持有范围分开追踪。验证正常路径之外的关闭重开和无新写入情形，不能仅依据返回值认定状态正确。"},
+  {"repo":"cli/cli","source":10374,"note":"pkg/cmd/project/item-edit/item_edit.go 的历史变动涉及数值参数绑定，多个分支分别判断是否提供该参数。逐处核对参数解析、互斥验证和请求构造，分开测试省略、显式默认值和普通输入。先核对当前参数类型。"},
+  {"repo":"danvergara/dblab","source":87,"note":"历史中表读取选项经过 cmd/root.go、配置、命令和 pkg/client/client.go，SQL 中有固定 public 前缀。检查元数据查询和实际数据查询是否使用相同范围。用同名表和未指定选项两种场景核验。"},
+  {"repo":"gardener/machine-controller-manager","source":821,"note":"历史中 controller 同步路径把资源更新和 UpdateStatus 分开，下一轮 reconcile 可能读取旧状态。区分对象副本、远端写入成功与缓存刷新，检查写失败后的后续动作和重试。不要把其他控制器的更新顺序当成当前实现。"},
+  {"repo":"google/yamlfmt","source":36,"note":"formatters/basic/formatter.go 使用 YAML 解码器、节点树和编码器，注释位置会影响输出。分段定位信息在哪一步丢失，用带注释和多文档样例比较格式化前后，再运行一次检查幂等性。避免无条件替换序列化文本。"},
+  {"repo":"imdario/mergo","source":177,"note":"merge.go 中反射处理需区分 MapIndex 取回的值、可设置目标和写回 map 的步骤。检查配置选项如何传入递归分支，分别测试已有键、缺失键与嵌套值。不能假定所有 reflect.Value 都能直接 Set。"},
+  {"repo":"jhillyerd/enmime","source":234,"note":"地址头读取由 AddressList 和 internal/stringutil/addr.go 等环节协作。先比较原始头、预处理后的字符和标准库解析结果，分别覆盖合法显示名、引号与地址列表，避免宽泛的字符清洗改变正常输入。"},
+  {"repo":"jhump/protoreflect","source":272,"note":"历史中 desc/protoparse 的校验和错误报告分属 parser.go、errors.go，报告位置时还会访问节点。遇到非法输入先沿调用链定位首个缺失结构和错误处理路径，验证能返回可理解的错误且合法输入不受影响。"},
+  {"repo":"kubernetes-sigs/cloud-provider-azure","source":1195,"note":"历史中 pkg/provider/azure.go 与 azure_loadbalancer_backendpool.go 分担节点状态和后端池更新。按事件、期望成员、实际成员和写回四步核对，比较新增、移除和无变化情形。先确认当前版本使用的后端池类型。"}
+]
