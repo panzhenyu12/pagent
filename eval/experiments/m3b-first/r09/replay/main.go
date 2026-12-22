@@ -20,6 +20,7 @@ type prefix struct {
 
 func run() error {
 	gate := flag.String("gate", "", "optional conflict gate: rows, contract, filtered, outcomes or outcome-pages")
+	note := flag.String("review-note", "", "expand a review template from visible evidence instead of reporting triggers")
 	flag.Parse()
 	if *gate != "" && *gate != "rows" && *gate != "contract" && *gate != "filtered" && *gate != "outcomes" && *gate != "outcome-pages" {
 		return fmt.Errorf("unsupported gate")
@@ -29,6 +30,16 @@ func run() error {
 	input.DisallowUnknownFields()
 	if err := input.Decode(&rows); err != nil {
 		return err
+	}
+	if *note != "" {
+		if *gate != "" {
+			return fmt.Errorf("select either review-note or gate")
+		}
+		expanded := make([]string, len(rows))
+		for i, row := range rows {
+			expanded[i] = agent.OutcomeReview(*note, row.Prompt, row.Draft, row.Messages)
+		}
+		return json.NewEncoder(os.Stdout).Encode(expanded)
 	}
 	decisions := make([][]string, len(rows))
 	for i, row := range rows {

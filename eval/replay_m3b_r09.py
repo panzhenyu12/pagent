@@ -40,7 +40,7 @@ def reroute(inputs, executable=None):
     return replay["decisions"]
 
 
-def collect(folder, controlled=False, executable=None, *, probes_file=PROBES, replay=reroute):
+def collect(folder, controlled=False, executable=None, *, probes_file=PROBES, replay=reroute, expand=None):
     plan, result = read(folder / "manifest.json"), read(folder / "result.json")
     if digest((ROOT.parent / "harness/system_prompt.md").read_text().rstrip("\r\n")) != plan["system"]:
         raise ValueError("system drift")
@@ -70,7 +70,10 @@ def collect(folder, controlled=False, executable=None, *, probes_file=PROBES, re
                         rows[key].append(dict(draft=values))
                     rule = rules[(i+b+pos-1) % len(rules)]
                     name = rule["name"]
-                    events = check_review(events, drafts[key], (plan["generic"] + " " + rule["rule"]).strip())
+                    note = (plan["generic"] + " " + rule["rule"]).strip()
+                    if expand:
+                        note = expand(note, inputs[b * len(specs) + i])
+                    events = check_review(events, drafts[key], note)
                 values = verify_trial(t, events, specs[key], plan, exposure, result["tools"])
                 if values[6:8] != [0, 0]:
                     raise ValueError("incomplete answer")

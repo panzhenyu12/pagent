@@ -6,6 +6,8 @@
 
 ## 后续实验
 
+[M3b 非格式纠错](../docs/M3b-outcomes.md) 用 `python3 -B eval/replay_outcomes.py` 复算三批通过率、内容错转对和成本。`--verify-runs` 在持有本机记录时重建所有首稿及复核边界，重新计算触发与定位行号。复核规则和预案见[实验目录](experiments/m3-outcomes/)。
+
 [M3 验收](../docs/M3-acceptance.md) 用 `python3 -B eval/replay_confirm.py` 调用本地 `bin/rsi` 重判三组筛选，用 `python3 -B eval/replay_m3_close.py` 复算第三版按需复核。两者默认使用[数值快照](experiments/m3-close/)，加 `--verify-runs` 可核验原始记录。
 
 [M3c 首轮与复测](../docs/M3c.md) 比较首稿、通用、固定和矛盾触发复核。运行 `python3 -B eval/replay_m3c.py` 离线复算两版配对结果。使用 `--verify-runs` 时需本机原始轨迹和 Go 工具链。

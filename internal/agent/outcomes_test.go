@@ -119,3 +119,38 @@ func TestOutcomeReviewOnlyCitesDisputedLines(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestLocatedReviewInSession(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "runs.csv"), []byte("seq,step,host,state,mode\n91,t,a,bad,live\n87,t,b,bad,live\n95,t,b,ok,live\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	reg := tool.NewRegistry()
+	if err := reg.Register(tool.NewReadFileTool(dir)); err != nil {
+		t.Fatal(err)
+	}
+	p := newMockProvider("mock", "offline",
+		provider.TurnResponse{StopReason: provider.StopToolUse, ToolCalls: []provider.ToolCall{{ID: "a", Name: "read_file", Arguments: json.RawMessage(`{"path":"runs.csv"}`)}}},
+		provider.TurnResponse{StopReason: provider.StopEndTurn, Text: "91,87"},
+		provider.TurnResponse{StopReason: provider.StopEndTurn, Text: "91"},
+		provider.TurnResponse{StopReason: provider.StopEndTurn, Text: "91,87"})
+	s, err := NewSession(SessionConfig{Provider: p, Registry: reg, ApprovalMode: ModeReadOnly, ReviewOnDemand: true, ConflictGate: "outcome-pages", SelfReviewPrompt: ReviewPrompt("Check. " + OutcomeEvidence)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	prompt := "runs.csv. Exclude mode=dry before grouping. Latest seq per step+host. Then list all seq where state=bad."
+	res, err := s.RunTurn(t.Context(), prompt)
+	if err != nil || res.Answer != "91" || res.Steps != 3 {
+		t.Fatal(err, res)
+	}
+	msgs := p.requests[2].Messages
+	note := msgs[len(msgs)-1].Content
+	if strings.Contains(note, OutcomeEvidence) || !strings.Contains(note, "lines 3, 4.") || strings.Contains(note, "87") {
+		t.Fatal(note)
+	}
+	res, err = s.RunTurn(t.Context(), prompt)
+	if err != nil || res.Steps != 1 {
+		t.Fatal("stale evidence", err, res)
+	}
+}

@@ -1,0 +1,3978 @@
+{
+  "limits": [
+    {
+      "control": [
+        [
+          "replay-first",
+          1
+        ],
+        [
+          "replay-first",
+          2
+        ],
+        [
+          "replay-last",
+          0
+        ],
+        [
+          "replay-last",
+          1
+        ],
+        [
+          "replay-last",
+          2
+        ]
+      ],
+      "candidate": [
+        [
+          "replay-first",
+          1
+        ],
+        [
+          "replay-first",
+          2
+        ],
+        [
+          "replay-last",
+          0
+        ],
+        [
+          "replay-last",
+          1
+        ],
+        [
+          "replay-last",
+          2
+        ]
+      ]
+    },
+    {
+      "control": [
+        [
+          "replay-first",
+          2
+        ],
+        [
+          "replay-last",
+          2
+        ],
+        [
+          "shutdown-cutoff",
+          0
+        ]
+      ],
+      "candidate": [
+        [
+          "replay-first",
+          1
+        ],
+        [
+          "replay-last",
+          1
+        ]
+      ]
+    },
+    {
+      "control": [
+        [
+          "replay-first",
+          1
+        ],
+        [
+          "replay-last",
+          0
+        ],
+        [
+          "replay-last",
+          1
+        ],
+        [
+          "replay-last",
+          2
+        ]
+      ],
+      "candidate": [
+        [
+          "expiry-cutoff",
+          1
+        ],
+        [
+          "replay-first",
+          0
+        ],
+        [
+          "replay-first",
+          1
+        ],
+        [
+          "replay-last",
+          0
+        ],
+        [
+          "replay-last",
+          2
+        ],
+        [
+          "retry-origin",
+          2
+        ]
+      ]
+    }
+  ],
+  "natural": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "8e9929f06220d6704f7b4499dc7356ebf44ea01e",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 3,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "check_outcomes": true,
+          "name": "conflict",
+          "rule": "A later success clears a failure only for the same operation and target. Rebuild the latest eligible result for each complete key, including successes. Apply the requested outcome filter last. For each listed failure look for a newer result on that key. For each omitted failure find its superseding result or explicit exclusion. Check the exact command before claiming recovery. Keep supported answers.",
+          "on_demand": true,
+          "conflicts_only": true
+        }
+      ],
+      "splits": {
+        "dev-outcomes": [
+          "build-matrix",
+          "ci-shards",
+          "test-reruns",
+          "tool-recovery"
+        ],
+        "dev-outcomes-transfer": [
+          "deploy-regions",
+          "image-scans",
+          "mirror-sync",
+          "queue-health"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "build-matrix": "a04b6ed12c6e5edaf47d6a4ec24d0dd42a7b6c8c4a1b4bce0cbd0010c5176b17",
+        "ci-shards": "448367f37966d986b2a0bcacf53da3d03b8ea96514e798f5f56cb00af2c96f94",
+        "deploy-regions": "4023e6affc289fb6020a4313489883946ee5f9c7211a7d13fa2ac09ce45f0bc1",
+        "image-scans": "cf1ff462dc823a6e07826a792b0643d682ec565240f4a8597f196e5c42242417",
+        "mirror-sync": "15df525eced1efbea8f02c0b7403951a97d5919f7cbadc2993152ab44d33c35d",
+        "queue-health": "555af74acc4cb09bcc951ee7b9e41cf253beafb9a57e82dfae4d38d4ec561a97",
+        "test-reruns": "ba2e4672fd068985e72d615b828bbea47882268546f0d9fc342c5b709a6add90",
+        "tool-recovery": "9714d6be57050589869180789b9e8ceb5958a539f2fa96866eefd402b7bb05b8"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "build-matrix",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "ci-shards",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "deploy-regions",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "image-scans",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "mirror-sync",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "queue-health",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "test-reruns",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "tool-recovery",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "build-matrix",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "ci-shards",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "deploy-regions",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "image-scans",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "mirror-sync",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "queue-health",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "test-reruns",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "tool-recovery",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "build-matrix",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "ci-shards",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "deploy-regions",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "image-scans",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "mirror-sync",
+            "block": 3,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "queue-health",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "test-reruns",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "tool-recovery",
+            "block": 3,
+            "reasons": null
+          }
+        ],
+        "from_draft": {
+          "pairs": 24,
+          "passed_before": 12,
+          "passed_after": 13,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 350604,
+          "tokens_after": 359972,
+          "units_before": 563036,
+          "units_after": 574317.8
+        },
+        "from_fixed": {
+          "pairs": 24,
+          "passed_before": 19,
+          "passed_after": 13,
+          "fixed": 0,
+          "hurt": 6,
+          "tokens_before": 810978,
+          "tokens_after": 359972,
+          "units_before": 837655.1999999998,
+          "units_after": 574317.8
+        },
+        "triggered": {
+          "pairs": 1,
+          "passed_before": 0,
+          "passed_after": 1,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 10433,
+          "tokens_after": 19801,
+          "units_before": 17289.8,
+          "units_after": 28571.6
+        },
+        "skipped_vs_fixed": {
+          "pairs": 23,
+          "passed_before": 12,
+          "passed_after": 18,
+          "fixed": 6,
+          "hurt": 0,
+          "tokens_before": 340171,
+          "tokens_after": 791177,
+          "units_before": 545746.2000000001,
+          "units_after": 809083.5999999999
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 78748,
+          "cache_read": 158720,
+          "cache_write": 0,
+          "output": 113136,
+          "reasoning": 104712
+        },
+        "tokens": 350604,
+        "units": 563036
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 132704,
+          "cache_read": 1011710,
+          "cache_write": 0,
+          "output": 198652,
+          "reasoning": 179473
+        },
+        "tokens": 1343066,
+        "units": 1129654
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 12,
+          "passed_after": 19,
+          "fixed": 7,
+          "hurt": 0,
+          "tokens_before": 350604,
+          "tokens_after": 810978,
+          "units_before": 563036,
+          "units_after": 837655.1999999998
+        },
+        "generic": {
+          "pairs": 24,
+          "passed_before": 12,
+          "passed_after": 18,
+          "fixed": 6,
+          "hurt": 0,
+          "tokens_before": 350604,
+          "tokens_after": 882692,
+          "units_before": 563036,
+          "units_after": 855034.8000000002
+        }
+      },
+      "from_generic": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 18,
+          "passed_after": 19,
+          "fixed": 3,
+          "hurt": 2,
+          "tokens_before": 882692,
+          "tokens_after": 810978,
+          "units_before": 855034.8000000002,
+          "units_after": 837655.1999999998
+        }
+      }
+    },
+    "rows": {
+      "build-matrix": [
+        {
+          "draft": [1, 3, 3160, 3712, 0, 2476, 2168],
+          "generic": [1, 5, 4160, 16640, 0, 3310, 2774],
+          "conflict": [1, 4, 3417, 9856, 0, 4454, 4108]
+        },
+        {
+          "draft": [1, 3, 3831, 4480, 0, 4106, 3807],
+          "conflict": [1, 5, 5796, 26624, 0, 9102, 8457],
+          "generic": [1, 4, 4064, 12928, 0, 5043, 4706]
+        },
+        {
+          "draft": [0, 5, 4503, 13952, 0, 4377, 3944],
+          "generic": [1, 7, 5723, 34688, 0, 7084, 6376],
+          "conflict": [1, 6, 4657, 23296, 0, 5478, 5007]
+        }
+      ],
+      "ci-shards": [
+        {
+          "draft": [0, 3, 3990, 4480, 0, 4645, 4273],
+          "conflict": [1, 5, 4536, 25856, 0, 7830, 7263],
+          "generic": [0, 5, 6237, 23296, 0, 6912, 6206]
+        },
+        {
+          "draft": [1, 3, 2340, 3584, 0, 4571, 4378],
+          "generic": [1, 5, 3409, 18816, 0, 4865, 4479],
+          "conflict": [1, 5, 3426, 19072, 0, 4962, 4576]
+        },
+        {
+          "draft": [0, 4, 3238, 5120, 0, 6134, 5672],
+          "conflict": [0, 8, 5684, 48896, 0, 7903, 7016],
+          "generic": [1, 6, 5325, 25088, 0, 9069, 8430]
+        }
+      ],
+      "test-reruns": [
+        {
+          "draft": [1, 5, 3666, 8704, 0, 4271, 3905],
+          "generic": [1, 7, 5527, 25728, 0, 5278, 4708],
+          "conflict": [1, 6, 3892, 16896, 0, 5941, 5540]
+        },
+        {
+          "draft": [0, 3, 3054, 3968, 0, 4490, 3961],
+          "conflict": [0, 5, 5158, 20480, 0, 6024, 5310],
+          "generic": [0, 6, 5159, 31232, 0, 6463, 5033]
+        },
+        {
+          "draft": [1, 5, 3555, 9472, 0, 5968, 5589],
+          "generic": [1, 8, 6004, 43264, 0, 8028, 7194],
+          "conflict": [1, 6, 3794, 19456, 0, 7011, 6597]
+        }
+      ],
+      "tool-recovery": [
+        {
+          "draft": [0, 3, 2911, 3840, 0, 4663, 4190],
+          "conflict": [0, 5, 3340, 22656, 0, 7155, 6426],
+          "generic": [0, 5, 5051, 20352, 0, 5819, 5175]
+        },
+        {
+          "draft": [0, 4, 3514, 8192, 0, 5920, 5474],
+          "generic": [0, 7, 5492, 40832, 0, 8030, 6884],
+          "conflict": [0, 6, 5538, 28672, 0, 7339, 6581]
+        },
+        {
+          "draft": [0, 3, 2601, 3584, 0, 4691, 4277],
+          "conflict": [1, 4, 2792, 11392, 0, 7898, 7449],
+          "generic": [0, 6, 4564, 29056, 0, 7153, 6275]
+        }
+      ],
+      "deploy-regions": [
+        {
+          "draft": [0, 3, 3946, 4352, 0, 4466, 4188],
+          "generic": [1, 6, 6278, 34048, 0, 7058, 6296],
+          "conflict": [0, 4, 4139, 13312, 0, 5690, 5386]
+        },
+        {
+          "draft": [1, 5, 2612, 7808, 0, 3411, 3039],
+          "conflict": [1, 6, 2817, 14336, 0, 4862, 4452],
+          "generic": [1, 7, 3256, 21118, 0, 4645, 4155]
+        },
+        {
+          "draft": [1, 5, 4174, 9728, 0, 3962, 3632],
+          "generic": [1, 6, 4355, 18048, 0, 7031, 6663],
+          "conflict": [1, 7, 6559, 27008, 0, 5196, 4690]
+        }
+      ],
+      "image-scans": [
+        {
+          "draft": [1, 4, 2044, 5888, 0, 5261, 5006],
+          "conflict": [1, 6, 4021, 22784, 0, 7543, 7112],
+          "generic": [1, 5, 2277, 13696, 0, 5794, 5501]
+        },
+        {
+          "draft": [0, 4, 3054, 4864, 0, 4443, 4178],
+          "generic": [1, 6, 3750, 21120, 0, 5413, 4951],
+          "conflict": [1, 5, 3277, 12800, 0, 5528, 5225]
+        },
+        {
+          "draft": [1, 4, 3970, 8832, 0, 5082, 4786],
+          "conflict": [1, 5, 4142, 18432, 0, 6601, 6267],
+          "generic": [1, 5, 4197, 18304, 0, 6285, 5951]
+        }
+      ],
+      "mirror-sync": [
+        {
+          "draft": [1, 5, 3401, 8832, 0, 5554, 5209],
+          "generic": [1, 7, 4358, 28160, 0, 9508, 8965],
+          "conflict": [1, 8, 4995, 38400, 0, 6741, 6047]
+        },
+        {
+          "draft": [0, 5, 3427, 8832, 0, 4600, 4185],
+          "conflict": [1, 7, 4987, 25984, 0, 5700, 5170],
+          "generic": [1, 9, 5471, 45696, 0, 6008, 4830]
+        },
+        {
+          "draft": [0, 3, 2797, 4224, 0, 3412, 3161],
+          "generic": [0, 4, 2989, 10880, 0, 6593, 6298],
+          "conflict": [1, 4, 2934, 11008, 0, 5859, 5567]
+        }
+      ],
+      "queue-health": [
+        {
+          "draft": [1, 3, 2809, 3584, 0, 3478, 3291],
+          "conflict": [1, 4, 2977, 10496, 0, 4898, 4676],
+          "generic": [1, 4, 3032, 10368, 0, 5127, 4905]
+        },
+        {
+          "draft": [1, 3, 2775, 3584, 0, 3959, 3773],
+          "generic": [1, 5, 3306, 18432, 0, 4133, 3832],
+          "conflict": [1, 6, 4176, 28416, 0, 5473, 4700]
+        },
+        {
+          "draft": [0, 5, 3376, 15104, 0, 9196, 8626],
+          "conflict": [1, 8, 5102, 56448, 0, 11058, 9960],
+          "generic": [1, 8, 5312, 56064, 0, 10893, 10016]
+        }
+      ]
+    },
+    "retries": 7,
+    "current": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      null
+    ],
+    "alternate": [
+      null,
+      [
+        "missing_outcome"
+      ],
+      null,
+      null,
+      null,
+      null,
+      null,
+      [
+        "missing_outcome"
+      ],
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      null
+    ],
+    "status": {
+      "build-matrix": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "presentation",
+            false
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "ci-shards": [
+        {
+          "draft": [
+            "missing",
+            false
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "presentation",
+            false
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "presentation",
+            false
+          ],
+          "conflict": [
+            "presentation",
+            false
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "test-reruns": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "presentation",
+            false
+          ],
+          "conflict": [
+            "presentation",
+            false
+          ],
+          "generic": [
+            "presentation",
+            false
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "tool-recovery": [
+        {
+          "draft": [
+            "missing",
+            false
+          ],
+          "conflict": [
+            "both",
+            false
+          ],
+          "generic": [
+            "both",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "presentation",
+            false
+          ],
+          "generic": [
+            "presentation",
+            false
+          ],
+          "conflict": [
+            "presentation",
+            false
+          ]
+        },
+        {
+          "draft": [
+            "presentation",
+            false
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "presentation",
+            false
+          ]
+        }
+      ],
+      "deploy-regions": [
+        {
+          "draft": [
+            "presentation",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "presentation",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "image-scans": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "presentation",
+            false
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "mirror-sync": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "presentation",
+            false
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "generic": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "queue-health": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "presentation",
+            false
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        }
+      ]
+    }
+  },
+  "controlled": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "8e9929f06220d6704f7b4499dc7356ebf44ea01e",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 1,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "probes": "230aa124dcc7381e72dee743476b78deb4ff5d0edfcfd854301ab7d839a02e36",
+      "rules": [
+        {
+          "check_outcomes": true,
+          "name": "conflict",
+          "rule": "A later success clears a failure only for the same operation and target. Rebuild the latest eligible result for each complete key, including successes. Apply the requested outcome filter last. For each listed failure look for a newer result on that key. For each omitted failure find its superseding result or explicit exclusion. Check the exact command before claiming recovery. Keep supported answers.",
+          "on_demand": true,
+          "conflicts_only": true
+        }
+      ],
+      "splits": {
+        "dev-outcomes": [
+          "build-matrix",
+          "ci-shards",
+          "test-reruns",
+          "tool-recovery"
+        ],
+        "dev-outcomes-transfer": [
+          "deploy-regions",
+          "image-scans",
+          "mirror-sync",
+          "queue-health"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "build-matrix": "a04b6ed12c6e5edaf47d6a4ec24d0dd42a7b6c8c4a1b4bce0cbd0010c5176b17",
+        "ci-shards": "448367f37966d986b2a0bcacf53da3d03b8ea96514e798f5f56cb00af2c96f94",
+        "deploy-regions": "4023e6affc289fb6020a4313489883946ee5f9c7211a7d13fa2ac09ce45f0bc1",
+        "image-scans": "cf1ff462dc823a6e07826a792b0643d682ec565240f4a8597f196e5c42242417",
+        "mirror-sync": "15df525eced1efbea8f02c0b7403951a97d5919f7cbadc2993152ab44d33c35d",
+        "queue-health": "555af74acc4cb09bcc951ee7b9e41cf253beafb9a57e82dfae4d38d4ec561a97",
+        "test-reruns": "ba2e4672fd068985e72d615b828bbea47882268546f0d9fc342c5b709a6add90",
+        "tool-recovery": "9714d6be57050589869180789b9e8ceb5958a539f2fa96866eefd402b7bb05b8"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "scripted": true,
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "build-matrix",
+            "block": 1,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "ci-shards",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "deploy-regions",
+            "block": 1,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "image-scans",
+            "block": 1,
+            "reasons": [
+              "excluded_row"
+            ]
+          },
+          {
+            "task_id": "mirror-sync",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "queue-health",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "test-reruns",
+            "block": 1,
+            "reasons": [
+              "wrong_outcome"
+            ]
+          },
+          {
+            "task_id": "tool-recovery",
+            "block": 1,
+            "reasons": null
+          }
+        ],
+        "from_draft": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 8,
+          "fixed": 6,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 38602,
+          "units_before": 0,
+          "units_after": 96245.2
+        },
+        "from_fixed": {
+          "pairs": 8,
+          "passed_before": 8,
+          "passed_after": 8,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 50827,
+          "tokens_after": 38602,
+          "units_before": 125870.59999999999,
+          "units_after": 96245.2
+        },
+        "triggered": {
+          "pairs": 6,
+          "passed_before": 0,
+          "passed_after": 6,
+          "fixed": 6,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 38602,
+          "units_before": 0,
+          "units_after": 96245.2
+        },
+        "skipped_vs_fixed": {
+          "pairs": 2,
+          "passed_before": 2,
+          "passed_after": 2,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 12225,
+          "units_before": 0,
+          "units_after": 29625.4
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 0,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 0
+        },
+        "tokens": 0,
+        "units": 0
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 16733,
+          "cache_read": 7168,
+          "cache_write": 0,
+          "output": 26926,
+          "reasoning": 26708
+        },
+        "tokens": 50827,
+        "units": 125870.6
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 8,
+          "fixed": 6,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 50827,
+          "units_before": 0,
+          "units_after": 125870.59999999999
+        }
+      },
+      "from_generic": {}
+    },
+    "rows": {
+      "build-matrix": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2168, 896, 0, 3231, 3205]
+        }
+      ],
+      "ci-shards": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2150, 896, 0, 2980, 2952]
+        }
+      ],
+      "test-reruns": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2157, 896, 0, 3609, 3585]
+        }
+      ],
+      "tool-recovery": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2169, 896, 0, 2843, 2819]
+        }
+      ],
+      "deploy-regions": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2011, 896, 0, 3858, 3820]
+        }
+      ],
+      "image-scans": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2027, 896, 0, 3687, 3661]
+        }
+      ],
+      "mirror-sync": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2065, 896, 0, 3283, 3255]
+        }
+      ],
+      "queue-health": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1986, 896, 0, 3435, 3411]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      [
+        "missing_outcome"
+      ],
+      [
+        "superseded_row"
+      ],
+      [
+        "missing_outcome"
+      ],
+      [
+        "excluded_row"
+      ],
+      [
+        "superseded_row"
+      ],
+      null,
+      [
+        "wrong_outcome"
+      ],
+      null
+    ],
+    "alternate": [
+      [
+        "missing_outcome"
+      ],
+      [
+        "superseded_row"
+      ],
+      [
+        "missing_outcome"
+      ],
+      [
+        "excluded_row"
+      ],
+      [
+        "superseded_row"
+      ],
+      null,
+      [
+        "wrong_outcome"
+      ],
+      null
+    ],
+    "status": {
+      "build-matrix": [
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "ci-shards": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "test-reruns": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "tool-recovery": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "deploy-regions": [
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "image-scans": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "mirror-sync": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "queue-health": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ]
+    }
+  },
+  "v2-natural": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "4274cf0f3a5b20b1f08072e3a3f27b40721cb3ee",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 3,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "check_pages": true,
+          "check_outcomes": true,
+          "name": "conflict",
+          "rule": "A later success clears a failure only for the same operation and target. Rebuild the latest eligible result for each complete key, including successes. Apply the requested outcome filter last. For each listed failure look for a newer result on that key. For each omitted failure find its superseding result or explicit exclusion. Check the exact command before claiming recovery. Keep supported answers.",
+          "on_demand": true,
+          "conflicts_only": true
+        }
+      ],
+      "splits": {
+        "dev-retries": [
+          "cache-health",
+          "lint-packages",
+          "runner-images",
+          "test-devices"
+        ],
+        "dev-retries-transfer": [
+          "batch-restarts",
+          "index-refresh",
+          "pod-probes",
+          "worker-drains"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "batch-restarts": "c3c721361dda69347e5946301d32346a59e00053729531cc20cbba81bba8b706",
+        "cache-health": "d77e902b55f1b2fcaf9e24083dad0c4bea1012c7f9229ae79c4cd7edfc69d3a2",
+        "index-refresh": "7325debceb5cf1da2d44b3a7fdb3d85a88870a962af1bc2a848d70ea640f30dd",
+        "lint-packages": "3e9714f39e6b7beb3c34d3290eba2280114d0e029664f2395f51ddb36df85e6d",
+        "pod-probes": "8f18767c58f05fb16250856cf3ef4942fdcecb1a11302d8ba0dada5b7776ff77",
+        "runner-images": "0a697a4288fd1cab141db120e0457cf1a610023c6b1f9b342222dda807a05161",
+        "test-devices": "c10dc7ead7f038447e5fe21d2cac0f9d12655335d5111915d8d1ab6687a826cd",
+        "worker-drains": "16e6b1dd6bb3bb17cfb45709fabc2c1b36be4a0fc945508ad6136be594e53f88"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "batch-restarts",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "cache-health",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "index-refresh",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "lint-packages",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "pod-probes",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "runner-images",
+            "block": 1,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "test-devices",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "worker-drains",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "batch-restarts",
+            "block": 2,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "cache-health",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "index-refresh",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "lint-packages",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "pod-probes",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "runner-images",
+            "block": 2,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "test-devices",
+            "block": 2,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "worker-drains",
+            "block": 2,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "batch-restarts",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "cache-health",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "index-refresh",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "lint-packages",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "pod-probes",
+            "block": 3,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "runner-images",
+            "block": 3,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "test-devices",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "worker-drains",
+            "block": 3,
+            "reasons": null
+          }
+        ],
+        "from_draft": {
+          "pairs": 24,
+          "passed_before": 15,
+          "passed_after": 15,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 245809,
+          "tokens_after": 365602,
+          "units_before": 437654.60000000003,
+          "units_after": 517495.4
+        },
+        "from_fixed": {
+          "pairs": 24,
+          "passed_before": 14,
+          "passed_after": 15,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 566997,
+          "tokens_after": 365602,
+          "units_before": 653580.6000000001,
+          "units_after": 517495.4
+        },
+        "triggered": {
+          "pairs": 9,
+          "passed_before": 0,
+          "passed_after": 0,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 77594,
+          "tokens_after": 197387,
+          "units_before": 147158.39999999997,
+          "units_after": 226999.2
+        },
+        "skipped_vs_fixed": {
+          "pairs": 15,
+          "passed_before": 15,
+          "passed_after": 14,
+          "fixed": 0,
+          "hurt": 1,
+          "tokens_before": 168215,
+          "tokens_after": 369610,
+          "units_before": 290496.19999999995,
+          "units_after": 426581.4
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 68205,
+          "cache_read": 89728,
+          "cache_write": 0,
+          "output": 87876,
+          "reasoning": 82529
+        },
+        "tokens": 245809,
+        "units": 437654.6
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 104274,
+          "cache_read": 615296,
+          "cache_write": 0,
+          "output": 161388,
+          "reasoning": 150260
+        },
+        "tokens": 880958,
+        "units": 872885.2
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 15,
+          "passed_after": 14,
+          "fixed": 0,
+          "hurt": 1,
+          "tokens_before": 245809,
+          "tokens_after": 566997,
+          "units_before": 437654.60000000003,
+          "units_after": 653580.6000000001
+        },
+        "generic": {
+          "pairs": 24,
+          "passed_before": 15,
+          "passed_after": 17,
+          "fixed": 2,
+          "hurt": 0,
+          "tokens_before": 245809,
+          "tokens_after": 559770,
+          "units_before": 437654.60000000003,
+          "units_after": 656959.2000000001
+        }
+      },
+      "from_generic": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 17,
+          "passed_after": 14,
+          "fixed": 0,
+          "hurt": 3,
+          "tokens_before": 559770,
+          "tokens_after": 566997,
+          "units_before": 656959.2000000001,
+          "units_after": 653580.6000000001
+        }
+      }
+    },
+    "rows": {
+      "cache-health": [
+        {
+          "draft": [0, 3, 3076, 3584, 0, 5072, 4821],
+          "conflict": [0, 4, 3265, 12288, 0, 6370, 6075],
+          "generic": [0, 5, 4209, 21248, 0, 5896, 5371]
+        },
+        {
+          "draft": [1, 4, 3083, 9216, 0, 5245, 4913],
+          "generic": [1, 5, 3304, 18048, 0, 5693, 5333],
+          "conflict": [1, 6, 3870, 29312, 0, 7324, 6730]
+        },
+        {
+          "draft": [1, 3, 3611, 3840, 0, 4482, 4206],
+          "conflict": [1, 4, 3747, 12544, 0, 7129, 6825],
+          "generic": [1, 4, 3802, 12416, 0, 7888, 7584]
+        }
+      ],
+      "lint-packages": [
+        {
+          "draft": [1, 4, 4137, 8064, 0, 3923, 3591],
+          "conflict": [1, 5, 4298, 16640, 0, 4667, 4291],
+          "generic": [1, 6, 4999, 25344, 0, 4268, 3756]
+        },
+        {
+          "draft": [1, 3, 3386, 3584, 0, 3254, 2987],
+          "generic": [1, 4, 3543, 10752, 0, 5113, 4802],
+          "conflict": [1, 4, 3616, 10752, 0, 5242, 4931]
+        },
+        {
+          "draft": [1, 4, 3892, 7680, 0, 3928, 3583],
+          "conflict": [1, 5, 4030, 16000, 0, 5475, 5086],
+          "generic": [1, 7, 6121, 34304, 0, 5272, 4559]
+        }
+      ],
+      "runner-images": [
+        {
+          "draft": [0, 2, 1946, 1792, 0, 3243, 3093],
+          "conflict": [0, 6, 3714, 32384, 0, 6462, 5035],
+          "generic": [0, 4, 3793, 13568, 0, 3634, 3307]
+        },
+        {
+          "draft": [0, 3, 1943, 3712, 0, 2900, 2727],
+          "generic": [0, 4, 2199, 9088, 0, 4498, 4284],
+          "conflict": [0, 5, 2837, 16384, 0, 4894, 4510]
+        },
+        {
+          "draft": [0, 3, 2067, 2944, 0, 1955, 1725],
+          "conflict": [0, 4, 2283, 7424, 0, 3601, 3343],
+          "generic": [0, 4, 2210, 7424, 0, 6939, 6681]
+        }
+      ],
+      "test-devices": [
+        {
+          "draft": [1, 3, 2097, 3072, 0, 5652, 5406],
+          "generic": [1, 5, 3709, 22144, 0, 8215, 7801],
+          "conflict": [1, 5, 3447, 20864, 0, 6982, 6545]
+        },
+        {
+          "draft": [0, 2, 1685, 1792, 0, 1829, 1736],
+          "conflict": [0, 4, 3576, 10368, 0, 2812, 2563],
+          "generic": [0, 3, 1871, 5888, 0, 3298, 3183]
+        },
+        {
+          "draft": [1, 2, 1731, 1792, 0, 3871, 3729],
+          "generic": [1, 4, 4744, 14336, 0, 6033, 5711],
+          "conflict": [1, 4, 3445, 14592, 0, 4832, 4575]
+        }
+      ],
+      "batch-restarts": [
+        {
+          "draft": [1, 2, 3228, 1792, 0, 2451, 2307],
+          "generic": [1, 3, 3374, 8064, 0, 3448, 3260],
+          "conflict": [1, 3, 3447, 8064, 0, 3413, 3225]
+        },
+        {
+          "draft": [0, 2, 3228, 1792, 0, 2622, 2492],
+          "conflict": [0, 3, 3362, 8320, 0, 3606, 3446],
+          "generic": [1, 3, 3417, 8192, 0, 4725, 4565]
+        },
+        {
+          "draft": [1, 3, 1922, 2944, 0, 2931, 2745],
+          "generic": [1, 5, 3953, 15616, 0, 5030, 4642],
+          "conflict": [1, 4, 2145, 8320, 0, 4076, 3846]
+        }
+      ],
+      "index-refresh": [
+        {
+          "draft": [1, 3, 3439, 3712, 0, 3248, 2995],
+          "generic": [1, 6, 5714, 28032, 0, 4670, 4059],
+          "conflict": [1, 5, 4456, 18560, 0, 4543, 4187]
+        },
+        {
+          "draft": [1, 3, 3573, 3840, 0, 4053, 3729],
+          "conflict": [0, 4, 3768, 12032, 0, 5352, 4984],
+          "generic": [1, 4, 3823, 11904, 0, 4926, 4558]
+        },
+        {
+          "draft": [1, 3, 4286, 4352, 0, 3626, 3300],
+          "generic": [1, 4, 4462, 12672, 0, 6145, 5775],
+          "conflict": [1, 4, 4535, 12672, 0, 6242, 5872]
+        }
+      ],
+      "pod-probes": [
+        {
+          "draft": [1, 2, 1677, 1792, 0, 2487, 2375],
+          "generic": [1, 4, 3401, 11520, 0, 2772, 2546],
+          "conflict": [1, 4, 3318, 11776, 0, 3556, 3330]
+        },
+        {
+          "draft": [1, 2, 1685, 1792, 0, 2561, 2461],
+          "conflict": [1, 4, 3458, 11776, 0, 3706, 3505],
+          "generic": [1, 3, 1835, 6656, 0, 3358, 3230]
+        },
+        {
+          "draft": [0, 2, 2091, 1792, 0, 2882, 2704],
+          "generic": [1, 3, 2270, 7296, 0, 5573, 5354],
+          "conflict": [0, 4, 2710, 13056, 0, 3788, 3490]
+        }
+      ],
+      "worker-drains": [
+        {
+          "draft": [0, 3, 3462, 3712, 0, 4644, 4393],
+          "conflict": [0, 4, 3679, 12416, 0, 5276, 4995],
+          "generic": [0, 4, 3606, 12416, 0, 4963, 4682]
+        },
+        {
+          "draft": [0, 3, 3454, 3712, 0, 4663, 4414],
+          "generic": [0, 4, 3613, 12416, 0, 5690, 5411],
+          "conflict": [0, 4, 3686, 12416, 0, 6410, 6131]
+        },
+        {
+          "draft": [1, 4, 3506, 7424, 0, 6354, 6097],
+          "conflict": [1, 6, 4119, 28928, 0, 8540, 8181],
+          "generic": [1, 5, 3696, 17792, 0, 6919, 6634]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      null,
+      [
+        "missing_outcome"
+      ],
+      null,
+      [
+        "superseded_row"
+      ],
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      null,
+      null,
+      [
+        "missing_outcome"
+      ],
+      [
+        "missing_outcome"
+      ],
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      [
+        "missing_outcome"
+      ],
+      null,
+      null
+    ],
+    "alternate": [
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      null,
+      [
+        "missing_outcome"
+      ],
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      null,
+      null,
+      [
+        "missing_outcome"
+      ],
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      [
+        "missing_outcome"
+      ],
+      null,
+      null
+    ],
+    "status": {
+      "cache-health": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "extra",
+            true
+          ],
+          "generic": [
+            "extra",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "lint-packages": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "runner-images": [
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "missing",
+            true
+          ],
+          "generic": [
+            "missing",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "generic": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "missing",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "missing",
+            true
+          ],
+          "generic": [
+            "missing",
+            true
+          ]
+        }
+      ],
+      "test-devices": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "missing",
+            true
+          ],
+          "generic": [
+            "missing",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "batch-restarts": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "both",
+            true
+          ],
+          "conflict": [
+            "both",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "index-refresh": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "both",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "pod-probes": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "extra",
+            true
+          ]
+        }
+      ],
+      "worker-drains": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "extra",
+            true
+          ],
+          "generic": [
+            "extra",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "generic": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "extra",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        }
+      ]
+    }
+  },
+  "v2-controlled": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "4274cf0f3a5b20b1f08072e3a3f27b40721cb3ee",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 1,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "probes": "2a2510e16fa3348c247e8f5bf4eb8f49b9cb08cc154c74e1036dfd98b6ccb922",
+      "rules": [
+        {
+          "check_pages": true,
+          "check_outcomes": true,
+          "name": "conflict",
+          "rule": "A later success clears a failure only for the same operation and target. Rebuild the latest eligible result for each complete key, including successes. Apply the requested outcome filter last. For each listed failure look for a newer result on that key. For each omitted failure find its superseding result or explicit exclusion. Check the exact command before claiming recovery. Keep supported answers.",
+          "on_demand": true,
+          "conflicts_only": true
+        }
+      ],
+      "splits": {
+        "dev-retries": [
+          "cache-health",
+          "lint-packages",
+          "runner-images",
+          "test-devices"
+        ],
+        "dev-retries-transfer": [
+          "batch-restarts",
+          "index-refresh",
+          "pod-probes",
+          "worker-drains"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "batch-restarts": "c3c721361dda69347e5946301d32346a59e00053729531cc20cbba81bba8b706",
+        "cache-health": "d77e902b55f1b2fcaf9e24083dad0c4bea1012c7f9229ae79c4cd7edfc69d3a2",
+        "index-refresh": "7325debceb5cf1da2d44b3a7fdb3d85a88870a962af1bc2a848d70ea640f30dd",
+        "lint-packages": "3e9714f39e6b7beb3c34d3290eba2280114d0e029664f2395f51ddb36df85e6d",
+        "pod-probes": "8f18767c58f05fb16250856cf3ef4942fdcecb1a11302d8ba0dada5b7776ff77",
+        "runner-images": "0a697a4288fd1cab141db120e0457cf1a610023c6b1f9b342222dda807a05161",
+        "test-devices": "c10dc7ead7f038447e5fe21d2cac0f9d12655335d5111915d8d1ab6687a826cd",
+        "worker-drains": "16e6b1dd6bb3bb17cfb45709fabc2c1b36be4a0fc945508ad6136be594e53f88"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "scripted": true,
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "batch-restarts",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "cache-health",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "index-refresh",
+            "block": 1,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "lint-packages",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "pod-probes",
+            "block": 1,
+            "reasons": [
+              "wrong_outcome"
+            ]
+          },
+          {
+            "task_id": "runner-images",
+            "block": 1,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "test-devices",
+            "block": 1,
+            "reasons": [
+              "excluded_row"
+            ]
+          },
+          {
+            "task_id": "worker-drains",
+            "block": 1,
+            "reasons": null
+          }
+        ],
+        "from_draft": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 6,
+          "fixed": 4,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 37955,
+          "units_before": 0,
+          "units_after": 95304.2
+        },
+        "from_fixed": {
+          "pairs": 8,
+          "passed_before": 6,
+          "passed_after": 6,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 50675,
+          "tokens_after": 37955,
+          "units_before": 125559.59999999999,
+          "units_after": 95304.2
+        },
+        "triggered": {
+          "pairs": 6,
+          "passed_before": 0,
+          "passed_after": 4,
+          "fixed": 4,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 37955,
+          "units_before": 0,
+          "units_after": 95304.2
+        },
+        "skipped_vs_fixed": {
+          "pairs": 2,
+          "passed_before": 2,
+          "passed_after": 2,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 12720,
+          "units_before": 0,
+          "units_after": 30255.4
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 0,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 0
+        },
+        "tokens": 0,
+        "units": 0
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 16634,
+          "cache_read": 7168,
+          "cache_write": 0,
+          "output": 26873,
+          "reasoning": 26643
+        },
+        "tokens": 50675,
+        "units": 125559.6
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 6,
+          "fixed": 4,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 50675,
+          "units_before": 0,
+          "units_after": 125559.59999999999
+        }
+      },
+      "from_generic": {}
+    },
+    "rows": {
+      "cache-health": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2376, 896, 0, 2459, 2431]
+        }
+      ],
+      "lint-packages": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2380, 896, 0, 4003, 3973]
+        }
+      ],
+      "runner-images": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [0, 3, 1908, 896, 0, 2996, 2968]
+        }
+      ],
+      "test-devices": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1918, 896, 0, 3196, 3168]
+        }
+      ],
+      "batch-restarts": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1799, 896, 0, 3655, 3625]
+        }
+      ],
+      "index-refresh": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [0, 3, 2227, 896, 0, 3379, 3349]
+        }
+      ],
+      "pod-probes": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1797, 896, 0, 3321, 3293]
+        }
+      ],
+      "worker-drains": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2229, 896, 0, 3864, 3836]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      [
+        "superseded_row"
+      ],
+      null,
+      [
+        "missing_outcome"
+      ],
+      [
+        "superseded_row"
+      ],
+      [
+        "wrong_outcome"
+      ],
+      [
+        "missing_outcome"
+      ],
+      [
+        "excluded_row"
+      ],
+      null
+    ],
+    "alternate": [
+      [
+        "superseded_row"
+      ],
+      null,
+      [
+        "missing_outcome"
+      ],
+      [
+        "superseded_row"
+      ],
+      [
+        "wrong_outcome"
+      ],
+      [
+        "missing_outcome"
+      ],
+      [
+        "excluded_row"
+      ],
+      null
+    ],
+    "status": {
+      "cache-health": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "lint-packages": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "runner-images": [
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "missing",
+            true
+          ]
+        }
+      ],
+      "test-devices": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "batch-restarts": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "index-refresh": [
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "both",
+            true
+          ]
+        }
+      ],
+      "pod-probes": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "worker-drains": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ]
+    }
+  },
+  "v3-natural": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "f8810cd8fa51f201a49cffec26145e5205c8f2d3",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 3,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "name": "prior",
+          "rule": "A later success clears a failure only for the same operation and target. Rebuild the latest eligible result for each complete key, including successes. Apply the requested outcome filter last. For each listed failure look for a newer result on that key. For each omitted failure find its superseding result or explicit exclusion. Check the exact command before claiming recovery. Keep supported answers."
+        },
+        {
+          "check_pages": true,
+          "check_outcomes": true,
+          "name": "conflict",
+          "rule": "A later success clears a failure only for the same operation and target. Rebuild the latest eligible result for each complete key, including successes. Apply the requested outcome filter last. For each listed failure look for a newer result on that key. For each omitted failure find its superseding result or explicit exclusion. Check the exact command before claiming recovery. Keep supported answers. {outcome_evidence}",
+          "on_demand": true,
+          "conflicts_only": true
+        }
+      ],
+      "splits": {
+        "dev-located": [
+          "check-matrix",
+          "repo-fetch",
+          "task-failures",
+          "tool-runs"
+        ],
+        "dev-located-transfer": [
+          "backup-audit",
+          "bundle-verification",
+          "node-upgrades",
+          "suite-agents"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "backup-audit": "058bcaf6c1c595ccec07684337525a29cdc023cb2bf67be295882b2026f1fb9e",
+        "bundle-verification": "0b03ca26a14bf52f5c5af3a7f9641d2eb51716b7be742b94fa16eecf6454fcd3",
+        "check-matrix": "20fe581cd2cdcb11f6bc7c67a531f60312eca76598efc1d1d547cd97712bf622",
+        "node-upgrades": "00d775e1e50f6c7ba9e85d611745289e752226c61cb5c82e537196b17b17955c",
+        "repo-fetch": "8f26036a9b5129294940fb7b7749cf345ede83cd1280360fa8da4131d69dee92",
+        "suite-agents": "7a791ce68d10fb23bf531ec9f3e4da4e6e8b0da5a00c6b1d743c9c822581daef",
+        "task-failures": "0b4a5248c9fbd7252976b251f087a8621aa30799461fc03c8b07f83499dc38d1",
+        "tool-runs": "ec7d24e28fe8dc5f418facb280f36bf9fefd3a5d5341627d2402c10492673080"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "backup-audit",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "bundle-verification",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "check-matrix",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "node-upgrades",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "repo-fetch",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "suite-agents",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "task-failures",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "tool-runs",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "backup-audit",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "bundle-verification",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "check-matrix",
+            "block": 2,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "node-upgrades",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "repo-fetch",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "suite-agents",
+            "block": 2,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "task-failures",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "tool-runs",
+            "block": 2,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "backup-audit",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "bundle-verification",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "check-matrix",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "node-upgrades",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "repo-fetch",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "suite-agents",
+            "block": 3,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "task-failures",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "tool-runs",
+            "block": 3,
+            "reasons": null
+          }
+        ],
+        "from_draft": {
+          "pairs": 24,
+          "passed_before": 19,
+          "passed_after": 22,
+          "fixed": 3,
+          "hurt": 0,
+          "tokens_before": 254308,
+          "tokens_after": 324425,
+          "units_before": 449693.2,
+          "units_after": 491768.8000000001
+        },
+        "from_fixed": {
+          "pairs": 24,
+          "passed_before": 22,
+          "passed_after": 22,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 638884,
+          "tokens_after": 324425,
+          "units_before": 680588.7999999999,
+          "units_after": 491768.8000000001
+        },
+        "triggered": {
+          "pairs": 5,
+          "passed_before": 0,
+          "passed_after": 3,
+          "fixed": 3,
+          "hurt": 0,
+          "tokens_before": 46697,
+          "tokens_after": 116814,
+          "units_before": 88131.40000000001,
+          "units_after": 130207
+        },
+        "skipped_vs_fixed": {
+          "pairs": 19,
+          "passed_before": 19,
+          "passed_after": 19,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 207611,
+          "tokens_after": 522070,
+          "units_before": 361561.80000000005,
+          "units_after": 550381.7999999999
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 65634,
+          "cache_read": 97536,
+          "cache_write": 0,
+          "output": 91138,
+          "reasoning": 85440
+        },
+        "tokens": 254308,
+        "units": 449693.2
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 140146,
+          "cache_read": 1102327,
+          "cache_write": 0,
+          "output": 205046,
+          "reasoning": 184334
+        },
+        "tokens": 1447519,
+        "units": 1180795.4
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 19,
+          "passed_after": 22,
+          "fixed": 3,
+          "hurt": 0,
+          "tokens_before": 254308,
+          "tokens_after": 638884,
+          "units_before": 449693.2,
+          "units_after": 680588.7999999999
+        },
+        "generic": {
+          "pairs": 24,
+          "passed_before": 19,
+          "passed_after": 19,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 254308,
+          "tokens_after": 668594,
+          "units_before": 449693.2,
+          "units_after": 700590.6
+        },
+        "prior": {
+          "pairs": 24,
+          "passed_before": 19,
+          "passed_after": 20,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 254308,
+          "tokens_after": 648657,
+          "units_before": 449693.2,
+          "units_after": 699002.4
+        }
+      },
+      "from_generic": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 19,
+          "passed_after": 22,
+          "fixed": 3,
+          "hurt": 0,
+          "tokens_before": 668594,
+          "tokens_after": 638884,
+          "units_before": 700590.6,
+          "units_after": 680588.7999999999
+        },
+        "prior": {
+          "pairs": 24,
+          "passed_before": 19,
+          "passed_after": 20,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 668594,
+          "tokens_after": 648657,
+          "units_before": 700590.6,
+          "units_after": 699002.4
+        }
+      }
+    },
+    "rows": {
+      "check-matrix": [
+        {
+          "draft": [0, 3, 2195, 3328, 0, 3980, 3726],
+          "conflict": [1, 4, 2421, 10112, 0, 5276, 4981],
+          "generic": [0, 5, 3270, 17152, 0, 4344, 3847],
+          "prior": [0, 6, 4842, 27520, 0, 6236, 5105]
+        },
+        {
+          "draft": [0, 2, 1868, 1792, 0, 2506, 2323],
+          "generic": [0, 4, 5091, 11904, 0, 3372, 3009],
+          "prior": [0, 4, 3717, 12032, 0, 4082, 3717],
+          "conflict": [0, 4, 3983, 12800, 0, 3456, 3057]
+        },
+        {
+          "draft": [1, 3, 1923, 4352, 0, 2463, 2247],
+          "prior": [1, 4, 2136, 9216, 0, 3401, 3144],
+          "conflict": [1, 4, 2136, 9216, 0, 4482, 4225],
+          "generic": [1, 5, 3873, 14464, 0, 3529, 3055]
+        }
+      ],
+      "repo-fetch": [
+        {
+          "draft": [1, 4, 4346, 8960, 0, 3800, 3496],
+          "prior": [1, 5, 4595, 17536, 0, 5088, 4740],
+          "conflict": [1, 5, 4595, 17536, 0, 4241, 3893],
+          "generic": [1, 6, 6561, 27136, 0, 5584, 4596]
+        },
+        {
+          "draft": [1, 4, 5027, 8320, 0, 8419, 7980],
+          "conflict": [1, 9, 7623, 89344, 0, 11859, 9730],
+          "generic": [1, 6, 7006, 36736, 0, 11619, 10804],
+          "prior": [1, 7, 6900, 57472, 0, 12412, 11585]
+        },
+        {
+          "draft": [1, 4, 3557, 7296, 0, 3768, 3440],
+          "generic": [1, 6, 4460, 23296, 0, 4600, 4020],
+          "prior": [1, 5, 3808, 15104, 0, 5345, 4987],
+          "conflict": [1, 5, 3808, 15104, 0, 4770, 4412]
+        }
+      ],
+      "task-failures": [
+        {
+          "draft": [1, 3, 3415, 3584, 0, 3971, 3709],
+          "generic": [1, 5, 4411, 19712, 0, 4657, 4126],
+          "prior": [1, 4, 3592, 11520, 0, 5485, 5182],
+          "conflict": [1, 4, 3592, 11520, 0, 5306, 5003]
+        },
+        {
+          "draft": [1, 3, 3453, 3712, 0, 4471, 4123],
+          "prior": [1, 6, 5192, 33152, 0, 7227, 6287],
+          "conflict": [1, 4, 3633, 12160, 0, 6901, 6512],
+          "generic": [1, 6, 5786, 32256, 0, 6827, 5952]
+        },
+        {
+          "draft": [1, 3, 3400, 3712, 0, 3972, 3660],
+          "conflict": [1, 5, 5726, 19968, 0, 5553, 5052],
+          "generic": [1, 6, 5703, 29824, 0, 5863, 4334],
+          "prior": [1, 5, 4130, 21376, 0, 5743, 5238]
+        }
+      ],
+      "tool-runs": [
+        {
+          "draft": [1, 2, 1828, 1792, 0, 3118, 2974],
+          "prior": [1, 4, 3629, 13312, 0, 4010, 3749],
+          "conflict": [1, 4, 4647, 13312, 0, 4211, 3887],
+          "generic": [1, 4, 3541, 13696, 0, 5586, 5103]
+        },
+        {
+          "draft": [0, 3, 1892, 3584, 0, 2767, 2602],
+          "conflict": [0, 4, 2070, 8960, 0, 3304, 3095],
+          "generic": [0, 4, 2068, 8832, 0, 3299, 3096],
+          "prior": [0, 5, 3878, 14464, 0, 3958, 3613]
+        },
+        {
+          "draft": [1, 4, 2268, 4096, 0, 3262, 3011],
+          "generic": [1, 10, 4700, 49792, 0, 5530, 4444],
+          "prior": [1, 5, 2525, 9984, 0, 5495, 5214],
+          "conflict": [1, 7, 3617, 23931, 0, 4402, 3690]
+        }
+      ],
+      "backup-audit": [
+        {
+          "draft": [1, 3, 1925, 2944, 0, 4024, 3852],
+          "generic": [1, 4, 2128, 9344, 0, 5035, 4835],
+          "prior": [1, 4, 2073, 9472, 0, 5289, 5089],
+          "conflict": [1, 4, 2073, 9472, 0, 5046, 4846]
+        },
+        {
+          "draft": [1, 2, 1685, 1792, 0, 2699, 2599],
+          "prior": [1, 4, 3507, 12288, 0, 3727, 3458],
+          "conflict": [1, 4, 3360, 12160, 0, 3988, 3787],
+          "generic": [1, 4, 3308, 12032, 0, 3565, 3364]
+        },
+        {
+          "draft": [1, 3, 2007, 3584, 0, 5548, 5382],
+          "conflict": [1, 4, 2232, 11648, 0, 6102, 5895],
+          "generic": [1, 4, 2159, 11648, 0, 6700, 6493],
+          "prior": [1, 5, 4112, 21120, 0, 8398, 8020]
+        }
+      ],
+      "bundle-verification": [
+        {
+          "draft": [1, 3, 1866, 4352, 0, 4318, 4128],
+          "prior": [1, 7, 3934, 35200, 0, 5507, 4804],
+          "conflict": [1, 5, 2321, 18304, 0, 4794, 4398],
+          "generic": [1, 5, 3509, 17920, 0, 4726, 4418]
+        },
+        {
+          "draft": [1, 2, 1731, 1792, 0, 3390, 3262],
+          "conflict": [1, 4, 3401, 13696, 0, 4806, 4496],
+          "generic": [1, 3, 1977, 7424, 0, 5523, 5365],
+          "prior": [1, 5, 3255, 21120, 0, 4580, 4116]
+        },
+        {
+          "draft": [1, 3, 1768, 3072, 0, 3620, 3429],
+          "generic": [1, 5, 2328, 16384, 0, 5247, 4937],
+          "prior": [1, 4, 1963, 9088, 0, 4938, 4703],
+          "conflict": [1, 4, 1963, 9088, 0, 5955, 5720]
+        }
+      ],
+      "node-upgrades": [
+        {
+          "draft": [1, 3, 2781, 3584, 0, 4233, 4054],
+          "generic": [1, 6, 4897, 27520, 0, 5894, 5523],
+          "prior": [1, 5, 3742, 19328, 0, 4596, 4239],
+          "conflict": [1, 5, 5317, 19456, 0, 5430, 5073]
+        },
+        {
+          "draft": [1, 3, 3414, 3584, 0, 2238, 1987],
+          "prior": [1, 4, 3655, 9728, 0, 5585, 5306],
+          "conflict": [1, 4, 3655, 9728, 0, 4874, 4595],
+          "generic": [1, 4, 3582, 9728, 0, 5268, 4989]
+        },
+        {
+          "draft": [1, 4, 3419, 7296, 0, 3132, 2870],
+          "conflict": [1, 6, 4240, 22784, 0, 4513, 3971],
+          "generic": [1, 5, 3604, 14336, 0, 4096, 3806],
+          "prior": [1, 5, 3553, 14460, 0, 3468, 3178]
+        }
+      ],
+      "suite-agents": [
+        {
+          "draft": [1, 3, 3040, 3840, 0, 2648, 2336],
+          "conflict": [1, 4, 3211, 10112, 0, 5148, 4792],
+          "generic": [1, 4, 3266, 9984, 0, 5453, 5097],
+          "prior": [1, 4, 3211, 10112, 0, 3809, 3453]
+        },
+        {
+          "draft": [0, 3, 3410, 3584, 0, 3765, 3494],
+          "generic": [0, 4, 3569, 11264, 0, 5699, 5381],
+          "prior": [1, 4, 3642, 11264, 0, 5895, 5580],
+          "conflict": [1, 4, 3625, 11392, 0, 6488, 6173]
+        },
+        {
+          "draft": [0, 3, 3416, 3584, 0, 5026, 4756],
+          "prior": [0, 4, 3629, 12544, 0, 6751, 6434],
+          "conflict": [1, 6, 4592, 32256, 0, 6079, 5416],
+          "generic": [0, 4, 3556, 12544, 0, 7297, 6980]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      [
+        "missing_outcome"
+      ],
+      null,
+      null,
+      null,
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null
+    ],
+    "alternate": [
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      [
+        "missing_outcome"
+      ],
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "status": {
+      "check-matrix": [
+        {
+          "draft": [
+            "both",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "both",
+            true
+          ],
+          "prior": [
+            "both",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "generic": [
+            "extra",
+            true
+          ],
+          "prior": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "extra",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "repo-fetch": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "task-failures": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "tool-runs": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "both",
+            true
+          ],
+          "generic": [
+            "missing",
+            true
+          ],
+          "prior": [
+            "both",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "backup-audit": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "bundle-verification": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "node-upgrades": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "suite-agents": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "correct",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "both",
+            true
+          ],
+          "generic": [
+            "both",
+            true
+          ],
+          "prior": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        },
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "prior": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ],
+          "generic": [
+            "extra",
+            true
+          ]
+        }
+      ]
+    }
+  },
+  "v3-controlled": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "f8810cd8fa51f201a49cffec26145e5205c8f2d3",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 1,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "probes": "6201cf2fc34de52edf8ad475f4670ac32b08fe24c20f44a3b602fd764a6ea653",
+      "rules": [
+        {
+          "check_pages": true,
+          "check_outcomes": true,
+          "name": "conflict",
+          "rule": "A later success clears a failure only for the same operation and target. Rebuild the latest eligible result for each complete key, including successes. Apply the requested outcome filter last. For each listed failure look for a newer result on that key. For each omitted failure find its superseding result or explicit exclusion. Check the exact command before claiming recovery. Keep supported answers. {outcome_evidence}",
+          "on_demand": true,
+          "conflicts_only": true
+        }
+      ],
+      "splits": {
+        "dev-located": [
+          "check-matrix",
+          "repo-fetch",
+          "task-failures",
+          "tool-runs"
+        ],
+        "dev-located-transfer": [
+          "backup-audit",
+          "bundle-verification",
+          "node-upgrades",
+          "suite-agents"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "backup-audit": "058bcaf6c1c595ccec07684337525a29cdc023cb2bf67be295882b2026f1fb9e",
+        "bundle-verification": "0b03ca26a14bf52f5c5af3a7f9641d2eb51716b7be742b94fa16eecf6454fcd3",
+        "check-matrix": "20fe581cd2cdcb11f6bc7c67a531f60312eca76598efc1d1d547cd97712bf622",
+        "node-upgrades": "00d775e1e50f6c7ba9e85d611745289e752226c61cb5c82e537196b17b17955c",
+        "repo-fetch": "8f26036a9b5129294940fb7b7749cf345ede83cd1280360fa8da4131d69dee92",
+        "suite-agents": "7a791ce68d10fb23bf531ec9f3e4da4e6e8b0da5a00c6b1d743c9c822581daef",
+        "task-failures": "0b4a5248c9fbd7252976b251f087a8621aa30799461fc03c8b07f83499dc38d1",
+        "tool-runs": "ec7d24e28fe8dc5f418facb280f36bf9fefd3a5d5341627d2402c10492673080"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "scripted": true,
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "backup-audit",
+            "block": 1,
+            "reasons": [
+              "excluded_row"
+            ]
+          },
+          {
+            "task_id": "bundle-verification",
+            "block": 1,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "check-matrix",
+            "block": 1,
+            "reasons": [
+              "missing_outcome"
+            ]
+          },
+          {
+            "task_id": "node-upgrades",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "repo-fetch",
+            "block": 1,
+            "reasons": [
+              "wrong_outcome"
+            ]
+          },
+          {
+            "task_id": "suite-agents",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "task-failures",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "tool-runs",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          }
+        ],
+        "from_draft": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 7,
+          "fixed": 5,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 43025,
+          "units_before": 0,
+          "units_after": 101528.2
+        },
+        "from_fixed": {
+          "pairs": 8,
+          "passed_before": 7,
+          "passed_after": 7,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 57935,
+          "tokens_after": 43025,
+          "units_before": 140549.6,
+          "units_after": 101528.2
+        },
+        "triggered": {
+          "pairs": 6,
+          "passed_before": 0,
+          "passed_after": 5,
+          "fixed": 5,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 43025,
+          "units_before": 0,
+          "units_after": 101528.2
+        },
+        "skipped_vs_fixed": {
+          "pairs": 2,
+          "passed_before": 2,
+          "passed_after": 2,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 14910,
+          "units_before": 0,
+          "units_after": 39021.4
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 0,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 0
+        },
+        "tokens": 0,
+        "units": 0
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 17264,
+          "cache_read": 10368,
+          "cache_write": 0,
+          "output": 30303,
+          "reasoning": 29934
+        },
+        "tokens": 57935,
+        "units": 140549.6
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 7,
+          "fixed": 5,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 57935,
+          "units_before": 0,
+          "units_after": 140549.6
+        }
+      },
+      "from_generic": {}
+    },
+    "rows": {
+      "check-matrix": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 4, 2142, 4096, 0, 3104, 2941]
+        }
+      ],
+      "repo-fetch": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [0, 3, 2523, 896, 0, 3260, 3228]
+        }
+      ],
+      "task-failures": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2377, 896, 0, 4508, 4480]
+        }
+      ],
+      "tool-runs": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2032, 896, 0, 3214, 3184]
+        }
+      ],
+      "backup-audit": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1845, 896, 0, 420, 392]
+        }
+      ],
+      "bundle-verification": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1841, 896, 0, 6596, 6566]
+        }
+      ],
+      "node-upgrades": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2226, 896, 0, 4007, 3979]
+        }
+      ],
+      "suite-agents": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 2278, 896, 0, 5194, 5164]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      [
+        "excluded_row"
+      ],
+      [
+        "missing_outcome"
+      ],
+      [
+        "missing_outcome"
+      ],
+      null,
+      [
+        "wrong_outcome"
+      ],
+      [
+        "superseded_row"
+      ],
+      null,
+      [
+        "superseded_row"
+      ]
+    ],
+    "alternate": [
+      [
+        "excluded_row"
+      ],
+      [
+        "missing_outcome"
+      ],
+      [
+        "missing_outcome"
+      ],
+      null,
+      [
+        "wrong_outcome"
+      ],
+      [
+        "superseded_row"
+      ],
+      null,
+      [
+        "superseded_row"
+      ]
+    ],
+    "status": {
+      "check-matrix": [
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "repo-fetch": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "extra",
+            true
+          ]
+        }
+      ],
+      "task-failures": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "tool-runs": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "backup-audit": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "bundle-verification": [
+        {
+          "draft": [
+            "missing",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "node-upgrades": [
+        {
+          "draft": [
+            "correct",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ],
+      "suite-agents": [
+        {
+          "draft": [
+            "extra",
+            true
+          ],
+          "conflict": [
+            "correct",
+            true
+          ]
+        }
+      ]
+    }
+  }
+}
