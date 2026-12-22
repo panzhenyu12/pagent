@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
 // TurnResult 是单次 RunTurn 交还给外层循环的最终结构化结果。
 type TurnResult struct {
+	Skills         []skill.Use
 	OutcomeCheck   *OutcomeCheck // local verification counters for an opt-in review
 	Answer         string
 	Steps          int
@@ -83,6 +85,10 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	if err := s.appendSkillUpdates(); err != nil {
 		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
 	}
+	var suggested []skill.Suggestion
+	if err := s.suggest(userMessage.Content, &suggested); err != nil {
+		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
+	}
 	turnOffset := len(s.history)
 	if err := s.appendTaggedMessage(userMessage, messageTag{origin: OriginUser}); err != nil {
 		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
@@ -90,7 +96,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 
 	// 每次提问独占一个全新的 LoopGuard
 	guard := NewLoopGuard(s.guardCfg)
-	toolSpecs := s.registry.Specs()
+	toolSpecs := s.toolSpecs()
 	gate := s.approvalGate
 
 	// 输出被 max_tokens 截断时的自动续写状态：answerPrefix 累积被截断的正文片段
@@ -211,7 +217,11 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 				Usage:    &stats.Usage,
 				Duration: result.Duration,
 			})
+			if s.recall != nil {
+				result.Skills = collectSkillActivity(s.history[turnOffset:], suggested, s.nativeCitationField)
+			}
 			s.endTurnTrace(turnID, TurnTrace{
+				Skills:        result.Skills,
 				Answer:        result.Answer,
 				OutcomeCheck:  result.OutcomeCheck,
 				Steps:         stats.Steps,
@@ -224,7 +234,16 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		}
 
 		// 1) 死循环护栏分流：放行正常调用，拦截原地/乒乓重复调用并保留原 CallID 合成错误回包
-		allowed, blocked := guard.PartitionCalls(resp.ToolCalls)
+		actions := resp.ToolCalls
+		if s.recall != nil {
+			actions = append([]provider.ToolCall(nil), actions...)
+			for i, c := range actions {
+				if !s.nativeCitationField(c.Name) {
+					actions[i].Arguments = withoutCitation(c.Name, c.Arguments)
+				}
+			}
+		}
+		allowed, blocked := guard.PartitionCalls(actions)
 		blockedSet := make(map[string]struct{}, len(blocked))
 		for _, b := range blocked {
 			blockedSet[b.CallID] = struct{}{}
@@ -340,10 +359,24 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			Tools:    doneItems,
 		})
 
+		// Look for a more specific symptom when a tool fails.
+		if stop, _ := guard.ShouldStop(); s.recall != nil && !stop && len(suggested) < 2 {
+			for _, tr := range executed {
+				if tr.ToolName == "read_skill" || tr.ToolName == "read_artifact" {
+					continue
+				}
+				if tr.IsError || tr.ToolName == "exec" && strings.HasPrefix(tr.Content, "exit_code: ") && !strings.HasPrefix(tr.Content, "exit_code: 0\n") {
+					if err := s.suggest(tr.Content[:min(len(tr.Content), 1024)], &suggested); err != nil {
+						return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, err)
+					}
+					break
+				}
+			}
+		}
 		// 检查步数上限或加权预算软阈值；触及则禁用工具进行无工具总结收尾
 		if stop, reason := guard.ShouldStop(); stop {
 			s.emit(TurnEvent{Kind: "guard_stop", Step: stepNo, Message: reason})
-			return s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart, turnID, continuations, turnOffset)
+			return s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart, turnID, continuations, turnOffset, suggested)
 		}
 	}
 }
@@ -383,6 +416,7 @@ func (s *Session) finishWithoutTools(
 	turnStart time.Time,
 	turnID uint64,
 	continuations, turnOffset int,
+	suggested []skill.Suggestion,
 ) (TurnResult, error) {
 	// 收尾阶段任何提前返回都补写终态摘要，保证熔断轨迹不留缺口。
 	fail := func(err error) (TurnResult, error) {
@@ -398,7 +432,7 @@ func (s *Session) finishWithoutTools(
 		return TurnResult{}, err
 	}
 
-	toolSpecs := s.registry.Specs()
+	toolSpecs := s.toolSpecs()
 	ephemeralNotice := provider.NewUserMessage(fmt.Sprintf(guardStopNoticeFmt, reason))
 
 	var answer strings.Builder
@@ -505,7 +539,12 @@ func (s *Session) finishWithoutTools(
 		Usage:    &stats.Usage,
 		Duration: totalDur,
 	})
+	var uses []skill.Use
+	if s.recall != nil {
+		uses = collectSkillActivity(s.history[turnOffset:], suggested, s.nativeCitationField)
+	}
 	s.endTurnTrace(turnID, TurnTrace{
+		Skills:         uses,
 		Answer:         answer.String(),
 		Steps:          stats.Steps,
 		StoppedByGuard: true,
@@ -516,6 +555,7 @@ func (s *Session) finishWithoutTools(
 		Continuations:  continuations,
 	})
 	return TurnResult{
+		Skills:         uses,
 		Answer:         answer.String(),
 		Steps:          stats.Steps,
 		StoppedByGuard: true,

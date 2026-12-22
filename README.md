@@ -89,6 +89,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 已有 Skill 会按条修订。审阅时可核对原文、证据和适用范围。冲突未解决时保留旧版本。用 `/learn --history 名称` 查版本，`/learn --rollback 名称 v1` 恢复，`/learn --disable 名称` 停用个人版本。详见 [M3h 增量合并与回滚](docs/M3h.md)。
 
+交互会话默认跟踪经验的推荐、读取、引用和检查结果。`/learn --stats` 查看当前工作区的累计记录，`/learn --timeline` 按天查看首次应用步骤、工具调用和 Token。可以用 `/learn --feedback 名称 helpful` 确认上一轮读过的经验有帮助，或用 `stale`、`misleading`、`irrelevant` 指出问题。用 `-skill-feedback=false` 关闭。详见 [M3i 日常反馈](docs/M3i.md)。
+
 #### 可选的自我纠错
 
 用 `pagent -review-on-demand` 在本轮仍有证据缺口时复核一次。它检查搜索截断后未覆盖的范围、验证请求中未读的资料，以及没有相应命令结果支持的测试或构建成功声明。分段读齐或明确只要前几条时可以跳过范围检查。证据齐全仍可能推算出错。该功能默认关闭，开启后会等最终答复再展示正文。

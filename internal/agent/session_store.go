@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
 // EventType 定义 JSONL 会话日志中的事件类型（Append-Only 事件流）。
@@ -69,6 +70,7 @@ const (
 	SubtypeCompaction     OriginSubtype = "compaction"   // 压缩摘要
 	SubtypeDevCheck       OriginSubtype = "dev_check"
 	SubtypeOutcomeCheck   OriginSubtype = "outcome_check"
+	SubtypeSkillRecall    OriginSubtype = "skill_recall"
 	SubtypeSkillUpdate    OriginSubtype = "skill_update"
 	SubtypeBeforeModel    OriginSubtype = "before_model"
 	SubtypeBeforeComplete OriginSubtype = "before_complete" // 预留给 L2 BeforeComplete 钩子
@@ -134,6 +136,7 @@ type SessionEvent struct {
 
 // TurnTrace 是一次 RunTurn 的终态摘要，使日志在没有内存状态的情况下也能重建完整轨迹。
 type TurnTrace struct {
+	Skills         []skill.Use   `json:"skills,omitempty"`
 	OutcomeCheck   *OutcomeCheck `json:"outcome_check,omitempty"`
 	Seq            uint64        `json:"seq"`
 	Answer         string        `json:"answer"`

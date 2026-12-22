@@ -48,6 +48,10 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	base.OnDelta = nil
 	base.JSONSchema = nil
 
+	notes := guidance
+	if opts.Focus != "" {
+		guidance = opts.Focus + "\n" + guidance
+	}
 	propose := func(text string) (*Proposal, error) {
 		for attempt := 0; ; attempt++ {
 			if err := ctx.Err(); err != nil {
@@ -76,12 +80,25 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			text += "\n\n## Format Repair Reminder\nReturn only the three tagged blocks <learn_meta>, <learn_markdown> and <learn_case>. Use raw Markdown for create. For merge put changes inside the single JSON object in <learn_meta> and leave <learn_markdown> empty. Escape double quotes inside JSON strings."
 		}
 	}
-	prompt, loaded := buildLearnPrompt(history, existing, guidance, nil, mode)
+	var force map[string]bool
+	if opts.Target != "" {
+		force = map[string]bool{opts.Target: true}
+		guidance += "\nOnly merge into " + opts.Target + " or skip."
+	}
+	prompt, loaded := buildLearnPrompt(history, existing, guidance, force, mode)
+	if opts.Target != "" {
+		if _, ok := loaded[opts.Target]; !ok {
+			return nil, usage, fmt.Errorf("learn: cannot load feedback target %q", opts.Target)
+		}
+	}
 	prop, err := propose(prompt)
 	if err != nil {
 		return nil, usage, err
 	}
 	target := strings.ToLower(strings.TrimSpace(prop.SkillName))
+	if opts.Target != "" && target != opts.Target && !strings.EqualFold(strings.TrimSpace(prop.Action), "skip") {
+		return nil, usage, fmt.Errorf("learn: feedback target changed")
+	}
 	_, included := loaded[target]
 	if !strings.EqualFold(strings.TrimSpace(prop.Action), "skip") && target != "" && !included {
 		if _, ok := findSkillByName(existing, target); ok {
@@ -106,7 +123,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	prop.SkillName = strings.ToLower(strings.TrimSpace(prop.SkillName))
 	if prop.Action == "create" || prop.Action == "merge" {
 		if old, ok := findSkillByName(existing, prop.SkillName); ok {
-			if err := prop.prepareMerge(old, loaded[prop.SkillName], history, guidance, opts); err != nil {
+			if err := prop.prepareMerge(old, loaded[prop.SkillName], history, notes, opts); err != nil {
 				return nil, usage, err
 			}
 		} else if prop.Action == "merge" || len(prop.Changes) > 0 {

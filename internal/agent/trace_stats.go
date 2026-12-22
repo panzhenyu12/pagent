@@ -6,10 +6,59 @@ import (
 	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/skill"
 )
+
+type SkillStats struct {
+	Suggested int `json:"suggested"`
+	Requested int `json:"requested"`
+	Read      int `json:"read"`
+	Truncated int `json:"truncated"`
+	Revisited int `json:"revisited"`
+	Complete  int `json:"complete"`
+	Adopted   int `json:"adopted"`
+	Passed    int `json:"passed"`
+	Failed    int `json:"failed"`
+	Stale     int `json:"stale"`
+}
+
+func (s *SkillStats) add(uses []skill.Use) {
+	for _, u := range uses {
+		if u.Suggested {
+			s.Suggested++
+		}
+		if u.Requested {
+			s.Requested++
+		}
+		if u.Read {
+			s.Read++
+		}
+		if u.Truncated {
+			s.Truncated++
+		}
+		if u.Revisited {
+			s.Revisited++
+		}
+		if u.Complete {
+			s.Complete++
+		}
+		if u.Adopted {
+			s.Adopted++
+		}
+		switch u.Check {
+		case "passed":
+			s.Passed++
+		case "failed":
+			s.Failed++
+		case "stale":
+			s.Stale++
+		}
+	}
+}
 
 // TraceStats deliberately excludes message content, call arguments, and raw errors.
 type TraceStats struct {
+	Skills SkillStats `json:"skills"`
 	RetryStats
 	Timeouts          int                      `json:"tool_timeouts,omitempty"`
 	Nonzero           int                      `json:"nonzero_exits,omitempty"`
@@ -37,6 +86,7 @@ type TraceStats struct {
 // same argument normalization and per-turn scope as LoopGuard.
 func (stats *TraceStats) AddSession(events []SessionEvent) {
 	var retry RetryTracker
+	var msgs []provider.Message
 	seen := map[string]bool{}
 	pending := map[string]bool{}
 	artifacts := map[string]bool{}
@@ -60,6 +110,12 @@ func (stats *TraceStats) AddSession(events []SessionEvent) {
 				stats.Usage = stats.Usage.Add(*ev.Usage)
 			}
 		case EventTurn:
+			if ev.Turn != nil && len(ev.Turn.Skills) > 0 {
+				stats.Skills.add(ev.Turn.Skills)
+			} else {
+				stats.Skills.add(skillActivity(msgs, nil))
+			}
+			msgs = nil
 			clear(pending)
 			retry = RetryTracker{}
 			failed = false
@@ -76,6 +132,7 @@ func (stats *TraceStats) AddSession(events []SessionEvent) {
 				stats.TurnErrors++
 			}
 		case EventReset:
+			msgs = nil
 			clear(artifacts)
 			clear(pending)
 			retry = RetryTracker{}
@@ -96,11 +153,18 @@ func (stats *TraceStats) AddSession(events []SessionEvent) {
 				retry = RetryTracker{}
 				failed = false
 			}
+			if ev.Origin == OriginUser {
+				msgs = nil
+			}
+			if len(m.ToolCalls) > 0 || len(m.ToolResults) > 0 {
+				msgs = append(msgs, *m)
+			}
 			if len(m.ToolCalls) > 0 {
 				retry.BeginBatch()
 			}
 			for _, call := range m.ToolCalls {
-				retry.Call(call.ID, call.Name, call.Arguments)
+				args := withoutCitation(call.Name, call.Arguments)
+				retry.Call(call.ID, call.Name, args)
 				if call.Name == "read_artifact" {
 					var args struct {
 						ID string `json:"artifact_id"`
@@ -111,7 +175,7 @@ func (stats *TraceStats) AddSession(events []SessionEvent) {
 					}
 				}
 				stats.ToolCalls++
-				fp := toolCallFingerprint(call.Name, call.Arguments)
+				fp := toolCallFingerprint(call.Name, args)
 				if seen[fp] {
 					stats.RepeatedCalls++
 				}

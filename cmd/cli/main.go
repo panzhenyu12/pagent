@@ -36,6 +36,7 @@ func main() {
 		rootDir      = flag.String("root", ".", "workspace root directory exposed to tools")
 		skillsDirs   = flag.String("skills", "skills", "comma-separated directories to discover */SKILL.md (empty to disable)")
 		learnMode    = flag.String("learn-mode", "", "learning mode: context | independent (default from harness)")
+		trackSkills  = flag.Bool("skill-feedback", false, "contextual skill suggestions and local feedback (default from harness in interactive sessions)")
 		autoLearn    = flag.Bool("auto-learn", false, "suggest learning after evidence in interactive sessions (default from harness)")
 		learnDir     = flag.String("learn-dir", "", "personal directory for /learn skills (default ~/.config/pagent/skills; outside git repos)")
 		mcpConfig    = flag.String("mcp", "", "optional path to mcp.json for bridging external stdio/HTTP MCP servers")
@@ -201,6 +202,19 @@ func main() {
 		os.Exit(1)
 	}
 	skillCatalog := skill.NewCatalog(discoveredSkills)
+	if !explicitFlags["skill-feedback"] {
+		*trackSkills = isInteractiveTTY && strings.TrimSpace(*oneShot) == "" && hcfg.Learning.Feedback != nil && *hcfg.Learning.Feedback
+	}
+	var feedback *learn.Feedback
+	var recall agent.RecallSkills
+	if *trackSkills && strings.TrimSpace(*oneShot) == "" {
+		feedback, err = learn.NewFeedback(learnSkillsDir, *rootDir, skillCatalog)
+		if err != nil {
+			ui.PrintError(err)
+			os.Exit(1)
+		}
+		recall = feedback.Recall
+	}
 
 	// 1. 按固定顺序注册本地工具，保护 LLM Prefix Cache；OutputGuard 阈值支持 harness 覆盖
 	reg := tool.NewRegistry()
@@ -240,6 +254,9 @@ func main() {
 		roots = append(roots, abs)
 	}
 	readSkillTool := substrate.ReadSkill(skillCatalog, roots)
+	if feedback != nil {
+		readSkillTool = versionedSkillTool(readSkillTool)
+	}
 	for _, def := range []tool.ToolDef{
 		tool.NewRGSearchToolWithGuard(*rootDir, guardCfg),
 		tool.NewReadFileTool(*rootDir),
@@ -316,6 +333,7 @@ func main() {
 		onDelta = nil
 	}
 	sess, err := agent.NewSession(agent.SessionConfig{
+		RecallSkills:      recall,
 		ReviewDevelopment: *reviewDev,
 		VerifyOutcomes:    *verifyCSV,
 		SelfReviewPrompt:  reviewPrompt,
@@ -385,7 +403,7 @@ func main() {
 	if !isInteractiveTTY {
 		lc.Auto = nil
 	}
-	learner := &learningController{cfg: lc, sess: sess, catalog: skillCatalog}
+	learner := &learningController{feedback: feedback, cfg: lc, sess: sess, catalog: skillCatalog}
 	defer learner.clear()
 
 	// 1) 非交互单次模式（-p）：保留原一次性流式命令体验
@@ -460,6 +478,7 @@ func main() {
 		ui.BeginTurn()
 		res, err := sess.RunTurn(ctx, line)
 		if err != nil {
+			learner.observe(nil)
 			ui.PrintError(err)
 			continue
 		}
@@ -467,6 +486,9 @@ func main() {
 			ui.PrintFallbackAnswer(res.Answer)
 		}
 		ui.PrintTurnFooter(sess.Provider(), res)
+		if line := learner.observe(&res); line != "" {
+			ui.PrintInfo(line)
+		}
 		if job := learner.automatic(ctx, &res); job != nil {
 			ui.PrintInfo(learner.receive(job()))
 		}

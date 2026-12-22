@@ -1,0 +1,401 @@
+package learn
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+	"unicode"
+
+	"github.com/panzhenyu12/pagent/internal/skill"
+)
+
+// Feedback is private to a workspace. Restoring identical bytes restores their
+// counters. No transcript or user feedback text here.
+type Feedback struct {
+	dir     string
+	catalog *skill.Catalog
+}
+
+type TurnCost struct {
+	Steps, Calls, Tokens, CacheRead, Timeouts int
+}
+
+type Day struct {
+	TurnCost
+	Turns, Suggested, Read, Adopted, Passed, Failed, Reminders int
+	StepsToRead, StepsToAdopt                                  int
+	Helpful, Misleading, Outdated, Irrelevant                  int
+}
+
+type Counts struct {
+	Days map[string]Day `json:"days"`
+	// Bounded hashed query features, learned only after positive user feedback.
+	Cues                                                    [][]string `json:"cues,omitempty"`
+	Suggested, Requested, Read, Partial, Revisited, Adopted int
+	Passed, Failed, StaleCheck, Reminders                   int
+	Helpful, Misleading, Outdated, Irrelevant               int
+}
+
+type counters map[string]Counts
+
+func NewFeedback(root, workspace string, catalog *skill.Catalog) (*Feedback, error) {
+	abs, err := filepath.Abs(workspace)
+	if err != nil {
+		return nil, err
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return nil, err
+	}
+	return &Feedback{dir: filepath.Join(root, ".feedback", skill.Revision([]byte(real))), catalog: catalog}, nil
+}
+
+func (f *Feedback) load() (counters, error) {
+	raw, err := readLocal(filepath.Join(f.dir, "usage.json"))
+	if err != nil {
+		return nil, err
+	}
+	all := counters{}
+	if raw != "" {
+		if json.Unmarshal([]byte(raw), &all) != nil || all == nil {
+			return nil, fmt.Errorf("invalid skill feedback; no update")
+		}
+	}
+	return all, nil
+}
+
+func (f *Feedback) update(change func(counters)) error {
+	if err := os.MkdirAll(f.dir, 0700); err != nil {
+		return err
+	}
+	d, err := os.OpenFile(f.dir, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if err = syscall.Flock(int(d.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	all, err := f.load()
+	if err != nil {
+		return err
+	}
+	change(all)
+	data, err := json.Marshal(all)
+	if err != nil {
+		return err
+	}
+	return replaceLocal(filepath.Join(f.dir, "usage.json"), string(data)+"\n")
+}
+
+func key(u skill.Use) string { return u.Name + "@" + u.Version }
+func (f *Feedback) Record(uses []skill.Use, cost TurnCost) error {
+	today := time.Now().UTC().Format(time.DateOnly)
+	if len(uses) == 0 {
+		return nil
+	}
+	return f.update(func(all counters) {
+		for _, u := range uses {
+			if !validSlugRe.MatchString(u.Name) || u.Version == "" {
+				continue
+			}
+			c := all[key(u)]
+			if c.Days == nil {
+				c.Days = map[string]Day{}
+			}
+			d := c.Days[today]
+			if !u.Reminder {
+				d.Turns++
+				d.Steps += cost.Steps
+				d.Calls += cost.Calls
+				d.Timeouts += cost.Timeouts
+				d.Tokens += cost.Tokens
+				d.CacheRead += cost.CacheRead
+			}
+			d.StepsToRead += u.ReadStep
+			d.StepsToAdopt += u.AdoptStep
+			if u.Suggested {
+				d.Suggested++
+				c.Suggested++
+			}
+			if u.Requested {
+				c.Requested++
+			}
+			if u.Read {
+				d.Read++
+				c.Read++
+				if !u.Complete {
+					c.Partial++
+				}
+			}
+			if u.Revisited {
+				c.Revisited++
+			}
+			if u.Adopted {
+				d.Adopted++
+				c.Adopted++
+			}
+			if u.Reminder {
+				d.Reminders++
+				c.Reminders++
+			}
+			switch u.Check {
+			case "passed":
+				d.Passed++
+				c.Passed++
+			case "failed":
+				d.Failed++
+				c.Failed++
+			case "stale":
+				c.StaleCheck++
+			}
+			c.Days[today] = d
+			all[key(u)] = c
+		}
+	})
+}
+
+func currentRevision(s skill.Skill) string {
+	raw, err := readLocal(s.AbsPath)
+	if err != nil || raw == "" {
+		return ""
+	}
+	return skill.Revision([]byte(raw))
+}
+
+func (f *Feedback) cue(query string) []string {
+	if secretRe.MatchString(query) {
+		return nil
+	}
+	var tokens []string
+	features := featureVector(query)
+	// Keep a second signal for short CJK paraphrases without word boundaries.
+	for _, r := range query {
+		if unicode.Is(unicode.Han, r) {
+			features["r:"+string(r)] = 1
+		}
+	}
+	for token := range features {
+		tokens = append(tokens, skill.Revision([]byte(f.dir+"\x00"+token)))
+	}
+	sort.Strings(tokens)
+	return tokens[:min(len(tokens), 64)]
+}
+
+func cueMatch(query, known []string) bool {
+	common := 0
+	for _, tok := range query {
+		if slices.Contains(known, tok) {
+			common++
+		}
+	}
+	size := max(len(query), len(known))
+	return common >= 3 && common*2 >= size || common >= 8 && common*3 >= size
+}
+
+func (f *Feedback) Vote(u skill.Use, verdict, query string) error {
+	s, ok := f.catalog.Get(u.Name)
+	if !ok || u.Version == "" || u.Version != currentRevision(s) {
+		return fmt.Errorf("no matching use of the current revision")
+	}
+	if !u.Read && !(u.Suggested && verdict == "irrelevant") {
+		return fmt.Errorf("this skill was not read")
+	}
+	switch verdict {
+	case "helpful", "misleading", "stale", "irrelevant":
+	default:
+		return fmt.Errorf("expected helpful, misleading, stale or irrelevant")
+	}
+	return f.update(func(all counters) {
+		c := all[key(u)]
+		today := time.Now().UTC().Format(time.DateOnly)
+		if c.Days == nil {
+			c.Days = map[string]Day{}
+		}
+		d := c.Days[today]
+		switch verdict {
+		case "helpful":
+			d.Helpful++
+			c.Helpful++
+			if cue := f.cue(query); len(cue) >= 3 && !slices.ContainsFunc(c.Cues, func(old []string) bool { return slices.Equal(cue, old) }) {
+				c.Cues = append(c.Cues, cue)
+				c.Cues = c.Cues[max(0, len(c.Cues)-4):]
+			}
+		case "misleading":
+			d.Misleading++
+			c.Misleading++
+		case "stale":
+			d.Outdated++
+			c.Outdated++
+		case "irrelevant":
+			d.Irrelevant++
+			c.Irrelevant++
+		}
+		c.Days[today] = d
+		all[key(u)] = c
+	})
+}
+
+func (c Counts) Status() string {
+	switch {
+	case c.Misleading+c.Outdated > 0 && c.Helpful > 0:
+		return "mixed feedback"
+	case c.Misleading > 0:
+		return "reported misleading"
+	case c.Outdated > 0:
+		return "reported stale"
+	case c.Helpful > 0:
+		return "user confirmed helpful"
+	case c.Failed > 0 || c.Reminders > 0:
+		return "review needed"
+	case c.Passed > 0:
+		return "check passed, usefulness unknown"
+	case c.Irrelevant > 0:
+		return "weak match"
+	}
+	return "unverified"
+}
+
+func (f *Feedback) Report(name string) (string, error) {
+	all, err := f.load()
+	if err != nil {
+		return "", err
+	}
+	var keys []string
+	for k := range all {
+		n, _, _ := strings.Cut(k, "@")
+		if name == "" || name == n {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return "No skill observations in this workspace.", nil
+	}
+	sort.Strings(keys)
+	var lines []string
+	for _, k := range keys {
+		n, rev, _ := strings.Cut(k, "@")
+		mark := ""
+		if s, ok := f.catalog.Get(n); ok && rev == currentRevision(s) {
+			mark = " · current"
+		}
+		c := all[k]
+		lines = append(lines, fmt.Sprintf("%s%s · %s\nsuggested %d · requested %d · read %d (partial %d, revisited %d) · adopted %d · checks passed %d / failed %d / stale %d · reminders %d\nhelpful %d · misleading %d · outdated %d · irrelevant %d", k, mark, c.Status(), c.Suggested, c.Requested, c.Read, c.Partial, c.Revisited, c.Adopted, c.Passed, c.Failed, c.StaleCheck, c.Reminders, c.Helpful, c.Misleading, c.Outdated, c.Irrelevant))
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+func (f *Feedback) Timeline(name string) (string, error) {
+	all, err := f.load()
+	if err != nil {
+		return "", err
+	}
+	var lines []string
+	avg := func(sum, n int) string {
+		if n == 0 {
+			return "-"
+		}
+		return fmt.Sprintf("%.1f", float64(sum)/float64(n))
+	}
+	for k, c := range all {
+		n, _, _ := strings.Cut(k, "@")
+		if name != "" && n != name {
+			continue
+		}
+		for day, d := range c.Days {
+			lines = append(lines, fmt.Sprintf("%s %s · turns %d · suggested %d · read %d · adopted %d · avg first read/action step %s/%s · pass/fail %d/%d · reminders %d · helpful/misleading/stale/irrelevant %d/%d/%d/%d · timeouts %d · avg turn steps/calls/tokens/cached %s/%s/%s/%s", day, k, d.Turns, d.Suggested, d.Read, d.Adopted, avg(d.StepsToRead, d.Read), avg(d.StepsToAdopt, d.Adopted), d.Passed, d.Failed, d.Reminders, d.Helpful, d.Misleading, d.Outdated, d.Irrelevant, d.Timeouts, avg(d.Steps, d.Turns), avg(d.Calls, d.Turns), avg(d.Tokens, d.Turns), avg(d.CacheRead, d.Turns)))
+		}
+	}
+	if len(lines) == 0 {
+		return "No skill observations in this workspace.", nil
+	}
+	sort.Strings(lines)
+	return strings.Join(lines, "\n"), nil
+}
+
+// Long descriptions can bury a short but distinctive symptom in the cosine
+// denominator. Require several shared features for the coverage fallback.
+func metadataScore(query, meta string) float64 {
+	base := textCosineSimilarity(query, meta)
+	q, m := featureVector(query), featureVector(meta)
+	matches := 0
+	for w := range q {
+		if m[w] > 0 {
+			matches++
+		}
+	}
+	if matches >= 2 && matches*8 >= len(q) {
+		return max(base, 0.12+0.4*float64(matches)/float64(len(q)))
+	}
+	return base
+}
+
+// A verdict adjusts ranking only for already relevant candidates. A check
+// alone cannot promote a skill; even a failure can be a useful diagnostic.
+func (f *Feedback) Recall(query string) []skill.Suggestion {
+	all, _ := f.load()
+	type ranked struct {
+		hit   skill.Suggestion
+		score float64
+	}
+	var hits []ranked
+	cue := f.cue(query)
+	confirmed := map[string]bool{}
+	for k, c := range all {
+		if c.Misleading+c.Outdated+c.Irrelevant == 0 && slices.ContainsFunc(c.Cues, func(old []string) bool { return cueMatch(cue, old) }) {
+			n, _, _ := strings.Cut(k, "@")
+			confirmed[n] = true
+		}
+	}
+	for _, s := range f.catalog.List() {
+		if !validSlugRe.MatchString(s.Name) {
+			continue
+		}
+		score := metadataScore(query, s.Name+" "+s.Description+" "+s.Topic)
+		explicit := strings.Contains(strings.ToLower(query), s.Name)
+		if !explicit && !confirmed[s.Name] && score < existingMatchMinSim {
+			continue
+		}
+		v := currentRevision(s)
+		if v == "" {
+			continue
+		}
+		c := all[s.Name+"@"+v]
+		if confirmed[s.Name] && slices.ContainsFunc(c.Cues, func(old []string) bool { return cueMatch(cue, old) }) {
+			score = max(score, 0.6)
+		}
+		advice := ""
+		if c.Outdated+c.Misleading > 0 {
+			score *= 0.25
+			advice = "(prior negative feedback; verify independently before use)"
+		} else {
+			if c.Helpful > 0 {
+				score *= 1.3
+			}
+			if c.Irrelevant > 0 {
+				score *= 0.5
+			}
+		}
+		if c.Reminders > 0 && advice == "" {
+			advice = "(previously needed a reminder; check relevant steps now)"
+		}
+		if explicit {
+			score += 2
+		}
+		if score >= existingMatchMinSim {
+			hits = append(hits, ranked{skill.Suggestion{Name: s.Name, Version: v, Advice: advice}, score})
+		}
+	}
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
+	var out []skill.Suggestion
+	for _, h := range hits[:min(len(hits), 2)] {
+		out = append(out, h.hit)
+	}
+	return out
+}

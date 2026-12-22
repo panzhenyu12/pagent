@@ -59,6 +59,7 @@ type Config struct {
 
 // LearningConfig controls proposal generation. It never grants permission to save.
 type LearningConfig struct {
+	Feedback        *bool  `json:"feedback,omitempty"`
 	Mode            string `json:"mode,omitempty"`
 	Auto            *bool  `json:"auto,omitempty"`
 	MinTools        *int   `json:"min_tools,omitempty"`
@@ -265,6 +266,9 @@ func mergeConfig(base, over Config) Config {
 	}
 	if over.Learning.Mode != "" {
 		out.Learning.Mode = over.Learning.Mode
+	}
+	if over.Learning.Feedback != nil {
+		out.Learning.Feedback = over.Learning.Feedback
 	}
 	if over.Learning.Auto != nil {
 		out.Learning.Auto = over.Learning.Auto

@@ -586,6 +586,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resizeLayout()
 
 		if msg.err != nil {
+			m.cfg.learner.observe(nil)
 			m.blocks = append(m.blocks, chatBlock{
 				kind:    blkAlert,
 				title:   "Error",
@@ -613,6 +614,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.glamourizeBlocks(glamourFrom)
 		m.syncViewport(true)
 		if msg.err == nil {
+			if line := m.cfg.learner.observe(&msg.res); line != "" {
+				m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: line})
+				m.syncViewport(true)
+			}
 			if job := m.cfg.learner.automatic(m.cfg.rootCtx, &msg.res); job != nil {
 				return m, func() tea.Msg { return job() }
 			}

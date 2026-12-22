@@ -33,6 +33,8 @@ type ChangeNote struct {
 }
 
 type ReviewOptions struct {
+	Target       string // restrict a feedback review to the observed skill
+	Focus        string // runtime observations, never accepted as evidence
 	Automatic    bool
 	legacyAppend bool
 	// Synthetic user-role messages (hooks, summaries, continuations) cannot

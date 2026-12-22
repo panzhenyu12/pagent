@@ -1,0 +1,179 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/learn"
+	"github.com/panzhenyu12/pagent/internal/skill"
+	"github.com/panzhenyu12/pagent/internal/tool"
+)
+
+// Stamp the bytes actually returned by read_skill, before the output guard
+// clips them. Reading the file again at the end of a long turn can misattribute
+// an action to a different revision.
+func versionedSkillTool(def tool.ToolDef) tool.ToolDef {
+	read := def.Handler
+	def.Handler = func(ctx context.Context, args json.RawMessage) (string, error) {
+		text, err := read(ctx, args)
+		if err != nil {
+			return text, err
+		}
+		_, body, ok := strings.Cut(text, "\n\n")
+		if !ok {
+			return text, nil
+		}
+		name, _, _ := strings.Cut(strings.TrimPrefix(text, "# Skill: "), "\n")
+		hint := "# When applying a step, cite it if the tool offers skill_use: " + name + "|<exact quote of 6+ characters from that step>\n"
+		return "# Revision: " + skill.Revision([]byte(body)) + "\n" + hint + text, nil
+	}
+	return def
+}
+
+var repeatedGuidance = regexp.MustCompile(`(?i)我(已[经]?|之前|刚才|上次|都)?说过|我[都已]*说了[好几很多少0-9一二三四五六七八九十]*[次遍]|上次[就已]*说|又要我提醒|再说一遍|as (i|we) (already )?(said|told)|i already (said|told|asked)`)
+var correctionCue = regexp.MustCompile(`(?i)这(个|条)?(经验|方法|步骤|规则|思路).{0,10}(不对|错了|失效|过期|误导|不适用)|(?:skill|playbook|procedure|rule) (?:is |was )?(?:outdated|stale|wrong|misleading)`)
+
+// Only link a follow-up to an explicitly named skill or an unambiguous
+// previous read. A complaint is a review signal, never a negative vote.
+func priorUse(prompt string, previous map[string]skill.Use) (skill.Use, bool) {
+	var only, named skill.Use
+	count, hits := 0, 0
+	for _, u := range previous {
+		if !u.Read {
+			continue
+		}
+		only = u
+		count++
+		if strings.Contains(strings.ToLower(prompt), u.Name) {
+			named = u
+			hits++
+		}
+	}
+	if hits == 1 {
+		return named, true
+	}
+	return only, count == 1
+}
+
+// observe runs on the UI thread only, before automatic review is scheduled.
+func (l *learningController) observe(turn *agent.TurnResult) string {
+	if l == nil || l.feedback == nil {
+		return ""
+	}
+	prior := l.recent
+	l.recent = map[string]skill.Use{}
+	l.feedbackReason, l.focus, l.target = "", "", ""
+	if turn == nil {
+		return ""
+	}
+	snap := l.sess.LearningSnapshot()
+	if snap.LastTurn >= len(snap.Request.Messages) {
+		return ""
+	}
+	prompt := snap.Request.Messages[snap.LastTurn].Content
+	uses := append([]skill.Use(nil), turn.Skills...)
+	repeat := repeatedGuidance.MatchString(prompt)
+	if repeat || correctionCue.MatchString(prompt) {
+		if u, ok := priorUse(prompt, prior); ok {
+			l.focus = fmt.Sprintf("Recheck %s against the latest user correction. Preserve unrelated steps. Correct only if new evidence disproves an existing step, otherwise skip.", u.Name)
+			l.target = u.Name
+			l.feedbackReason = "user correction"
+			if repeat {
+				l.feedbackReason = "possible repeated guidance"
+				uses = append(uses, skill.Use{Name: u.Name, Version: u.Version, Reminder: true})
+			}
+		}
+	}
+	var lines []string
+	for _, u := range turn.Skills {
+		if u.Version == "" {
+			continue
+		}
+		l.recent[u.Name] = u
+		if !u.Read {
+			continue
+		}
+		state := "read"
+		if !u.Complete {
+			state = "partial"
+		}
+		if u.Adopted {
+			state += " · cited action"
+		}
+		if u.Check != "" {
+			state += " · check " + u.Check
+		}
+		if l.focus == "" || u.Check == "failed" && l.feedbackReason == "" {
+			l.focus = fmt.Sprintf("Review the use of %s (%s). A citation or a passing check alone does not establish usefulness.", u.Name, state)
+			if u.Check == "failed" {
+				l.target = u.Name
+				l.feedbackReason = "cited check failed"
+			}
+		}
+		lines = append(lines, u.Name+" · "+state)
+	}
+	cost := learn.TurnCost{Steps: turn.Steps, Tokens: turn.Usage.TotalTokens(), CacheRead: turn.Usage.CacheRead}
+	for _, m := range snap.Request.Messages[snap.LastTurn:] {
+		cost.Calls += len(m.ToolCalls)
+		for _, result := range m.ToolResults {
+			if result.IsError {
+				var info struct {
+					Error string `json:"error"`
+				}
+				if json.Unmarshal([]byte(result.Content), &info) == nil && info.Error == "timeout" {
+					cost.Timeouts++
+				}
+			}
+		}
+	}
+	if err := l.feedback.Record(uses, cost); err != nil {
+		return "Skill feedback not saved: " + err.Error()
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "Skills · " + strings.Join(lines, " / ") + " · /learn --stats"
+}
+
+func (l *learningController) rate(ctx context.Context, fields []string) (func() learnResult, string, error) {
+	if len(fields) < 3 {
+		return nil, "", fmt.Errorf("usage: /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]")
+	}
+	name, verdict := fields[1], fields[2]
+	use, ok := l.recent[name]
+	if !ok {
+		return nil, "", fmt.Errorf("no unrated observation of %q in the last turn", name)
+	}
+	snap := l.sess.LearningSnapshot()
+	if snap.LastTurn >= len(snap.Request.Messages) {
+		return nil, "", fmt.Errorf("no current user turn")
+	}
+	if err := l.feedback.Vote(use, verdict, snap.Request.Messages[snap.LastTurn].Content); err != nil {
+		return nil, "", err
+	}
+	delete(l.recent, name)
+	msg := fmt.Sprintf("Recorded %s · %s@%s", verdict, name, use.Version)
+	if verdict != "stale" && verdict != "misleading" {
+		return nil, msg, nil
+	}
+	// An older unreviewed proposal for this skill may predate the correction.
+	if l.ready != nil && l.ready.SkillName == name {
+		l.ready = nil
+		msg += " · superseded previous suggestion"
+	}
+	if l.cancel != nil {
+		l.cancel()
+		l.cancel = nil
+		l.generation++
+		msg += " · canceled earlier review"
+	}
+	l.focus = "User reports " + name + " " + verdict + ". Check the actual evidence against this skill; preserve validated steps. Skip if the correction is not supported."
+	if len(fields) > 3 && l.cfg.Auto != nil && *l.cfg.Auto && l.ready == nil {
+		return l.job(ctx, snap, l.mode(), strings.Join(fields[3:], " "), false, name), "", nil
+	}
+	return nil, msg + " · use /learn with a verified observation to revise", nil
+}

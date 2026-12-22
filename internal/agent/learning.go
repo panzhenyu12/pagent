@@ -30,7 +30,7 @@ func (s *Session) LearningSnapshot() LearningSnapshot {
 	}
 	req := provider.TurnRequest{
 		SystemPrompt: s.systemPrompt, Messages: append([]provider.Message(nil), s.history...),
-		Tools: s.registry.Specs(), ThinkingLevel: s.thinkingLevel, MaxTokens: s.maxOutputTokens,
+		Tools: s.toolSpecs(), ThinkingLevel: s.thinkingLevel, MaxTokens: s.maxOutputTokens,
 	}
 	if s.temperature != nil {
 		t := *s.temperature

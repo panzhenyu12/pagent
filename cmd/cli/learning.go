@@ -13,18 +13,23 @@ import (
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
-const learnHelp = "/learn [--context|--independent] [notes] | /learn --review | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME"
+const learnHelp = "/learn [--context|--independent] [notes] | /learn --review | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
 
 // The UI owns the controller. A worker only receives a frozen request and skill
 // list. It cannot write files, issue tools or modify the conversation.
 type learningController struct {
-	cfg        harness.LearningConfig
-	sess       *agent.Session
-	catalog    *skill.Catalog
-	signals    learn.Signals
-	ready      *learn.Proposal
-	cancel     context.CancelFunc
-	generation uint64
+	feedback       *learn.Feedback
+	recent         map[string]skill.Use
+	focus          string
+	target         string
+	feedbackReason string
+	cfg            harness.LearningConfig
+	sess           *agent.Session
+	catalog        *skill.Catalog
+	signals        learn.Signals
+	ready          *learn.Proposal
+	cancel         context.CancelFunc
+	generation     uint64
 }
 
 type learnResult struct {
@@ -50,19 +55,23 @@ func (l *learningController) clear() {
 	l.generation++
 	l.signals = learn.Signals{}
 	l.ready = nil
+	l.recent = nil
+	l.focus, l.target = "", ""
+	l.feedbackReason = ""
 }
 
-func (l *learningController) job(ctx context.Context, snap agent.LearningSnapshot, mode learn.Mode, guidance string, automatic bool) func() learnResult {
+func (l *learningController) job(ctx context.Context, snap agent.LearningSnapshot, mode learn.Mode, guidance string, automatic bool, target string) func() learnResult {
 	var existing []skill.Skill
 	if l.catalog != nil {
 		existing = l.catalog.List()
 	}
+	focus := l.focus
 	req := snap.Request
 	if cap := l.cfg.MaxOutputTokens; cap != nil && (req.MaxTokens <= 0 || *cap < req.MaxTokens) {
 		req.MaxTokens = *cap
 	}
 	return func() learnResult {
-		prop, usage, err := learn.DistillWithOptions(ctx, snap.Provider, req, existing, guidance, mode, learn.ReviewOptions{Automatic: automatic, Synthetic: snap.Synthetic})
+		prop, usage, err := learn.DistillWithOptions(ctx, snap.Provider, req, existing, guidance, mode, learn.ReviewOptions{Target: target, Focus: focus, Automatic: automatic, Synthetic: snap.Synthetic})
 		snap.RecordUsage(usage)
 		if err == nil {
 			err = ctx.Err()
@@ -83,6 +92,26 @@ func (l *learningController) command(ctx context.Context, args, root, cases stri
 	fields := strings.Fields(args)
 	if len(fields) > 0 {
 		switch fields[0] {
+		case "--stats", "--timeline", "--feedback":
+			if l.feedback == nil {
+				return nil, "", fmt.Errorf("skill feedback disabled; enable -skill-feedback")
+			}
+			if fields[0] != "--feedback" {
+				if len(fields) > 2 {
+					return nil, "", fmt.Errorf("usage: /learn --stats [NAME]")
+				}
+				name := ""
+				if len(fields) == 2 {
+					name = fields[1]
+				}
+				if fields[0] == "--timeline" {
+					line, err := l.feedback.Timeline(name)
+					return nil, line, err
+				}
+				line, err := l.feedback.Report(name)
+				return nil, line, err
+			}
+			return l.rate(ctx, fields)
 		case "--history", "--rollback", "--disable":
 			if len(fields) < 2 || len(fields) > 3 || fields[0] == "--rollback" && len(fields) != 3 || fields[0] == "--disable" && len(fields) != 2 {
 				return nil, "", fmt.Errorf("usage: %s", learnHelp)
@@ -121,7 +150,9 @@ func (l *learningController) manual(ctx context.Context, args string) (func() le
 	}
 	switch args {
 	case "--dismiss":
+		last := l.recent
 		l.clear()
+		l.recent = last
 		return nil, nil
 	case "--review":
 		if l.ready == nil {
@@ -151,7 +182,7 @@ func (l *learningController) manual(ctx context.Context, args string) (func() le
 		args = strings.TrimSpace(strings.TrimPrefix(args, option))
 	}
 	l.signals = learn.Signals{}
-	return l.job(ctx, l.sess.LearningSnapshot(), mode, args, false), nil
+	return l.job(ctx, l.sess.LearningSnapshot(), mode, args, false, ""), nil
 }
 
 // A nil turn denotes a requested compaction, before any history is folded.
@@ -173,6 +204,9 @@ func (l *learningController) automatic(ctx context.Context, turn *agent.TurnResu
 		threshold = *l.cfg.MinTools
 	}
 	reason := l.signals.Observe(recent, threshold, turn == nil || snap.BeforeCompact)
+	if turn != nil && l.feedbackReason != "" {
+		reason = l.feedbackReason
+	}
 	if reason == "" {
 		return nil
 	}
@@ -181,7 +215,8 @@ func (l *learningController) automatic(ctx context.Context, turn *agent.TurnResu
 	l.cancel = cancel
 	l.generation++
 	gen := l.generation
-	run := l.job(ctx, snap, l.mode(), "Automatic review. Consider only new evidence since prior learning. Skip unless a future task would benefit. A tool succeeding is not evidence that the user's task succeeded. Do not infer a root cause from an unverified claim.", true)
+	l.feedbackReason = ""
+	run := l.job(ctx, snap, l.mode(), "Automatic review. Consider only new evidence since prior learning. Skip unless a future task would benefit. A tool succeeding is not evidence that the user's task succeeded. Do not infer a root cause from an unverified claim.", true, l.target)
 	return func() autoResult { defer cancel(); return autoResult{run(), gen, reason} }
 }
 
