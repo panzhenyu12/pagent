@@ -96,10 +96,11 @@ type (
 		err error
 	}
 	tuiLearnDone struct {
-		mode  learn.Mode
-		prop  *learn.Proposal
-		usage provider.NormalizedUsage
-		err   error
+		retryLimit int
+		mode       learn.Mode
+		prop       *learn.Proposal
+		usage      provider.NormalizedUsage
+		err        error
 	}
 	tuiTickElapsed time.Time
 )
@@ -382,6 +383,7 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	if n := len(cfg.sess.History()); n > 0 {
 		welcome += fmt.Sprintf("\n↺ Resumed %d canonical message(s) from %s.", n, cfg.sessionPath)
 	}
+	welcome += cfg.learner.notice()
 	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /search [on|off] · /thinking [off|auto|low|medium|high] · /skills · " + learnHelp + " · /tools · /approvals · /usage · /sessions · /history · /compact · /clear · /reset · /help · /exit"
 	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: welcome})
 	return m
@@ -660,7 +662,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tuiLearnDone:
 		m.turnCancel = nil
 		if msg.mode != "" {
-			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: learnUsage(learnResult{usage: msg.usage, mode: msg.mode})})
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: learnUsage(learnResult{usage: msg.usage, mode: msg.mode, retryLimit: msg.retryLimit})})
 		}
 		if msg.err != nil {
 			m.state = stateIdle
@@ -691,7 +693,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.prop.Blocked != "" {
 			m.state = stateIdle
 			m.statusText = ""
-			m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Learning conflict · nothing saved", text: learn.FormatPreview(msg.prop, "")})
+			m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Learning conflict · skill unchanged", text: learn.FormatPreview(msg.prop, "")})
 			m.syncViewport(true)
 			return m, nil
 		}
@@ -1063,7 +1065,7 @@ func (m *tuiModel) startLearn(guidance string) tea.Cmd {
 	runCmd := func() tea.Msg {
 		defer cancel()
 		r := job()
-		return tuiLearnDone{prop: r.prop, usage: r.usage, err: r.err, mode: r.mode}
+		return tuiLearnDone{prop: r.prop, usage: r.usage, err: r.err, mode: r.mode, retryLimit: r.retryLimit}
 	}
 	return tea.Batch(runCmd, tickElapsedCmd())
 }
@@ -1081,7 +1083,7 @@ func (m tuiModel) handleLearnConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.Type {
 	case tea.KeyCtrlC, tea.KeyEsc:
 		closeLearn()
-		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "Cancelled /learn (nothing saved)."})
+		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: m.cfg.learner.previewClosed(prop)})
 		m.syncViewport(true)
 		return m, nil
 	case tea.KeyPgUp, tea.KeyCtrlU:
@@ -1099,7 +1101,7 @@ func (m tuiModel) handleLearnConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.commitPendingLearn(prop)
 		case "n":
 			closeLearn()
-			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "Cancelled /learn (nothing saved)."})
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: m.cfg.learner.previewClosed(prop)})
 			m.syncViewport(true)
 			return m, nil
 		}
@@ -1126,6 +1128,9 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 		return m, nil
 	}
 
+	if err := m.cfg.learner.forgetReview(); err != nil {
+		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Checkpoint cleanup", text: err.Error()})
+	}
 	if refreshed, rerr := discoverAllSkills(m.cfg.rootDir, m.cfg.skillsFlag, m.cfg.learnSkillsDir); rerr == nil {
 		m.cfg.skills = refreshed
 		refreshSkills(m.cfg.sess, m.cfg.skillCatalog, m.cfg.basePrompt, refreshed, prop)
@@ -1184,6 +1189,10 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 		m.activeIdx = -1
 		m.activeKind = ""
 	case "/reset":
+		if err := m.cfg.learner.forgetReview(); err != nil {
+			m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Reset failed", text: err.Error()})
+			break
+		}
 		m.cfg.learner.clear()
 		m.cfg.sess.Reset()
 		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "✓ Conversation history and session approval allowlist cleared."})
@@ -1310,6 +1319,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 		}
 		if switched {
 			m.cfg.learner.clear()
+			msg += m.cfg.learner.notice()
 			m.blocks = nil
 			m.activeIdx, m.turnBlockStart, m.historyPos = -1, -1, -1
 			m.activeKind = ""

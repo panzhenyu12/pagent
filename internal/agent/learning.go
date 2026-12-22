@@ -1,6 +1,9 @@
 package agent
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
@@ -83,4 +86,65 @@ func (s *Session) appendSkillUpdates() error {
 	msg := provider.NewUserMessage("Updated skill index. Use read_skill when relevant.\n" + strings.Join(s.skillUpdates, "\n"))
 	s.skillUpdates = nil
 	return s.appendTaggedMessage(msg, messageTag{origin: OriginHook, originSubtype: SubtypeSkillUpdate})
+}
+
+// A retry may happen after later turns or compaction. Reuse only the exact
+// original message prefix and its trust labels, with today's runtime settings.
+func (snap LearningSnapshot) Digest() string {
+	raw, err := json.Marshal(struct {
+		Messages  []provider.Message
+		Synthetic map[int]bool
+	}{snap.Request.Messages, snap.Synthetic})
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(raw))
+}
+
+func (s *Session) RetrySnapshot(count int, digest string) (LearningSnapshot, error) {
+	snap := s.LearningSnapshot()
+	match := func(messages []provider.Message, synthetic map[int]bool) bool {
+		if count < 0 || count > len(messages) || digest == "" {
+			return false
+		}
+		snap.Request.Messages = messages[:count:count]
+		if count == 0 {
+			snap.Request.Messages = nil
+		}
+		snap.Synthetic = map[int]bool{}
+		for i, v := range synthetic {
+			if i < count {
+				snap.Synthetic[i] = v
+			}
+		}
+		return snap.Digest() == digest
+	}
+	if match(snap.Request.Messages, snap.Synthetic) {
+		return snap, nil
+	}
+	if s.store != nil {
+		events, err := LoadAllSessionEvents(s.store.Path())
+		if err != nil {
+			return snap, err
+		}
+		for i := len(events) - 1; i >= 0; i-- {
+			if events[i].Type == EventReset {
+				break
+			}
+			if events[i].Type != EventCompaction && events[i].Type != EventSnapshot {
+				continue
+			}
+			_, msgs, _, origins := replayWithOrigins(events[:i])
+			synthetic := map[int]bool{}
+			for j, o := range origins {
+				if o != OriginUser && o != "" && msgs[j].Role == provider.RoleUser {
+					synthetic[j] = true
+				}
+			}
+			if match(msgs, synthetic) {
+				return snap, nil
+			}
+		}
+	}
+	return snap, fmt.Errorf("original learning context unavailable or changed; no request sent")
 }

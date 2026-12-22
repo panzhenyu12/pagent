@@ -2,12 +2,15 @@ package learn
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
+
+var ErrTruncated = errors.New("learn: proposal truncated at output limit")
 
 type Mode string
 
@@ -52,8 +55,10 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	if opts.Focus != "" {
 		guidance = opts.Focus + "\n" + guidance
 	}
+	retried := false
 	propose := func(text string) (*Proposal, error) {
-		for attempt := 0; ; attempt++ {
+		repaired := false
+		for {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
@@ -68,16 +73,27 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 				return nil, fmt.Errorf("learn: unexpected tool call")
 			}
 			if resp.StopReason == provider.StopMaxTokens {
-				return nil, fmt.Errorf("learn: proposal truncated at output limit")
+				if retried || opts.RetryMaxTokens <= 0 {
+					return nil, ErrTruncated
+				}
+				retried = true
+				base.MaxTokens = max(base.MaxTokens, opts.RetryMaxTokens)
+				if opts.OnRetry != nil {
+					opts.OnRetry(base.MaxTokens)
+				}
+				// Restart from the immutable prefix. Never parse or append an incomplete draft.
+				text += "\nPrevious output hit the limit. Return a fresh, concise, complete proposal. Keep only the most useful evidence-backed changes."
+				continue
 			}
 			prop, err := parseProposalResponse(resp.Text)
 			if err == nil {
 				return prop, nil
 			}
-			if attempt != 0 {
+			if repaired {
 				return nil, fmt.Errorf("parse learn proposal: %w", err)
 			}
-			text += "\n\n## Format Repair Reminder\nReturn only the three tagged blocks <learn_meta>, <learn_markdown> and <learn_case>. Use raw Markdown for create. For merge put changes inside the single JSON object in <learn_meta> and leave <learn_markdown> empty. Escape double quotes inside JSON strings."
+			repaired = true
+			text += "\n\n## Format Repair Reminder\nFor create, return the three tagged blocks <learn_meta>, <learn_markdown> and <learn_case> with raw Markdown. For merge return a single JSON object containing action, skill_name and changes, with no tags. Escape double quotes inside JSON strings."
 		}
 	}
 	var force map[string]bool
@@ -91,27 +107,50 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			return nil, usage, fmt.Errorf("learn: cannot load feedback target %q", opts.Target)
 		}
 	}
-	prop, err := propose(prompt)
+	readCount := 0
+	withPages := func(prompt string, loaded map[string]sourceStamp, target string) (*Proposal, error) {
+		for {
+			prop, err := propose(prompt)
+			if err != nil {
+				return nil, err
+			}
+			name := strings.TrimSpace(strings.ToLower(prop.SkillName))
+			if target != "" && name != target && !strings.EqualFold(strings.TrimSpace(prop.Action), "skip") {
+				if opts.Target != "" {
+					return nil, fmt.Errorf("learn: feedback target changed")
+				}
+				return nil, fmt.Errorf("learn: merge target changed")
+			}
+			if prop.Action != "read_more" {
+				return prop, nil
+			}
+			if readCount >= maxPageRequests {
+				return nil, fmt.Errorf("learn: skill page request limit reached")
+			}
+			part, err := loaded[name].pages.read(prop.Pages)
+			if err != nil {
+				return nil, err
+			}
+			readCount++
+			target = name
+			prompt += fmt.Sprintf("\nAdditional pages of %q. Merge only into this skill or skip.\n%s", name, part)
+		}
+	}
+	prop, err := withPages(prompt, loaded, opts.Target)
 	if err != nil {
 		return nil, usage, err
 	}
 	target := strings.ToLower(strings.TrimSpace(prop.SkillName))
-	if opts.Target != "" && target != opts.Target && !strings.EqualFold(strings.TrimSpace(prop.Action), "skip") {
-		return nil, usage, fmt.Errorf("learn: feedback target changed")
-	}
 	_, included := loaded[target]
 	if !strings.EqualFold(strings.TrimSpace(prop.Action), "skip") && target != "" && !included {
 		if _, ok := findSkillByName(existing, target); ok {
 			prompt, loaded = buildLearnPrompt(history, existing, guidance, map[string]bool{target: true}, mode)
 			if _, ok := loaded[target]; !ok {
-				return nil, usage, fmt.Errorf("learn: cannot load complete merge target %q", target)
+				return nil, usage, fmt.Errorf("learn: cannot load merge target %q safely (check file, version history and page limits)", target)
 			}
-			prop, err = propose(prompt + fmt.Sprintf("\nMerge into %q preserving still valid knowledge, or skip.", target))
+			prop, err = withPages(prompt+fmt.Sprintf("\nMerge into %q preserving still valid knowledge, or skip.", target), loaded, target)
 			if err != nil {
 				return nil, usage, err
-			}
-			if !strings.EqualFold(strings.TrimSpace(prop.Action), "skip") && !strings.EqualFold(strings.TrimSpace(prop.SkillName), target) {
-				return nil, usage, fmt.Errorf("learn: merge target changed")
 			}
 		}
 	}

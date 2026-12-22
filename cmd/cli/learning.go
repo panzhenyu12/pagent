@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/harness"
@@ -13,30 +15,34 @@ import (
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
-const learnHelp = "/learn [--context|--independent] [notes] | /learn --review | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
+const learnHelp = "/learn [--context|--independent] [notes] | /learn --review | /learn --status | /learn --retry | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
 
 // The UI owns the controller. A worker only receives a frozen request and skill
-// list. It cannot write files, issue tools or modify the conversation.
+// list. It can checkpoint the review, but cannot apply skills or issue tools.
 type learningController struct {
-	feedback       *learn.Feedback
-	recent         map[string]skill.Use
-	focus          string
-	target         string
-	feedbackReason string
-	cfg            harness.LearningConfig
-	sess           *agent.Session
-	catalog        *skill.Catalog
-	signals        learn.Signals
-	ready          *learn.Proposal
-	cancel         context.CancelFunc
-	generation     uint64
+	reviewRoot, workspace string
+	reviewMu              sync.Mutex
+	epoch                 uint64
+	feedback              *learn.Feedback
+	recent                map[string]skill.Use
+	focus                 string
+	target                string
+	feedbackReason        string
+	cfg                   harness.LearningConfig
+	sess                  *agent.Session
+	catalog               *skill.Catalog
+	signals               learn.Signals
+	ready                 *learn.Proposal
+	cancel                context.CancelFunc
+	generation            uint64
 }
 
 type learnResult struct {
-	prop  *learn.Proposal
-	usage provider.NormalizedUsage
-	mode  learn.Mode
-	err   error
+	prop       *learn.Proposal
+	usage      provider.NormalizedUsage
+	mode       learn.Mode
+	err        error
+	retryLimit int
 }
 type autoResult struct {
 	learnResult
@@ -52,6 +58,7 @@ func (l *learningController) clear() {
 		l.cancel()
 	}
 	l.cancel = nil
+	l.invalidateReview()
 	l.generation++
 	l.signals = learn.Signals{}
 	l.ready = nil
@@ -65,18 +72,72 @@ func (l *learningController) job(ctx context.Context, snap agent.LearningSnapsho
 	if l.catalog != nil {
 		existing = l.catalog.List()
 	}
-	focus := l.focus
+	return l.reviewJob(ctx, snap, existing, learn.Review{Mode: mode, Automatic: automatic, Target: target, Focus: l.focus, Guidance: guidance})
+}
+
+func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningSnapshot, existing []skill.Skill, record learn.Review) func() learnResult {
 	req := snap.Request
+	retry := 0
+	if cap := l.cfg.RetryMaxOutputTokens; cap != nil {
+		retry = *cap
+	}
+	if req.MaxTokens > 0 {
+		retry = min(retry, req.MaxTokens)
+	}
 	if cap := l.cfg.MaxOutputTokens; cap != nil && (req.MaxTokens <= 0 || *cap < req.MaxTokens) {
 		req.MaxTokens = *cap
 	}
+	file, err := l.reviewFile()
+	record.State, record.Count, record.Digest = "running", len(req.Messages), snap.Digest()
+	record.Candidate = nil
+	record.RetryLimit = 0
+	l.reviewMu.Lock()
+	l.epoch++
+	epoch := l.epoch
+	if err == nil {
+		err = file.Save(&record)
+	}
+	l.reviewMu.Unlock()
 	return func() learnResult {
-		prop, usage, err := learn.DistillWithOptions(ctx, snap.Provider, req, existing, guidance, mode, learn.ReviewOptions{Target: target, Focus: focus, Automatic: automatic, Synthetic: snap.Synthetic})
-		snap.RecordUsage(usage)
-		if err == nil {
-			err = ctx.Err()
+		if err != nil {
+			return learnResult{err: fmt.Errorf("learning checkpoint: %w", err)}
 		}
-		return learnResult{prop, usage, mode, err}
+		options := learn.ReviewOptions{Target: record.Target, Focus: record.Focus, Automatic: record.Automatic, Synthetic: snap.Synthetic, RetryMaxTokens: retry, OnRetry: func(limit int) { record.RetryLimit = limit }}
+		prop, usage, runErr := learn.DistillWithOptions(ctx, snap.Provider, req, existing, record.Guidance, record.Mode, options)
+		snap.RecordUsage(usage)
+		if runErr == nil {
+			runErr = ctx.Err()
+		}
+		record.Usage = record.Usage.Add(usage)
+		switch {
+		case errors.Is(runErr, learn.ErrTruncated):
+			record.State = "truncated"
+		case errors.Is(runErr, context.Canceled):
+			record.State = "canceled"
+		case runErr != nil:
+			record.State = "failed"
+		case prop.Action == "skip":
+			record.State = "skipped"
+		default:
+			record.State, record.Candidate = "pending", prop
+			if prop.Blocked != "" {
+				record.State = "conflict"
+			}
+		}
+		if record.Candidate != nil || record.State == "skipped" {
+			record.Guidance, record.Focus = "", ""
+		}
+		l.reviewMu.Lock()
+		if l.epoch == epoch {
+			if e := file.Save(&record); e != nil {
+				runErr = errors.Join(runErr, fmt.Errorf("learning checkpoint: %w", e))
+			}
+		}
+		l.reviewMu.Unlock()
+		if runErr != nil && file != nil {
+			runErr = fmt.Errorf("%w · /learn --status or /learn --retry", runErr)
+		}
+		return learnResult{prop: prop, usage: usage, mode: record.Mode, err: runErr, retryLimit: record.RetryLimit}
 	}
 }
 
@@ -90,6 +151,37 @@ func (l *learningController) mode() learn.Mode {
 // History and restore use local storage only. They never dispatch model calls.
 func (l *learningController) command(ctx context.Context, args, root, cases string) (func() learnResult, string, error) {
 	fields := strings.Fields(args)
+	if strings.TrimSpace(args) == "--dismiss" {
+		if err := l.forgetReview(); err != nil {
+			return nil, "", err
+		}
+	} else {
+		state, err := l.storedReview()
+		if err != nil {
+			return nil, "", err
+		}
+		if l.cancel == nil && l.ready == nil && state != nil && state.Candidate != nil {
+			l.ready = state.Candidate
+		}
+		switch strings.TrimSpace(args) {
+		case "--status":
+			return nil, l.status(state), nil
+		case "--retry":
+			return l.retry(ctx, state)
+		}
+		if state != nil && state.State != "skipped" && state.Candidate == nil && l.cancel == nil {
+			command := ""
+			if len(fields) > 0 {
+				command = fields[0]
+			}
+			switch command {
+			case "--stats", "--timeline", "--history", "--feedback":
+				// Local inspection and votes leave the failed checkpoint intact.
+			default:
+				return nil, "", errors.New(l.status(state))
+			}
+		}
+	}
 	if len(fields) > 0 {
 		switch fields[0] {
 		case "--stats", "--timeline", "--feedback":
@@ -194,6 +286,9 @@ func (l *learningController) automatic(ctx context.Context, turn *agent.TurnResu
 		l.signals = learn.Signals{}
 		return nil
 	}
+	if state, err := l.storedReview(); err != nil || state != nil && state.State != "skipped" {
+		return nil
+	}
 	snap := l.sess.LearningSnapshot()
 	var recent []provider.Message
 	if turn != nil {
@@ -222,7 +317,11 @@ func (l *learningController) automatic(ctx context.Context, turn *agent.TurnResu
 
 func learnUsage(r learnResult) string {
 	u := r.usage
-	return fmt.Sprintf("/learn %s · input %d · cached %d (%s) · miss %d · write %d · output %d", r.mode, u.TotalInput(), u.CacheRead, cacheHit(u), u.UncachedInput, u.CacheWrite, u.Output)
+	line := fmt.Sprintf("/learn %s · input %d · cached %d (%s) · miss %d · write %d · output %d", r.mode, u.TotalInput(), u.CacheRead, cacheHit(u), u.UncachedInput, u.CacheWrite, u.Output)
+	if r.retryLimit > 0 {
+		line += fmt.Sprintf(" · truncation retry (limit %d)", r.retryLimit)
+	}
+	return line
 }
 
 func (l *learningController) receive(r autoResult) string {
@@ -238,10 +337,14 @@ func (l *learningController) receive(r autoResult) string {
 		return line + " · skipped"
 	}
 	l.ready = r.prop
-	if r.prop.Blocked != "" {
-		return line + " · conflict · " + r.prop.SkillName + " · /learn --review for details or /learn --dismiss (not saved)"
+	hint := " (not saved)"
+	if l.reviewRoot != "" {
+		hint = " (local draft, not applied)"
 	}
-	return line + "\n" + r.prop.Action + " " + r.prop.SkillName + " · /learn --review or /learn --dismiss (not saved)"
+	if r.prop.Blocked != "" {
+		return line + " · conflict · " + r.prop.SkillName + " · /learn --review for details or /learn --dismiss" + hint
+	}
+	return line + "\n" + r.prop.Action + " " + r.prop.SkillName + " · /learn --review or /learn --dismiss" + hint
 }
 
 func refreshSkills(sess *agent.Session, catalog *skill.Catalog, base string, skills []skill.Skill, prop *learn.Proposal) {

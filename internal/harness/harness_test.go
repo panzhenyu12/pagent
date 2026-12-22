@@ -396,10 +396,14 @@ func TestLearningOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := h.Config.Learning
-	if l.Auto == nil || *l.Auto || l.Mode != "independent" || *l.MinTools != 3 || l.MaxOutputTokens == nil || *l.MaxOutputTokens <= 0 {
+	if l.Auto == nil || *l.Auto || l.Mode != "independent" || *l.MinTools != 3 || l.MaxOutputTokens == nil || *l.MaxOutputTokens != 32768 || l.RetryMaxOutputTokens == nil || *l.RetryMaxOutputTokens != 65536 {
 		t.Fatal(l)
 	}
-	for _, bad := range []string{`"mode":"unknown"`, `"min_tools":0`, `"max_output_tokens":-1`} {
+	writeFile(t, dir, "config.json", `{"schema_version":1,"learning":{"retry_max_output_tokens":0}}`)
+	if h, err := harness.LoadDir(dir, true); err != nil || *h.Config.Learning.RetryMaxOutputTokens != 0 {
+		t.Fatal("cannot disable retry", err)
+	}
+	for _, bad := range []string{`"mode":"unknown"`, `"min_tools":0`, `"max_output_tokens":-1`, `"retry_max_output_tokens":-1`, `"retry_max_output_tokens":9999999`} {
 		writeFile(t, dir, "config.json", `{"schema_version":1,"learning":{`+bad+`}}`)
 		if _, err = harness.LoadDir(dir, true); err == nil {
 			t.Fatal("invalid learning config accepted", bad)

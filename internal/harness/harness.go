@@ -59,11 +59,12 @@ type Config struct {
 
 // LearningConfig controls proposal generation. It never grants permission to save.
 type LearningConfig struct {
-	Feedback        *bool  `json:"feedback,omitempty"`
-	Mode            string `json:"mode,omitempty"`
-	Auto            *bool  `json:"auto,omitempty"`
-	MinTools        *int   `json:"min_tools,omitempty"`
-	MaxOutputTokens *int   `json:"max_output_tokens,omitempty"`
+	RetryMaxOutputTokens *int   `json:"retry_max_output_tokens,omitempty"`
+	Feedback             *bool  `json:"feedback,omitempty"`
+	Mode                 string `json:"mode,omitempty"`
+	Auto                 *bool  `json:"auto,omitempty"`
+	MinTools             *int   `json:"min_tools,omitempty"`
+	MaxOutputTokens      *int   `json:"max_output_tokens,omitempty"`
 }
 
 // GuardConfig maps to agent.LoopGuardConfig.
@@ -276,6 +277,9 @@ func mergeConfig(base, over Config) Config {
 	if over.Learning.MinTools != nil {
 		out.Learning.MinTools = over.Learning.MinTools
 	}
+	if over.Learning.RetryMaxOutputTokens != nil {
+		out.Learning.RetryMaxOutputTokens = over.Learning.RetryMaxOutputTokens
+	}
 	if over.Learning.MaxOutputTokens != nil {
 		out.Learning.MaxOutputTokens = over.Learning.MaxOutputTokens
 	}
@@ -383,6 +387,9 @@ func validateConfig(cfg Config) error {
 	}
 	if n := cfg.Learning.MinTools; n != nil && *n < 1 {
 		return fmt.Errorf("learning.min_tools must be positive")
+	}
+	if n := cfg.Learning.RetryMaxOutputTokens; n != nil && (*n < 0 || *n > MaxOutputTokens) {
+		return fmt.Errorf("learning.retry_max_output_tokens out of range")
 	}
 	if n := cfg.Learning.MaxOutputTokens; n != nil && (*n < 1 || *n > MaxOutputTokens) {
 		return fmt.Errorf("learning.max_output_tokens out of range")

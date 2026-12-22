@@ -31,7 +31,7 @@ const (
 
 	maxTranscriptChars     = 24_000
 	maxSnippetRunes        = 800
-	maxExistingBody        = 16_000
+	maxExistingBody        = pageRunes * maxPages
 	maxExistingBodiesTotal = 24_000
 	maxDiffPreviewLines    = 18
 	existingMatchMinSim    = 0.15
@@ -70,6 +70,7 @@ type Proposal struct {
 	Similarity   float64  `json:"similarity,omitempty"`
 
 	Changes []Change `json:"changes,omitempty"`
+	Pages   []int    `json:"pages,omitempty"`
 	Blocked string   `json:"-"`
 	// Local evidence only, never accepted from model output.
 	notes         []ChangeNote
@@ -117,7 +118,7 @@ func DefaultDirs(overrideSkillsDir string) (skillsDir string, learnedCasesDir st
 const learnSystemPrompt = `You are a senior engineering knowledge distiller for an AI coding agent ("pagent").
 Your job is to distill reusable operational playbooks / debugging SOPs from the provided session history and/or user guidance into a crisp, high-signal SKILL.md.
 
-OUTPUT FORMAT (STRICT — put raw unescaped Markdown inside <learn_markdown>, NEVER escape Markdown inside JSON):
+OUTPUT FORMAT FOR CREATE ONLY (put raw unescaped Markdown inside <learn_markdown>):
 <learn_meta>
 {"action":"create","skill_name":"kebab-case","topic":"ops","description":"single line trigger","summary":"one line summary","skip_reason":""}
 </learn_meta>
@@ -125,22 +126,23 @@ OUTPUT FORMAT (STRICT — put raw unescaped Markdown inside <learn_markdown>, NE
 # Title
 
 Raw, unescaped Markdown body here (code blocks, quotes, backslashes, LogQL, JSON snippets are all fine as-is).
-Do NOT include YAML frontmatter (--- ... ---). Leave empty for "skip" and "merge".
+Do NOT include YAML frontmatter (--- ... ---).
 </learn_markdown>
 <learn_case>
 {"pattern":"abstract domain-neutral pattern","variables_removed":["..."],"trigger_conditions":["..."],"checklist":["..."]}
 </learn_case>
 
 Rules:
-1. Emit ONLY the three tagged blocks above (<learn_meta>, <learn_markdown>, <learn_case>). Keep <learn_meta> and <learn_case> as small, valid JSON objects; keep <learn_markdown> as plain unescaped Markdown.
+1. For merge, read_more or skip emit ONE compact JSON object without tags. For create emit ONLY the three tagged blocks above (<learn_meta>, <learn_markdown>, <learn_case>). Keep <learn_meta> and <learn_case> as small, valid JSON objects; keep <learn_markdown> as plain unescaped Markdown.
 2. action:
    - "merge" if an existing skill already covers the same domain/workflow.
    - "create" if this is a distinct reusable workflow.
    - "skip" if the method is already documented, the evidence is inconclusive, or there is no reusable procedure to save.
-3. For merge, send only an incremental patch. Leave <learn_markdown> empty and include "changes" in <learn_meta>, e.g.
+3. For merge, send only a concise incremental patch. Propose one high-value change backed by exact evidence. Do not bundle unrelated findings. Do not repeat the original document. Include "changes" in the JSON object, e.g.
    {"action":"merge","skill_name":"existing-name","changes":[{"kind":"correct","target":"- Run the entire suite.","text":"- For quick checks, run the affected package tests.","scope":"quick checks","reason":"package tests reproduce the failure","quote":"failed in the package test"}]}
-   Use the actual evidence, skill name and exact original line from this session. Encode the whole meta block as ONE valid JSON object; escape double quotes in values.
+   Use the actual evidence, skill name and exact original line from this session. Escape double quotes in values.
    - Use "add" for a new independent rule (empty target). Use "exception" for a different scope or counterexample; keep the rule and add a scoped exception. Use "correct" only for a disproved rule in the SAME scope. Use "conflict" if unresolved. Never disguise a contradiction as add.
+   - For two overlapping adjacent "- " bullets in the same scope, use "consolidate" with their exact lines in "target" and "also", plus one shorter "- " rule in "text". Keep all validated conditions, checks and exceptions. Require new evidence. If uncertain, skip. Never drop a distinct rule.
    - For correct/exception/conflict, copy one exact unique full line from <existing_content> as target. Each text is one complete new line. Include the applicable condition in the text. Preserve other facts and concrete operational details. No deletion or whole-document rewrite.
    - Provide a short scope, reason and literal, distinctive, non-sensitive quote (at least 6 characters) from a new user observation, manual notes, or successful tool output for each change. Never cite the assistant or the existing skill as evidence. Do not include credentials. Skip if no new evidence.
 4. skill_name must be lowercase kebab-case matching ^[a-z0-9][a-z0-9-]{0,48}$ (e.g. "go-race-debugging").
@@ -207,14 +209,30 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 			if err != nil {
 				continue
 			}
-			budget := maxExistingBody
-			if rem := maxExistingBodiesTotal - totalBodyRunes; rem < budget {
-				budget = rem
-			}
+			budget := maxExistingBodiesTotal - totalBodyRunes
 			if budget <= 0 {
 				continue
 			}
 			body := stripFrontmatter(string(raw))
+			var pages *skillPages
+			if len([]rune(body)) > 2*pageRunes {
+				if len([]rune(body)) > maxExistingBody {
+					continue
+				}
+				query := guidance + " " + transcript
+				if mode == Context {
+					for i := len(history) - 1; i >= 0; i-- {
+						if history[i].Role == provider.RoleAssistant && history[i].Content != "" {
+							query += " " + truncateRunes(history[i].Content, 4000)
+							break
+						}
+					}
+				}
+				pages, body = indexPages(body, query)
+				if pages == nil {
+					continue
+				}
+			}
 			if len([]rune(body)) > budget {
 				continue
 			}
@@ -223,12 +241,15 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 			if err != nil {
 				continue
 			}
-			loaded[s.Name] = sourceStamp{sha256.Sum256(raw), historyHash}
+			loaded[s.Name] = sourceStamp{sha256.Sum256(raw), historyHash, pages}
 			fmt.Fprintf(&b, "  <existing_content name=%q>\n%s\n  </existing_content>\n", s.Name, body)
 		}
 		b.WriteString("\n")
 	}
 
+	if len(loaded) > 0 {
+		b.WriteString("\nFor an existing skill, prefer consolidating overlapping rules while preserving conditions, checks and exceptions. For merge, read_more or skip, use ONLY one compact JSON object (no tags, no Markdown block, no case). For merge provide action, skill_name and changes. Prefer the single strongest verified lesson. Use a short literal quote without embedded JSON or quotation marks.\n")
+	}
 	if mode == Context {
 		return b.String(), loaded
 	}
@@ -373,6 +394,14 @@ func parseProposalResponse(raw string) (*Proposal, error) {
 	if metaRaw, ok := extractXMLBlock(trimmed, "learn_meta", false); ok {
 		return parseTaggedProposal(trimmed, metaRaw)
 	}
+	// A complete metadata object may be followed by the other tagged blocks
+	// even if the model omitted the metadata wrapper. Reject ambiguous objects.
+	if i := strings.Index(trimmed, "<learn_markdown>"); i > 0 {
+		meta := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(trimmed[:i], "<learn_meta>")), "</learn_meta>"))
+		if json.Valid([]byte(meta)) && strings.HasPrefix(meta, "{") {
+			return parseTaggedProposal(trimmed, meta)
+		}
+	}
 	return parseProposalJSON(trimmed)
 }
 
@@ -393,7 +422,7 @@ func parseTaggedProposal(full, metaRaw string) (*Proposal, error) {
 		}
 		prop.MarkdownBody = strings.TrimSpace(rest)
 	}
-	if strings.ToLower(strings.TrimSpace(prop.Action)) != "skip" && prop.MarkdownBody == "" && len(prop.Changes) == 0 {
+	if strings.ToLower(strings.TrimSpace(prop.Action)) != "skip" && prop.Action != "read_more" && prop.MarkdownBody == "" && len(prop.Changes) == 0 {
 		return nil, fmt.Errorf("missing <learn_markdown> block for action %q", prop.Action)
 	}
 

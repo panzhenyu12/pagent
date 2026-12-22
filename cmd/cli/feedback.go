@@ -162,17 +162,27 @@ func (l *learningController) rate(ctx context.Context, fields []string) (func() 
 	}
 	// An older unreviewed proposal for this skill may predate the correction.
 	if l.ready != nil && l.ready.SkillName == name {
-		l.ready = nil
+		if err := l.forgetReview(); err != nil {
+			return nil, msg, err
+		}
 		msg += " · superseded previous suggestion"
 	}
 	if l.cancel != nil {
 		l.cancel()
+		if err := l.forgetReview(); err != nil {
+			return nil, msg, err
+		}
 		l.cancel = nil
 		l.generation++
 		msg += " · canceled earlier review"
 	}
 	l.focus = "User reports " + name + " " + verdict + ". Check the actual evidence against this skill; preserve validated steps. Skip if the correction is not supported."
 	if len(fields) > 3 && l.cfg.Auto != nil && *l.cfg.Auto && l.ready == nil {
+		if r, err := l.storedReview(); err != nil {
+			return nil, msg, err
+		} else if r != nil && r.State != "skipped" {
+			return nil, msg + " · " + l.status(r), nil
+		}
 		return l.job(ctx, snap, l.mode(), strings.Join(fields[3:], " "), false, name), "", nil
 	}
 	return nil, msg + " · use /learn with a verified observation to revise", nil

@@ -404,6 +404,9 @@ func main() {
 		lc.Auto = nil
 	}
 	learner := &learningController{feedback: feedback, cfg: lc, sess: sess, catalog: skillCatalog}
+	if store != nil {
+		learner.reviewRoot, learner.workspace = learnSkillsDir, *rootDir
+	}
 	defer learner.clear()
 
 	// 1) 非交互单次模式（-p）：保留原一次性流式命令体验
@@ -453,6 +456,9 @@ func main() {
 
 	if picker != nil {
 		ui.PrintInfo(picker.notice())
+	}
+	if notice := learner.notice(); notice != "" {
+		ui.PrintInfo(strings.TrimSpace(notice))
 	}
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
@@ -547,6 +553,7 @@ func handleCommand(
 		msg, switched, err := picker.command(sess, fields[1:])
 		if switched {
 			learner.clear()
+			msg += learner.notice()
 		}
 		if err != nil {
 			ui.PrintError(err)
@@ -624,18 +631,21 @@ func handleCommand(
 		}
 		fmt.Printf("Confirm %s of %s? [y/N]: ", prop.Action, targetPath)
 		if scanner == nil || !scanner.Scan() {
-			ui.PrintInfo("learn cancelled")
+			ui.PrintInfo(learner.previewClosed(prop))
 			return false
 		}
 		ans := strings.ToLower(strings.TrimSpace(scanner.Text()))
 		if ans != "y" && ans != "yes" {
-			ui.PrintInfo("learn cancelled")
+			ui.PrintInfo(learner.previewClosed(prop))
 			return false
 		}
 		res, err := learn.Apply(learnSkillsDir, learnedCasesDir, prop)
 		if err != nil {
 			ui.PrintError(fmt.Errorf("save learned skill failed: %w", err))
 			return false
+		}
+		if err := learner.forgetReview(); err != nil {
+			ui.PrintError(err)
 		}
 		if refreshed, rerr := discoverAllSkills(rootDir, skillsFlag, learnSkillsDir); rerr == nil {
 			refreshSkills(sess, skillCatalog, basePrompt, refreshed, prop)
@@ -683,6 +693,10 @@ func handleCommand(
 		ui.PrintSuccess(fmt.Sprintf("compacted %d message(s) -> active history now %d message(s)",
 			res.DroppedCount, len(sess.History())))
 	case "/reset":
+		if err := learner.forgetReview(); err != nil {
+			ui.PrintError(err)
+			return false
+		}
 		learner.clear()
 		sess.Reset()
 		ui.PrintSuccess("in-memory history cleared")

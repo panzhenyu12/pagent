@@ -18,6 +18,7 @@ import (
 type Change struct {
 	Kind   string `json:"kind"`
 	Target string `json:"target"`
+	Also   string `json:"also,omitempty"`
 	Text   string `json:"text"`
 	Scope  string `json:"scope"`
 	Reason string `json:"reason"`
@@ -33,10 +34,12 @@ type ChangeNote struct {
 }
 
 type ReviewOptions struct {
-	Target       string // restrict a feedback review to the observed skill
-	Focus        string // runtime observations, never accepted as evidence
-	Automatic    bool
-	legacyAppend bool
+	RetryMaxTokens int // zero disables the single truncation retry
+	OnRetry        func(int)
+	Target         string // restrict a feedback review to the observed skill
+	Focus          string // runtime observations, never accepted as evidence
+	Automatic      bool
+	legacyAppend   bool
 	// Synthetic user-role messages (hooks, summaries, continuations) cannot
 	// substantiate a correction. Indices refer to the original snapshot.
 	Synthetic map[int]bool
@@ -73,6 +76,7 @@ func (opts ReviewOptions) evidence(history []provider.Message, guidance, quote s
 
 type sourceStamp struct {
 	skill, history [sha256.Size]byte
+	pages          *skillPages
 }
 
 func historyFingerprint(skillPath string) ([sha256.Size]byte, error) {
@@ -106,6 +110,11 @@ func (p *Proposal) prepareMerge(target skill.Skill, digest sourceStamp, history 
 				}
 			}
 			p.header = strings.Join(header, "\n")
+		}
+	}
+	for _, c := range p.Changes {
+		if !digest.pages.includes(c.Target) || !digest.pages.includes(c.Also) {
+			return fmt.Errorf("learn: proposed edit targets an unread page")
 		}
 	}
 	if len(p.Changes) > 0 {
@@ -154,6 +163,7 @@ func applyChanges(old string, edits []Change, history []provider.Message, guidan
 		seen[strings.TrimSpace(line)] = true
 	}
 	used := make(map[int]bool)
+	merged := make(map[int]bool)
 	var notes []ChangeNote
 	var additions []string
 	for i, c := range edits {
@@ -168,14 +178,24 @@ func applyChanges(old string, edits []Change, history []provider.Message, guidan
 			return fail("needs a safe single-line rule, scope and reason")
 		}
 		n := ChangeNote{Kind: c.Kind, Scope: c.Scope, Reason: c.Reason}
+		if c.Kind != "consolidate" && c.Also != "" {
+			return fail("unexpected second target")
+		}
 		switch c.Kind {
-		case "correct", "exception":
+		case "correct", "exception", "consolidate":
 			idx, ok := positions[c.Target]
 			if !ok || idx < 0 || strings.TrimSpace(c.Target) == "" {
 				return fail("does not identify one unique original line")
 			}
 			if used[idx] {
 				return fail("competes for the same original line")
+			}
+			if c.Kind == "consolidate" {
+				other, ok := positions[c.Also]
+				if !ok || other != idx+1 || used[other] || !strings.HasPrefix(c.Target, "- ") || !strings.HasPrefix(c.Also, "- ") || !strings.HasPrefix(c.Text, "- ") || utf8.RuneCountInString(c.Text) >= utf8.RuneCountInString(c.Target+c.Also) || seen[text] {
+					return fail("needs two adjacent unique bullets and a shorter combined rule")
+				}
+				used[other], merged[other] = true, true
 			}
 			used[idx] = true
 			n.Line = idx + 1
@@ -206,7 +226,7 @@ func applyChanges(old string, edits []Change, history []provider.Message, guidan
 			continue
 		}
 		seen[text] = true
-		if c.Kind == "correct" {
+		if c.Kind == "correct" || c.Kind == "consolidate" {
 			lines[n.Line-1] = c.Text
 		} else if c.Kind == "exception" {
 			lines[n.Line-1] += "\n" + text
@@ -214,6 +234,15 @@ func applyChanges(old string, edits []Change, history []provider.Message, guidan
 			additions = append(additions, text)
 		}
 		notes = append(notes, n)
+	}
+	if len(merged) > 0 {
+		kept := lines[:0]
+		for i, line := range lines {
+			if !merged[i] {
+				kept = append(kept, line)
+			}
+		}
+		lines = kept
 	}
 	body := strings.Join(lines, "\n")
 	if len(additions) > 0 {
