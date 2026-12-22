@@ -1,0 +1,86 @@
+{
+  "source": "https://raw.githubusercontent.com/tuhh-softsec/vul4j/main/dataset/vul4j_dataset.csv",
+  "sha256": "5c272508bfc6dccdc52569667457463dbe4e9d2d32bf4a7e821f4622054f51eb",
+  "series": [
+    {
+      "category": "CWE-22",
+      "tasks": [
+        {
+          "stage": "learn",
+          "id": "VUL4J-41",
+          "project": "codehaus-plexus/plexus-archiver"
+        },
+        {
+          "stage": "revise",
+          "id": "VUL4J-79",
+          "project": "zeroturnaround/zt-zip"
+        },
+        {
+          "stage": "holdout",
+          "id": "VUL4J-43",
+          "project": "eclipse/rdf4j"
+        }
+      ]
+    },
+    {
+      "category": "CWE-22",
+      "tasks": [
+        {
+          "stage": "learn",
+          "id": "VUL4J-69",
+          "project": "spring-projects/spring-framework"
+        },
+        {
+          "stage": "revise",
+          "id": "VUL4J-76",
+          "project": "square/retrofit"
+        },
+        {
+          "stage": "holdout",
+          "id": "VUL4J-18",
+          "project": "apache/jspwiki"
+        }
+      ]
+    },
+    {
+      "category": "CWE-611",
+      "tasks": [
+        {
+          "stage": "learn",
+          "id": "VUL4J-15",
+          "project": "apache/cxf"
+        },
+        {
+          "stage": "revise",
+          "id": "VUL4J-47",
+          "project": "FasterXML/jackson-dataformat-xml"
+        },
+        {
+          "stage": "holdout",
+          "id": "VUL4J-2",
+          "project": "apache/batik"
+        }
+      ]
+    },
+    {
+      "category": "CWE-611",
+      "tasks": [
+        {
+          "stage": "learn",
+          "id": "VUL4J-24",
+          "project": "apache/sling"
+        },
+        {
+          "stage": "revise",
+          "id": "VUL4J-61",
+          "project": "neo4j-contrib/neo4j-apoc-procedures"
+        },
+        {
+          "stage": "holdout",
+          "id": "VUL4J-64",
+          "project": "OpenRefine/OpenRefine"
+        }
+      ]
+    }
+  ]
+}
