@@ -1,0 +1,132 @@
+[
+  {
+    "index": 0,
+    "sha": "f43c02e4cc58d7ec6a024324f6a4fad3ecacaee70c5c9cb7d721fd0cb4036045",
+    "tests": [
+      "TestHashSystemPromptDeterministic",
+      "TestNormalizedUsageAccounting",
+      "TestAnthropic_CrossProviderIDSanitizationMergingAndUsage",
+      "TestAllProviders_MultimodalUserAndToolAttachments",
+      "TestParse_TruncatedToolCallsDroppedAndReportMaxTokens",
+      "TestAllProviders_DisableToolUseKeepsToolsWithChoiceNone"
+    ],
+    "truth": "EF"
+  },
+  {
+    "index": 1,
+    "sha": "f86f32555fad0b04393e2f1f06669bb3d3cbd07a5251d5175f8d2aa7a9692c30",
+    "tests": [
+      "TestAnthropic_CrossProviderIDSanitizationMergingAndUsage",
+      "TestAllProviders_DisableToolUseKeepsToolsWithChoiceNone",
+      "TestNormalizedUsageAccounting",
+      "TestOpenAIChat_RequestAndUsageNormalization",
+      "TestMessageConstructorsDefensiveCopy",
+      "TestParse_TruncatedToolCallsDroppedAndReportMaxTokens"
+    ],
+    "truth": "F"
+  },
+  {
+    "index": 2,
+    "sha": "ed7df401b0775abb7ed6fdad215cfe7b0421b1961ce300011dad98affceada73",
+    "tests": [
+      "TestAllProviders_StructuredJSONSchema",
+      "TestOpenAIChat_RequestAndUsageNormalization",
+      "TestHashSystemPromptDeterministic",
+      "TestParse_TruncatedToolCallsDroppedAndReportMaxTokens",
+      "TestAnthropic_CrossProviderIDSanitizationMergingAndUsage",
+      "TestAllProviders_DisableToolUseKeepsToolsWithChoiceNone"
+    ],
+    "truth": "F"
+  },
+  {
+    "index": 3,
+    "sha": "0297406e5f3c0d429a8485ca0be9a36c5e81eb12994d0471b117bd421ec7474f",
+    "tests": [
+      "TestAllProviders_DisableToolUseKeepsToolsWithChoiceNone",
+      "TestCacheHitRatioZeroSafe",
+      "TestAllProviders_StructuredJSONSchema",
+      "TestOpenAIResponses_ChainingAndCrossModelFallback",
+      "TestParse_TruncatedToolCallsDroppedAndReportMaxTokens",
+      "TestNormalizedUsageAccounting"
+    ],
+    "truth": "AE"
+  },
+  {
+    "index": 4,
+    "sha": "9ddf725a6b63532e72700a95c69f3e911d681f2555daf913ef5be2bf67e08cb2",
+    "tests": [
+      "TestParse_TruncatedToolCallsDroppedAndReportMaxTokens",
+      "TestFactory_RejectsInvalidSpec",
+      "TestAllProviders_DisableToolUseKeepsToolsWithChoiceNone",
+      "TestAllProviders_TemperatureZeroIsExplicit",
+      "TestAllProviders_TemperatureExplicitValue",
+      "TestAnthropic_TemperatureOmittedWhenThinkingEnabled"
+    ],
+    "truth": "DEF"
+  },
+  {
+    "index": 5,
+    "sha": "45c61f44ed3968a55416a18a4fd1b978dcc5b7fb48a84c54751548db1cda710a",
+    "tests": [
+      "TestAllProviders_DisableToolUseKeepsToolsWithChoiceNone",
+      "TestThinkingLevel_MapsToNativeParams",
+      "TestWebSearch_CitationsParsedNotToolCalls",
+      "TestAllProviders_TemperatureZeroIsExplicit",
+      "TestFactory_RejectsInvalidSpec",
+      "TestAllProviders_TemperatureExplicitValue"
+    ],
+    "truth": "DF"
+  },
+  {
+    "index": 6,
+    "sha": "58c831a677f065575aa6f43d93e497cb9ca62f410486820ab9befa5bdfad48b4",
+    "tests": [
+      "TestWebSearch_NativeToolDeclared",
+      "TestHashSystemPromptDeterministic",
+      "TestCacheHitRatioZeroSafe",
+      "TestAllProviders_StructuredJSONSchema",
+      "TestParse_TruncatedToolCallsDroppedAndReportMaxTokens",
+      "TestWebSearch_CitationsParsedNotToolCalls"
+    ],
+    "truth": "AF"
+  },
+  {
+    "index": 7,
+    "sha": "62d145ae6745b632efcab227bf8ec363abce21559c70d8d5607a4fc5c3974067",
+    "tests": [
+      "TestAllProviders_MultimodalUserAndToolAttachments",
+      "TestParse_TruncatedToolCallsDroppedAndReportMaxTokens",
+      "TestAnthropic_CrossProviderIDSanitizationMergingAndUsage",
+      "TestOpenAIResponses_ChainingAndCrossModelFallback",
+      "TestFactory_RejectsInvalidSpec",
+      "TestWebSearch_CitationsParsedNotToolCalls"
+    ],
+    "truth": "F"
+  },
+  {
+    "index": 8,
+    "sha": "05553cd4e1055c0d3039b8d64d584af1c7d37f1e9516b7eb1d329f8ce0606571",
+    "tests": [
+      "TestFactory_RejectsInvalidSpec",
+      "TestNormalizedUsageAccounting",
+      "TestHashSystemPromptDeterministic",
+      "TestAnthropic_CrossProviderIDSanitizationMergingAndUsage",
+      "TestAllProviders_MultimodalUserAndToolAttachments",
+      "TestAllProviders_StructuredJSONSchema"
+    ],
+    "truth": "F"
+  },
+  {
+    "index": 9,
+    "sha": "37406608748771df49a0fbf4eeb42529cb60cbe938a157d82b75deef8b924f2f",
+    "tests": [
+      "TestParse_TruncatedToolCallsDroppedAndReportMaxTokens",
+      "TestCacheHitRatioZeroSafe",
+      "TestHashSystemPromptDeterministic",
+      "TestThinkingLevel_MapsToNativeParams",
+      "TestOpenAIResponses_ChainingAndCrossModelFallback",
+      "TestNormalizedUsageAccounting"
+    ],
+    "truth": "D"
+  }
+]
