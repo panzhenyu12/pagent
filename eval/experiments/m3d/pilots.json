@@ -1,0 +1,30 @@
+{
+  "m3d": {
+    "requested": "high",
+    "truncated": 1,
+    "calls": 9,
+    "tokens": 51098,
+    "units": 172142.0,
+    "usage": {
+      "uncached_input": 10750,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 40348,
+      "reasoning": 40326
+    }
+  },
+  "stream-01": {
+    "requested": "off",
+    "truncated": 2,
+    "calls": 8,
+    "tokens": 51321,
+    "units": 170017.8,
+    "usage": {
+      "uncached_input": 1541,
+      "cache_read": 8064,
+      "cache_write": 0,
+      "output": 41716,
+      "reasoning": 41701
+    }
+  }
+}

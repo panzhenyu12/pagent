@@ -223,6 +223,7 @@ type Pipeline interface {
 | [**M3a 实现与验证**](M3a.md) | **RRSI + SIM + Soft-HURT 纯函数内核**，含 `internal/rsi/{gitops,components,schedule,history,sim,selection}.go`、`cmd/rsi {status,readjudicate,reevaluate}` 和每 3 轮 incumbent 重测节奏 | 100% 无网络确定性单测覆盖（退火预算、diff 重打标、小样本 $\delta$/$\beta'_1$/`WeightedUnits`/Soft-HURT、Worktree 快进与树哈希校验） |
 | [**M3b 复测未通过**](M3-acceptance.md) | 分析、提案、Critic、隔离评测和筛选。第 8–10 轮验证单条经验、选择性调用和组合。后续[非格式纠错诊断](M3b-outcomes.md)比较静态经验和可定位的冲突证据。[双批复测](M3b-stability.md)独立审计同类与通用任务，强制收尾保留成本并否决稳定性。后续[二次校验](M3b-final-check.md)对显式状态查询验证最终集合，并限制缺页读取。[开发任务复核](M3b-dev-check.md)用独立测试和改动顺序核对修复结果 | 候选反复测量仍有收益，且通过静态检查、门控测试、筛选和独立留出审计 |
 | [**M3c**](M3c.md) | 经验管理与持续学习。[第三版通过独立验证](M3-acceptance.md)。记录来源、适用条件、反例、验证记录、版本和状态 | 从真实失败和成功恢复中提炼草稿，经验证和确认后启用。可合并、停用、回滚和追溯 |
+| [**M3d 连续进化**](M3d.md) | 20 轮自动提案、配对筛选与版本传递，按包隔离两批留出，再用历史补丁检查跨任务迁移 | 流程跑通，稳定收益未通过。冻结经验没有提高独立纠错率，保持关闭 |
 | **M4** | SIM 跨配置重验及 SFT、DPO 样本导出 | 切换配置后重新消融，保留既有证据。按来源排除脚手架、泄漏、异常和未验证答案。完成小规模数据验收 |
 | **M5** | 专属模型训练和持续演化 | 在独立留出任务上相对基座验证收益，检查通用能力回退，并重新验证已有经验 |
 

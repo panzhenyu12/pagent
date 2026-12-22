@@ -1,11 +1,13 @@
 import contextlib
 import copy
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from build_stream import load, validate
+from build_stream import DIR, digest, load, validate
+from stream_impact import check, question
 from evolve_stream import compare, decision, grade, run
 from replay_stream import validate as validate_results
 
@@ -44,6 +46,16 @@ class FakeLedger:
 
 
 class StreamTests(unittest.TestCase):
+    def test_published_snapshots_and_patches(self):
+        report = json.loads((DIR/"results.json").read_text())
+        validate_results(report)
+        accepted = json.loads((DIR/"accepted.json").read_text())
+        self.assertEqual([(s["round"],s["new"]) for s in report["rounds"] if s["passed"]],
+                         [(r["round"],digest(r["procedure"])) for r in accepted])
+        check(json.loads((DIR/"impact-results.json").read_text()), report)
+        rows = json.loads((DIR/"impact.json").read_text())
+        self.assertEqual(len(set(question(row) for row in rows)), 10)
+
     def test_nonformat_errors_only(self):
         row = {"truth": "AD"}
         self.assertTrue(grade(row, answer("d,a"))["content"])

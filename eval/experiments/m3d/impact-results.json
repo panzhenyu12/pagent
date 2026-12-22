@@ -1,0 +1,77 @@
+{
+  "pair": {
+    "draft": {
+      "n": 10,
+      "strict": 9,
+      "content": 9,
+      "errors": 1,
+      "fixed": 0,
+      "hurt": 0,
+      "incomplete": 0,
+      "calls": 10,
+      "tokens": 6751,
+      "units": 10945.0,
+      "usage": {
+        "uncached_input": 5353,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 1398,
+        "reasoning": 1378
+      }
+    },
+    "control": {
+      "n": 10,
+      "strict": 9,
+      "content": 9,
+      "errors": 1,
+      "fixed": 0,
+      "hurt": 0,
+      "incomplete": 0,
+      "calls": 20,
+      "tokens": 13206,
+      "units": 16434.0,
+      "usage": {
+        "uncached_input": 7266,
+        "cache_read": 3840,
+        "cache_write": 0,
+        "output": 2100,
+        "reasoning": 2060
+      }
+    },
+    "candidate": {
+      "n": 10,
+      "strict": 9,
+      "content": 9,
+      "errors": 1,
+      "fixed": 0,
+      "hurt": 0,
+      "incomplete": 0,
+      "calls": 20,
+      "tokens": 14293,
+      "units": 18170.0,
+      "usage": {
+        "uncached_input": 7326,
+        "cache_read": 4480,
+        "cache_write": 0,
+        "output": 2487,
+        "reasoning": 2447
+      }
+    },
+    "lost": 0,
+    "passed": false
+  },
+  "final": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+  "suite": "34c9e6c4a885773de7b0c66d87d7f2c8a085124d30db734796b40e00b9df35ef",
+  "total": {
+    "calls": 30,
+    "tokens": 20748,
+    "units": 23659.0,
+    "usage": {
+      "uncached_input": 9239,
+      "cache_read": 8320,
+      "cache_write": 0,
+      "output": 3189,
+      "reasoning": 3129
+    }
+  }
+}

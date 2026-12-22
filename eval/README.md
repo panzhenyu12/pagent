@@ -6,6 +6,8 @@
 
 ## 后续实验
 
+[M3d 连续经验演化](../docs/M3d.md) 用 `python3 -B eval/replay_stream.py` 和 `python3 -B eval/stream_impact.py` 离线核对[20 轮筛选、两批留出和历史补丁迁移](experiments/m3d/)。实际评测通过 `rsi stream-batch` 调用配置中的策略与导师，不执行任何模型生成的代码。
+
 [M3b 开发任务复核](../docs/M3b-dev-check.md) 用 `python3 -B eval/replay_dev_check.py` 复算[通过率、内容纠错与成本](experiments/m3-dev/results.json)。增加 `--verify-runs` 会读取本机轨迹，核对脚本起点，重建 Go 项目测试首稿和最终修改，检查下游调用。
 
 [M3b 复核后二次校验](../docs/M3b-final-check.md) 用 `python3 -B eval/replay_final_check.py` 验证[配对汇总](experiments/m3-final-check/results.json)。持有原始记录时，增加 `--verify-runs` 可调用本地 `rsi check-final` 重放校验和只读补页，不请求模型。

@@ -1,0 +1,1734 @@
+{
+  "suite": "835d600d79b8bf73ce3bd8db36be2a7f51e734ecc732dbf991fdfd317d166e3b",
+  "rounds": [
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 1,
+        "calls": 4,
+        "tokens": 15916,
+        "units": 50479.0,
+        "usage": {
+          "uncached_input": 4395,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 11521,
+          "reasoning": 11513
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 1,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 26583,
+        "units": 76416.4,
+        "usage": {
+          "uncached_input": 5270,
+          "cache_read": 3712,
+          "cache_write": 0,
+          "output": 17601,
+          "reasoning": 17582
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 1,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 24235,
+        "units": 66243.6,
+        "usage": {
+          "uncached_input": 5206,
+          "cache_read": 3968,
+          "cache_write": 0,
+          "output": 15061,
+          "reasoning": 15042
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 1,
+      "valid": true,
+      "old": "33122e37c532aae154affa905dc696c5f8e670157fe9d36a31c8bdffc3bf0e34",
+      "new": "970aa09b63ea9e239b4b8402dea7167744fc1f340b661f065b82bcae79666c34",
+      "mentor": {
+        "calls": 1,
+        "tokens": 1715,
+        "units": 2618.0,
+        "usage": {
+          "uncached_input": 1414,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 301,
+          "reasoning": 235
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 1,
+        "calls": 4,
+        "tokens": 13965,
+        "units": 44784.0,
+        "usage": {
+          "uncached_input": 3692,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 10273,
+          "reasoning": 10265
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 24552,
+        "units": 73022.4,
+        "usage": {
+          "uncached_input": 4504,
+          "cache_read": 3072,
+          "cache_write": 0,
+          "output": 16976,
+          "reasoning": 16957
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 22911,
+        "units": 65605.6,
+        "usage": {
+          "uncached_input": 4464,
+          "cache_read": 3328,
+          "cache_write": 0,
+          "output": 15119,
+          "reasoning": 15100
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 2,
+      "valid": true,
+      "old": "33122e37c532aae154affa905dc696c5f8e670157fe9d36a31c8bdffc3bf0e34",
+      "new": "933899806ba69e1db16f8aa9727b9a9bb4a89f24205c57f4e823f7a9818b03ed",
+      "mentor": {
+        "calls": 1,
+        "tokens": 3325,
+        "units": 4462.0,
+        "usage": {
+          "uncached_input": 2946,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 379,
+          "reasoning": 306
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 2,
+        "content": 2,
+        "errors": 2,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 9982,
+        "units": 24925.0,
+        "usage": {
+          "uncached_input": 5001,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 4981,
+          "reasoning": 4969
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 2,
+        "content": 2,
+        "errors": 2,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 17628,
+        "units": 36334.0,
+        "usage": {
+          "uncached_input": 5718,
+          "cache_read": 4480,
+          "cache_write": 0,
+          "output": 7430,
+          "reasoning": 7406
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 2,
+        "fixed": 1,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 18398,
+        "units": 38531.6,
+        "usage": {
+          "uncached_input": 5850,
+          "cache_read": 4608,
+          "cache_write": 0,
+          "output": 7940,
+          "reasoning": 7916
+        }
+      },
+      "lost": 0,
+      "passed": true,
+      "round": 3,
+      "valid": true,
+      "old": "33122e37c532aae154affa905dc696c5f8e670157fe9d36a31c8bdffc3bf0e34",
+      "new": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+      "mentor": {
+        "calls": 1,
+        "tokens": 2632,
+        "units": 4995.6,
+        "usage": {
+          "uncached_input": 1682,
+          "cache_read": 128,
+          "cache_write": 0,
+          "output": 822,
+          "reasoning": 739
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 4885,
+        "units": 9241.0,
+        "usage": {
+          "uncached_input": 3433,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 1452,
+          "reasoning": 1442
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 10230,
+        "units": 16502.4,
+        "usage": {
+          "uncached_input": 4248,
+          "cache_read": 3072,
+          "cache_write": 0,
+          "output": 2910,
+          "reasoning": 2890
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 10543,
+        "units": 17868.8,
+        "usage": {
+          "uncached_input": 4372,
+          "cache_read": 2944,
+          "cache_write": 0,
+          "output": 3227,
+          "reasoning": 3207
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 4,
+      "valid": true,
+      "old": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+      "new": "f74a7c661901b2854eec7d827f42ed94102d30ec7483791d564145f1c0d31e98",
+      "mentor": {
+        "calls": 1,
+        "tokens": 2952,
+        "units": 6858.0,
+        "usage": {
+          "uncached_input": 1650,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 1302,
+          "reasoning": 1220
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 8155,
+        "units": 19714.0,
+        "usage": {
+          "uncached_input": 4302,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 3853,
+          "reasoning": 3841
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 2,
+        "content": 2,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 1,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 20576,
+        "units": 51949.6,
+        "usage": {
+          "uncached_input": 5092,
+          "cache_read": 3968,
+          "cache_write": 0,
+          "output": 11516,
+          "reasoning": 11493
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 2,
+        "content": 2,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 1,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 16592,
+        "units": 36164.0,
+        "usage": {
+          "uncached_input": 5204,
+          "cache_read": 3840,
+          "cache_write": 0,
+          "output": 7548,
+          "reasoning": 7525
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 5,
+      "valid": true,
+      "old": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+      "new": "d36ffa7150f13d4ecea2eff9e3d87f32f2a44726674d8983a2f4e1b7058c1a53",
+      "mentor": {
+        "calls": 1,
+        "tokens": 2142,
+        "units": 3570.0,
+        "usage": {
+          "uncached_input": 1666,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 476,
+          "reasoning": 397
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 8432,
+        "units": 23678.0,
+        "usage": {
+          "uncached_input": 3350,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 5082,
+          "reasoning": 5072
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 15050,
+        "units": 36385.8,
+        "usage": {
+          "uncached_input": 4209,
+          "cache_read": 2944,
+          "cache_write": 0,
+          "output": 7897,
+          "reasoning": 7875
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 1,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 14931,
+        "units": 35897.8,
+        "usage": {
+          "uncached_input": 4213,
+          "cache_read": 2944,
+          "cache_write": 0,
+          "output": 7774,
+          "reasoning": 7752
+        }
+      },
+      "lost": 1,
+      "passed": false,
+      "round": 6,
+      "valid": true,
+      "old": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+      "new": "3117428896cab7e8abe42cac44c12c63d2d5394cda35428f648152d264511854",
+      "mentor": {
+        "calls": 1,
+        "tokens": 5412,
+        "units": 13485.0,
+        "usage": {
+          "uncached_input": 2721,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 2691,
+          "reasoning": 2607
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 7589,
+        "units": 20117.0,
+        "usage": {
+          "uncached_input": 3413,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 4176,
+          "reasoning": 4165
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 12714,
+        "units": 26453.0,
+        "usage": {
+          "uncached_input": 4081,
+          "cache_read": 3200,
+          "cache_write": 0,
+          "output": 5433,
+          "reasoning": 5411
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 12932,
+        "units": 27301.0,
+        "usage": {
+          "uncached_input": 4089,
+          "cache_read": 3200,
+          "cache_write": 0,
+          "output": 5643,
+          "reasoning": 5621
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 7,
+      "valid": true,
+      "old": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+      "new": "d7210accf9ec802939d34aaee2378da57a9005e264651b4a8b4e49ecde2fab83",
+      "mentor": {
+        "calls": 1,
+        "tokens": 5052,
+        "units": 12042.0,
+        "usage": {
+          "uncached_input": 2722,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 2330,
+          "reasoning": 2245
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 6929,
+        "units": 15296.0,
+        "usage": {
+          "uncached_input": 4140,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 2789,
+          "reasoning": 2778
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 2,
+        "content": 2,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 1,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 13686,
+        "units": 25569.4,
+        "usage": {
+          "uncached_input": 5023,
+          "cache_read": 3712,
+          "cache_write": 0,
+          "output": 4951,
+          "reasoning": 4930
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 2,
+        "content": 2,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 1,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 14057,
+        "units": 27065.4,
+        "usage": {
+          "uncached_input": 5019,
+          "cache_read": 3712,
+          "cache_write": 0,
+          "output": 5326,
+          "reasoning": 5305
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 8,
+      "valid": true,
+      "old": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+      "new": "3e335e40685c05924808ce70d011ca4dd6b81fb835940ec9120de348220872eb",
+      "mentor": {
+        "calls": 1,
+        "tokens": 2395,
+        "units": 5023.0,
+        "usage": {
+          "uncached_input": 1519,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 876,
+          "reasoning": 794
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 7520,
+        "units": 16070.0,
+        "usage": {
+          "uncached_input": 4670,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 2850,
+          "reasoning": 2839
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 14800,
+        "units": 26333.4,
+        "usage": {
+          "uncached_input": 5443,
+          "cache_read": 4352,
+          "cache_write": 0,
+          "output": 5005,
+          "reasoning": 4983
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 1,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 15822,
+        "units": 30421.4,
+        "usage": {
+          "uncached_input": 5443,
+          "cache_read": 4352,
+          "cache_write": 0,
+          "output": 6027,
+          "reasoning": 6005
+        }
+      },
+      "lost": 1,
+      "passed": false,
+      "round": 9,
+      "valid": true,
+      "old": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+      "new": "92ce9f29fd86c52bec6b00ef7aba418745b7f4766c3a9d778cca07662b94b983",
+      "mentor": {
+        "calls": 1,
+        "tokens": 3869,
+        "units": 7151.0,
+        "usage": {
+          "uncached_input": 2775,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 1094,
+          "reasoning": 1011
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 4760,
+        "units": 10235.0,
+        "usage": {
+          "uncached_input": 2935,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 1825,
+          "reasoning": 1814
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 10069,
+        "units": 19253.0,
+        "usage": {
+          "uncached_input": 3765,
+          "cache_read": 2560,
+          "cache_write": 0,
+          "output": 3744,
+          "reasoning": 3722
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 9711,
+        "units": 17785.0,
+        "usage": {
+          "uncached_input": 3777,
+          "cache_read": 2560,
+          "cache_write": 0,
+          "output": 3374,
+          "reasoning": 3352
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 10,
+      "valid": true,
+      "old": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+      "new": "2c958c9f6578f5593a46c8a85550bc50dd5f9932463753f078ec3e7b1618e49b",
+      "mentor": {
+        "calls": 1,
+        "tokens": 3293,
+        "units": 4850.0,
+        "usage": {
+          "uncached_input": 2774,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 519,
+          "reasoning": 433
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 8625,
+        "units": 21006.0,
+        "usage": {
+          "uncached_input": 4498,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 4127,
+          "reasoning": 4116
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 16900,
+        "units": 35970.2,
+        "usage": {
+          "uncached_input": 5355,
+          "cache_read": 4096,
+          "cache_write": 0,
+          "output": 7449,
+          "reasoning": 7427
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 16784,
+        "units": 35470.2,
+        "usage": {
+          "uncached_input": 5367,
+          "cache_read": 4096,
+          "cache_write": 0,
+          "output": 7321,
+          "reasoning": 7299
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 11,
+      "valid": true,
+      "old": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+      "new": "f9777ad9b3439e1bb17364fc033cd5c3d833c23657a7b7578b5b5c77a08d5e20",
+      "mentor": {
+        "calls": 1,
+        "tokens": 1983,
+        "units": 3756.0,
+        "usage": {
+          "uncached_input": 1392,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 591,
+          "reasoning": 505
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 7443,
+        "units": 17748.0,
+        "usage": {
+          "uncached_input": 4008,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 3435,
+          "reasoning": 3424
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 1,
+        "content": 1,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 2,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 17150,
+        "units": 40217.4,
+        "usage": {
+          "uncached_input": 4759,
+          "cache_read": 3712,
+          "cache_write": 0,
+          "output": 8679,
+          "reasoning": 8657
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 17357,
+        "units": 40985.4,
+        "usage": {
+          "uncached_input": 4779,
+          "cache_read": 3712,
+          "cache_write": 0,
+          "output": 8866,
+          "reasoning": 8843
+        }
+      },
+      "lost": 0,
+      "passed": true,
+      "round": 12,
+      "valid": true,
+      "old": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+      "new": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+      "mentor": {
+        "calls": 1,
+        "tokens": 2849,
+        "units": 7208.0,
+        "usage": {
+          "uncached_input": 1396,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 1453,
+          "reasoning": 1365
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 10760,
+        "units": 26912.0,
+        "usage": {
+          "uncached_input": 5376,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 5384,
+          "reasoning": 5372
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 21454,
+        "units": 48036.0,
+        "usage": {
+          "uncached_input": 6108,
+          "cache_read": 5120,
+          "cache_write": 0,
+          "output": 10226,
+          "reasoning": 10202
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 19632,
+        "units": 40688.0,
+        "usage": {
+          "uncached_input": 6128,
+          "cache_read": 5120,
+          "cache_write": 0,
+          "output": 8384,
+          "reasoning": 8360
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 13,
+      "valid": true,
+      "old": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+      "new": "42f0b9e7ae56f0d848301b04494bd647af1ffa8af02bb447fdcf76487f95f8a6",
+      "mentor": {
+        "calls": 1,
+        "tokens": 3206,
+        "units": 8282.0,
+        "usage": {
+          "uncached_input": 1514,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 1692,
+          "reasoning": 1599
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 5314,
+        "units": 11977.0,
+        "usage": {
+          "uncached_input": 3093,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 2221,
+          "reasoning": 2210
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 10482,
+        "units": 19692.2,
+        "usage": {
+          "uncached_input": 3845,
+          "cache_read": 2816,
+          "cache_write": 0,
+          "output": 3821,
+          "reasoning": 3799
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 10769,
+        "units": 20792.2,
+        "usage": {
+          "uncached_input": 3861,
+          "cache_read": 2816,
+          "cache_write": 0,
+          "output": 4092,
+          "reasoning": 4070
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 14,
+      "valid": true,
+      "old": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+      "new": "4f330f5f16ebb7aca48657c129e0f3f3f6d4e8af7f837a6717be078302736104",
+      "mentor": {
+        "calls": 1,
+        "tokens": 3980,
+        "units": 9065.0,
+        "usage": {
+          "uncached_input": 2285,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 1695,
+          "reasoning": 1603
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 7941,
+        "units": 16710.0,
+        "usage": {
+          "uncached_input": 5018,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 2923,
+          "reasoning": 2911
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 15478,
+        "units": 26587.2,
+        "usage": {
+          "uncached_input": 5776,
+          "cache_read": 4736,
+          "cache_write": 0,
+          "output": 4966,
+          "reasoning": 4942
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 14505,
+        "units": 22587.2,
+        "usage": {
+          "uncached_input": 5812,
+          "cache_read": 4736,
+          "cache_write": 0,
+          "output": 3957,
+          "reasoning": 3933
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 15,
+      "valid": true,
+      "old": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+      "new": "9369e63a5328289fbf401be5804ef60419e221f1b6e3b735e0458b39d6f85e7f",
+      "mentor": {
+        "calls": 1,
+        "tokens": 3013,
+        "units": 7818.6,
+        "usage": {
+          "uncached_input": 1249,
+          "cache_read": 128,
+          "cache_write": 0,
+          "output": 1636,
+          "reasoning": 1538
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 7223,
+        "units": 16910.0,
+        "usage": {
+          "uncached_input": 3994,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 3229,
+          "reasoning": 3219
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 16085,
+        "units": 35984.4,
+        "usage": {
+          "uncached_input": 4750,
+          "cache_read": 3712,
+          "cache_write": 0,
+          "output": 7623,
+          "reasoning": 7603
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 0,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 19566,
+        "units": 49896.4,
+        "usage": {
+          "uncached_input": 4754,
+          "cache_read": 3712,
+          "cache_write": 0,
+          "output": 11100,
+          "reasoning": 11080
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 16,
+      "valid": true,
+      "old": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+      "new": "d0725f8ceaba74ad67fd5d5fb8ad8b8a3c693c053c7ff668a4e9d5ccd64699e1",
+      "mentor": {
+        "calls": 1,
+        "tokens": 5259,
+        "units": 8640.0,
+        "usage": {
+          "uncached_input": 4132,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 1127,
+          "reasoning": 1038
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 2,
+        "content": 2,
+        "errors": 2,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 14074,
+        "units": 38836.0,
+        "usage": {
+          "uncached_input": 5820,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 8254,
+          "reasoning": 8243
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 2,
+        "content": 2,
+        "errors": 2,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 25541,
+        "units": 61415.8,
+        "usage": {
+          "uncached_input": 6611,
+          "cache_read": 5504,
+          "cache_write": 0,
+          "output": 13426,
+          "reasoning": 13404
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 2,
+        "content": 2,
+        "errors": 2,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 23607,
+        "units": 53409.4,
+        "usage": {
+          "uncached_input": 6539,
+          "cache_read": 5632,
+          "cache_write": 0,
+          "output": 11436,
+          "reasoning": 11414
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 17,
+      "valid": true,
+      "old": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+      "new": "c829ea95ab1732841ebea0ff64072d400c56babc037bde989b95e19d4a86b256",
+      "mentor": {
+        "calls": 1,
+        "tokens": 4579,
+        "units": 8506.0,
+        "usage": {
+          "uncached_input": 3270,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 1309,
+          "reasoning": 1206
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 14219,
+        "units": 36950.0,
+        "usage": {
+          "uncached_input": 6642,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 7577,
+          "reasoning": 7566
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 29976,
+        "units": 73507.0,
+        "usage": {
+          "uncached_input": 7359,
+          "cache_read": 6400,
+          "cache_write": 0,
+          "output": 16217,
+          "reasoning": 16195
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 23838,
+        "units": 48775.0,
+        "usage": {
+          "uncached_input": 7419,
+          "cache_read": 6400,
+          "cache_write": 0,
+          "output": 10019,
+          "reasoning": 9997
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 18,
+      "valid": true,
+      "old": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+      "new": "3bd42483884ff5def0cb8d810291305e688e28dd92377272443b815ba7128a44",
+      "mentor": {
+        "calls": 1,
+        "tokens": 5937,
+        "units": 9504.0,
+        "usage": {
+          "uncached_input": 4748,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 1189,
+          "reasoning": 1085
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 4,
+        "tokens": 7728,
+        "units": 14925.0,
+        "usage": {
+          "uncached_input": 5329,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 2399,
+          "reasoning": 2388
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 1,
+        "fixed": 1,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 15308,
+        "units": 23839.4,
+        "usage": {
+          "uncached_input": 6141,
+          "cache_read": 4992,
+          "cache_write": 0,
+          "output": 4175,
+          "reasoning": 4154
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 4,
+        "content": 4,
+        "errors": 1,
+        "fixed": 1,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 15242,
+        "units": 23233.0,
+        "usage": {
+          "uncached_input": 6093,
+          "cache_read": 5120,
+          "cache_write": 0,
+          "output": 4029,
+          "reasoning": 4008
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 19,
+      "valid": true,
+      "old": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+      "new": "48ed1fe06b663356906c2920156a384126b6bf034d2e73483abf2ced6272c45c",
+      "mentor": {
+        "calls": 1,
+        "tokens": 4074,
+        "units": 8030.6,
+        "usage": {
+          "uncached_input": 2593,
+          "cache_read": 128,
+          "cache_write": 0,
+          "output": 1353,
+          "reasoning": 1245
+        }
+      }
+    },
+    {
+      "draft": {
+        "n": 4,
+        "strict": 2,
+        "content": 2,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 1,
+        "calls": 4,
+        "tokens": 15017,
+        "units": 47351.0,
+        "usage": {
+          "uncached_input": 4239,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 10778,
+          "reasoning": 10771
+        }
+      },
+      "control": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 1,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 8,
+        "tokens": 24896,
+        "units": 69562.6,
+        "usage": {
+          "uncached_input": 4981,
+          "cache_read": 3968,
+          "cache_write": 0,
+          "output": 15947,
+          "reasoning": 15929
+        }
+      },
+      "candidate": {
+        "n": 4,
+        "strict": 3,
+        "content": 3,
+        "errors": 1,
+        "fixed": 1,
+        "hurt": 0,
+        "incomplete": 1,
+        "calls": 8,
+        "tokens": 29122,
+        "units": 86406.6,
+        "usage": {
+          "uncached_input": 5001,
+          "cache_read": 3968,
+          "cache_write": 0,
+          "output": 20153,
+          "reasoning": 20139
+        }
+      },
+      "lost": 0,
+      "passed": false,
+      "round": 20,
+      "valid": true,
+      "old": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+      "new": "f3dc64b62798e8ae6aa6e862e582cb4a724fc66193b5ab2b8daff636f01899fa",
+      "mentor": {
+        "calls": 1,
+        "tokens": 2495,
+        "units": 4205.0,
+        "usage": {
+          "uncached_input": 1925,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 570,
+          "reasoning": 476
+        }
+      }
+    }
+  ],
+  "audit": {
+    "audit-a": {
+      "draft": {
+        "n": 20,
+        "strict": 19,
+        "content": 19,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 20,
+        "tokens": 33693,
+        "units": 68055.0,
+        "usage": {
+          "uncached_input": 22239,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 11454,
+          "reasoning": 11399
+        }
+      },
+      "control": {
+        "n": 20,
+        "strict": 19,
+        "content": 19,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 40,
+        "tokens": 61322,
+        "units": 93466.6,
+        "usage": {
+          "uncached_input": 26125,
+          "cache_read": 19328,
+          "cache_write": 0,
+          "output": 15869,
+          "reasoning": 15759
+        }
+      },
+      "candidate": {
+        "n": 20,
+        "strict": 19,
+        "content": 19,
+        "errors": 1,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 40,
+        "tokens": 65208,
+        "units": 103581.8,
+        "usage": {
+          "uncached_input": 25989,
+          "cache_read": 20864,
+          "cache_write": 0,
+          "output": 18355,
+          "reasoning": 18245
+        }
+      },
+      "lost": 0,
+      "passed": false
+    },
+    "audit-b": {
+      "draft": {
+        "n": 20,
+        "strict": 13,
+        "content": 13,
+        "errors": 5,
+        "fixed": 0,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 20,
+        "tokens": 26847,
+        "units": 60636.0,
+        "usage": {
+          "uncached_input": 15584,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 11263,
+          "reasoning": 11218
+        }
+      },
+      "control": {
+        "n": 20,
+        "strict": 14,
+        "content": 14,
+        "errors": 5,
+        "fixed": 1,
+        "hurt": 0,
+        "incomplete": 0,
+        "calls": 40,
+        "tokens": 51014,
+        "units": 97730.2,
+        "usage": {
+          "uncached_input": 19715,
+          "cache_read": 12416,
+          "cache_write": 0,
+          "output": 18883,
+          "reasoning": 18792
+        }
+      },
+      "candidate": {
+        "n": 20,
+        "strict": 12,
+        "content": 12,
+        "errors": 5,
+        "fixed": 0,
+        "hurt": 1,
+        "incomplete": 0,
+        "calls": 40,
+        "tokens": 51823,
+        "units": 95537.4,
+        "usage": {
+          "uncached_input": 19579,
+          "cache_read": 13952,
+          "cache_write": 0,
+          "output": 18292,
+          "reasoning": 18201
+        }
+      },
+      "lost": 2,
+      "passed": false
+    }
+  },
+  "seed": {
+    "n": 4,
+    "strict": 3,
+    "content": 3,
+    "errors": 1,
+    "fixed": 0,
+    "hurt": 0,
+    "incomplete": 0,
+    "calls": 4,
+    "tokens": 6701,
+    "units": 10646.0,
+    "usage": {
+      "uncached_input": 5386,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 1315,
+      "reasoning": 1305
+    }
+  },
+  "final": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+  "training": {
+    "calls": 264,
+    "tokens": 600098,
+    "units": 1275011.0,
+    "usage": {
+      "uncached_input": 170839,
+      "cache_read": 161280,
+      "cache_write": 0,
+      "output": 267979,
+      "reasoning": 265563
+    }
+  },
+  "stable": false,
+  "total": {
+    "calls": 384,
+    "tokens": 768925,
+    "units": 1536636.0,
+    "usage": {
+      "uncached_input": 224424,
+      "cache_read": 227840,
+      "cache_write": 0,
+      "output": 316661,
+      "reasoning": 313943
+    }
+  },
+  "config": {
+    "policy": "responses:deepseek-flash",
+    "thinking": "high",
+    "max_steps": 10,
+    "max_repeat": 4,
+    "max_tokens": 8192,
+    "task_budget": 90000,
+    "concurrency": 8,
+    "heldout_split": "stream-audit",
+    "mentor_thinking": "low",
+    "mentor_max_tokens": 4096,
+    "mentor_timeout_sec": 120,
+    "domain": "",
+    "split": "stream-train",
+    "round": 0,
+    "rounds": 20,
+    "k": 1,
+    "limit": 6500000,
+    "mentor": "responses:deepseek-flash"
+  }
+}

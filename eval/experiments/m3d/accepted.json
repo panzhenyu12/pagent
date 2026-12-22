@@ -1,0 +1,12 @@
+[
+  {
+    "round": 3,
+    "sha256": "bbbab72a8d64c6819cc73c12078a1e9f7c4f73e7e0dd196a5defd2794030f942",
+    "procedure": "Review the proposed selection independently against draft, test, and target. Reconstruct the test\u2019s call path, tracking each call argument and fallback default. Evaluate every enclosing condition, including zero or empty values, and include a marked block when control reaches its first statement. After a true condition, include an entered nested body unless prior control transfer prevents it. Retain correct decisions; fix skipped or extra blocks."
+  },
+  {
+    "round": 12,
+    "sha256": "e7ef4139714c7ab42029863e1b83a58bd334ea2e6533f194377f55ebbad51d0b",
+    "procedure": "Review independently against draft, test, target. Reconstruct each call or iteration using actual arguments, defaults, evolving state, and repeated calls. Evaluate enclosing guard term by term honoring short-circuiting, zero, empty, nil, and failed matches. Include marked block only if control reaches its first statement an outer branch or default does not suffice. Account for early returns, skips, and intervening failures. Retain correct decisions fix discrepancies."
+  }
+]
