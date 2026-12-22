@@ -2,12 +2,10 @@
 from collections import Counter
 import fcntl
 import json
-import os
-from pathlib import Path
 import re
 import subprocess
 
-from build_stream import ROOT, DIR, digest, load, materialize
+from build_stream import ROOT, digest, load, materialize
 from compare_review import cost, tokens
 
 QUESTION = """Use a short mental trace (at most 250 reasoning tokens). Do not overthink or recheck repeatedly. Review this Go regression test. Which marked coverage blocks in the production function run at least once when this test alone runs? A mark immediately precedes the first statement of a Go coverage block. Consider the entire test including helpers and subtests. Infer from the provided excerpts only.

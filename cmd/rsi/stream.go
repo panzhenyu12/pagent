@@ -50,7 +50,7 @@ func runStreamBatch(ctx context.Context, args []string, in io.Reader, out io.Wri
 	var batch []streamInput
 	dec := json.NewDecoder(io.LimitReader(in, 8<<20))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&batch) != nil || len(batch) > opt.Concurrency || dec.Decode(new(any)) != io.EOF {
+	if dec.Decode(&batch) != nil || batch == nil || len(batch) > opt.Concurrency || dec.Decode(new(any)) != io.EOF {
 		return fmt.Errorf("invalid stream batch")
 	}
 	env := provider.ReadEnvConfig()
@@ -72,7 +72,10 @@ func runStreamBatch(ctx context.Context, args []string, in io.Reader, out io.Wri
 		if e != nil {
 			return e
 		}
-		jobs[i] = job{client, provider.TurnRequest{Messages: []provider.Message{provider.NewUserMessage(b.Text)}, ThinkingLevel: provider.ThinkingLevel(level), MaxTokens: tokens}}
+		jobs[i] = job{client, provider.TurnRequest{
+			Messages:      []provider.Message{provider.NewUserMessage(b.Text)},
+			ThinkingLevel: provider.ThinkingLevel(level), MaxTokens: tokens,
+		}}
 	}
 	var wg sync.WaitGroup
 	for i, j := range jobs {

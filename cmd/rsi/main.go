@@ -200,6 +200,7 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|stream-batch|dev-check|check-final|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "  stream-batch   Run a bounded text-only batch for the continuous evaluation driver")
 	fmt.Fprintln(w, "  dev-check   Compare development drafts and repairs on isolated Go tasks")
 	fmt.Fprintln(w, "  check-final  Audit deterministic repairs and page costs offline")
 	fmt.Fprintln(w, "  confirm-review  Retest paired on-demand reviews and audit both blocks (uses model)")

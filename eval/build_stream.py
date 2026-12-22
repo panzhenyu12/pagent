@@ -36,6 +36,8 @@ def collect():
             for test in tests.splitlines():
                 if not re.fullmatch(r"Test\w+", test) or EXCLUDE.search(test):
                     continue
+                # A skipped or unstable rerun may never inherit a prior success.
+                (out/test).unlink(missing_ok=True)
                 profiles = []
                 for rep in range(2):
                     path = tree/"profile"
@@ -144,7 +146,6 @@ def candidates(src, pkg):
             yield row
 
 
-
 def select(src):
     by_pkg = {pkg: list(candidates(src, pkg)) for pkg in PACKAGES}
     def sample(packages, n, unique=False):
@@ -161,16 +162,24 @@ def select(src):
 
 
 def validate(src, splits):
+    if {k: len(v) for k, v in splits.items()} != {"train": 84, "audit-a": 20, "audit-b": 20}:
+        raise ValueError("incomplete panels")
     ids, hashes, packages = set(), set(), set()
     for rows in splits.values():
         seen = set()
         for row in rows:
             package = row["id"].split("/")[0]
-            assert package not in packages and row["id"] not in ids and row["sha"] not in hashes
-            assert row["source"][0].startswith("internal/"+package+"/")
-            assert row["test"][0].startswith("internal/"+package+"/")
-            assert row["sha"] == digest(materialize(src, row))
-            assert 0 < len(row["truth"]) < len(MARKS)
+            if package in packages or row["id"] in ids or row["sha"] in hashes:
+                raise ValueError("duplicate or overlapping task")
+            if not all(row[k][0].startswith("internal/"+package+"/") for k in ("test", "source")):
+                raise ValueError("mixed source package")
+            if row["sha"] != digest(materialize(src, row)):
+                raise ValueError("source drift")
+            if not 0 < len(row["truth"]) < len(MARKS) or row["truth"] != "".join(
+                    m for m in MARKS if m in row["truth"]):
+                raise ValueError("invalid hit set")
+            if row["lines"] != sorted(set(row["lines"])):
+                raise ValueError("invalid markers")
             ids.add(row["id"])
             hashes.add(row["sha"])
             seen.add(package)

@@ -3,7 +3,6 @@ import argparse
 from collections import Counter
 import json
 import re
-from pathlib import Path
 
 from build_stream import DIR, MARKS, digest, load, materialize
 from compare_review import cost, tokens
