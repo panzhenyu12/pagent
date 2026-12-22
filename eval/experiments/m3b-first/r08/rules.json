@@ -1,0 +1,6 @@
+[
+  {"name":"generic","rule":""},
+  {"name":"origin","rule":"Trace the reported symptom back to its first causal failure within the same operation, excluding unrelated errors."},
+  {"name":"path","rule":"Trace the executed branch using the effective configuration and precedence at each decision."},
+  {"name":"proof","rule":"Require matching verification evidence for the exact target and revision before declaring it fixed."}
+]

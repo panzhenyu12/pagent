@@ -1,0 +1,15 @@
+{
+  "id": "bridge-origin",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "用 bridge.py 还原浏览器桥接层的故障。events.csv 乱序，seq 是整数。请列出最终仍在 pending 中的请求，按记录的根因 seq 升序输出 channel:request:seq:op。只计同一请求，不能把连接恢复当成交付成功。 Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/bridge-origin",
+  "fixture_hash": "905a96e9e5ddb0746d628d9ad363087b861f18c3dd88ec5aba7912644e0921d9",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*A:1:6:oversize,B:2:12:deadline,B:1:20:decode,B:5:26:oversize,B:4:30:decode,C:5:41:oversize,A:3:60:deadline,A:6:66:decode,C:2:73:oversize,C:3:76:decode,C:6:82:decode,C:1:83:decode,A:2:85:deadline,A:5:93:oversize,A:4:95:oversize\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "patch-checks",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Review checks.py. A build is green only when code is explicitly zero, timed_out is false and target equals tested. code is None, 0 or 1. timed_out is boolean. The two versions independently take integer values 1 and 2. Return the names of all implementations correct on every input, alphabetically. Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/patch-checks",
+  "fixture_hash": "90a05ba3086783b828ee031a58fc4fb59aa4e8daae0f52b64f1deea281ac5f45",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*P,S,T,V\\s*$"
+    ]
+  }
+}

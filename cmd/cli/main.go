@@ -25,6 +25,8 @@ import (
 
 func main() {
 	var (
+		selfReview   = flag.Bool("self-review", false, "review the draft once with read-only tools before showing the answer (uses model)")
+		reviewRule   = flag.String("review-rule", "", "optional check to add to -self-review")
 		providerSpec = flag.String("provider", "", "initial provider spec (default from harness): responses[:model] | chat[:model] | claude[:model] | gemini[:model]")
 		rootDir      = flag.String("root", ".", "workspace root directory exposed to tools")
 		skillsDirs   = flag.String("skills", "skills", "comma-separated directories to discover */SKILL.md (empty to disable)")
@@ -48,6 +50,10 @@ func main() {
 		autoApprove  = flag.Bool("auto-approve", false, "shorthand for -mode yolo (accept all tools without prompting)")
 	)
 	flag.Parse()
+	if !*selfReview && *reviewRule != "" {
+		fmt.Fprintln(os.Stderr, "-review-rule requires -self-review")
+		os.Exit(2)
+	}
 
 	// 采集用户显式传入的 flag 名集合（用于区分「显式 CLI 值」与「未设置」，
 	// 保证最终优先级严格为：显式 CLI flag > 外部 Harness 配置 > 内嵌默认）。
@@ -245,17 +251,24 @@ func main() {
 		approver = agent.DenyAllApprover{}
 	}
 
+	var reviewPrompt string
+	if *selfReview {
+		reviewPrompt = agent.ReviewPrompt(*reviewRule)
+		// Both frontends render the final TurnResult when there are no deltas.
+		onDelta = nil
+	}
 	sess, err := agent.NewSession(agent.SessionConfig{
-		ID:           sessionID,
-		SystemPrompt: systemPrompt,
-		Provider:     p,
-		Registry:     reg,
-		OutputGuard:  guardCfg,
-		Artifacts:    artifacts,
-		Store:        store,
-		RootDir:      *rootDir,
-		Approver:     approver,
-		ApprovalMode: parsedMode,
+		SelfReviewPrompt: reviewPrompt,
+		ID:               sessionID,
+		SystemPrompt:     systemPrompt,
+		Provider:         p,
+		Registry:         reg,
+		OutputGuard:      guardCfg,
+		Artifacts:        artifacts,
+		Store:            store,
+		RootDir:          *rootDir,
+		Approver:         approver,
+		ApprovalMode:     parsedMode,
 		GuardConfig: agent.LoopGuardConfig{
 			MaxSteps:          *maxSteps,
 			MaxWeightedBudget: *budget,

@@ -1,0 +1,15 @@
+{
+  "id": "probe-regression",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "审查 change.py 中 probe_before 到 probe_after 的改动。tests.json 用 *args 调用函数，断言返回值等于 expected。按 id 数值升序只列能在修改前失败且修改后通过的测试 id。 Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/probe-regression",
+  "fixture_hash": "9d434af8d9c4eb9daa0420b214fc99f3673c4b7216331107b7aaef7646f8f308",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*4,8,9,11\\s*$"
+    ]
+  }
+}

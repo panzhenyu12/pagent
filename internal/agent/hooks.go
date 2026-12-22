@@ -94,7 +94,29 @@ func (r *registrar) Register(d hooks.ExtraTool) error {
 	return nil
 }
 
+// ReviewPrompt is shared by the opt-in CLI and paired diagnostics. Empty
+// guidance is the generic control. No task, grader or policy is interpolated.
+func ReviewPrompt(rule string) string {
+	return strings.TrimSpace("Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format. " + strings.TrimSpace(rule))
+}
+
+type reviewPipeline struct {
+	hooks.Pipeline
+	note string
+}
+
+func (p reviewPipeline) BeforeComplete(_ context.Context, v hooks.CompleteView) hooks.CompleteAdvice {
+	if v.Bounces != 0 || strings.TrimSpace(v.Answer) == "" {
+		return hooks.CompleteAdvice{}
+	}
+	return hooks.CompleteAdvice{BouncePrompt: p.note}
+}
+
 func (s *Session) setupHooks(cfg SessionConfig) error {
+	note := strings.TrimSpace(cfg.SelfReviewPrompt)
+	if len(note) > 4096 {
+		return fmt.Errorf("self-review prompt exceeds BeforeComplete limit")
+	}
 	p := cfg.Pipeline
 	if p == nil {
 		var ok bool
@@ -102,6 +124,10 @@ func (s *Session) setupHooks(cfg SessionConfig) error {
 		if !ok || p == nil {
 			return nil
 		}
+	}
+	if note != "" {
+		s.selfReview = true
+		p = reviewPipeline{p, note}
 	}
 	if _, noop := p.(hooks.NoopPipeline); noop {
 		return nil

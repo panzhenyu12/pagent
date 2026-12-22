@@ -1,0 +1,1 @@
+{"route": [{"mode": "strict", "retry": ["temporary"]}, {"mode": "off", "retry": ["quota", "temporary"]}, {"mode": "normal", "retry": ["quota"]}], "env": [{}, {"mode": "strict", "async": true}, {"async": true}, {"mode": "normal"}], "flag": [null, "off", "normal", "strict"]}

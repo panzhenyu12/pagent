@@ -1,0 +1,15 @@
+{
+  "id": "cache-regression",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Inspect the cache_before to cache_after change in change.py. In tests.json each test asserts that the function called with *args equals expected, including null and empty strings. List only regression tests that fail before and pass after. Sort ids numerically. Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/cache-regression",
+  "fixture_hash": "fedf597d1e955b0af8fcf689d4ccd1f3e3500eb15e626ed21211bcb64a55a256",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*1,4,5,9,11,12\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "rollback-origin",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Apply rollback in monitor.py to the unordered deploy.csv. seq and version are numeric. Report the unresolved causes for the currently active versions exactly as returned. Sort by the seq of the stored cause and give service:version:seq:op. Starting a version does not clear previous failures. Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/rollback-origin",
+  "fixture_hash": "42b85fa3ab1d01f30eccf54601aadda4e08358320899037f9d5525abc1e3c140",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*D:1:46:schema,C:1:88:schema,G:1:90:crash,H:1:102:crash,A:2:105:migration\\s*$"
+    ]
+  }
+}

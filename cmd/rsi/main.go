@@ -33,6 +33,8 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		return fmt.Errorf("missing subcommand")
 	}
 	switch args[0] {
+	case "self-review":
+		return runSelfReview(ctx, args[1:], stdout, stderr)
 	case "skill-pair":
 		return runSkillPair(ctx, args[1:], stdout, stderr)
 	case "run", "heldout":
@@ -78,7 +80,8 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <run|skill-pair|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <run|skill-pair|self-review|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "  self-review Compare single-rule checks on identical drafts (uses model)")
 	fmt.Fprintln(w, "  skill-pair Compare two preloaded skill bodies on diagnostics in both orders (uses model)")
 	fmt.Fprintln(w, "  run        Run or resume one isolated evolution round (uses models)")
 	fmt.Fprintln(w, "  heldout    Show sealed audit totals for a screened candidate")

@@ -22,6 +22,7 @@ import (
 
 // RunConfig configures a concurrent headless evaluation run over a task suite.
 type RunConfig struct {
+	reviews         map[string]*draftReplay
 	SkillRoot       string
 	skills          []skill.Skill
 	Calculator      bool
@@ -282,6 +283,12 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 	if res.PolicyModel == "" {
 		res.PolicyModel = p.Model()
 	}
+	var reviewPrompt string
+	if replay := cfg.reviews[j.task.ID]; replay != nil {
+		reviewPrompt = replay.note
+		replay.Provider = p
+		p = replay
+	}
 
 	sys := cfg.Harness.SystemPrompt
 	reg := tool.NewRegistry()
@@ -306,6 +313,9 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 			defs = append(defs, tool.NewWriteFileTool(workDir), tool.NewExecTool(workDir))
 		}
 		for _, def := range defs {
+			if cfg.reviews != nil {
+				def = stableRead(def, workDir)
+			}
 			if regErr := reg.RegisterWithGuard(def, artifacts, ogCfg); regErr != nil {
 				res.Error = fmt.Sprintf("register tool %q: %v", def.Name, regErr)
 				res.DurationMs = time.Since(start).Milliseconds()
@@ -334,6 +344,7 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 		timeout = time.Duration(*v) * time.Second
 	}
 	sess, err := agent.NewSession(agent.SessionConfig{
+		SelfReviewPrompt: reviewPrompt,
 		MaxContinuations: continuations, ToolTimeout: timeout,
 		ID:                 trialName,
 		SystemPrompt:       sys,

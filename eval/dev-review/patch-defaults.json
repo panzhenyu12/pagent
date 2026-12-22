@@ -1,0 +1,15 @@
+{
+  "id": "patch-defaults",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "审查 options.py 的备选补丁。value 只可能是 None、False、0、空字符串、4 或 'x'。default 只可能为 1 或 'fallback'。仅当 value 是 None 时返回 default，否则保留原值和类型。按字母升序列出所有对全部输入正确的函数名。 Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/patch-defaults",
+  "fixture_hash": "093c2c654fd70a757ffa2e26119fb6f74347668b4fb948cd9a0db3feb5c5a5fc",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*C,D,F,H\\s*$"
+    ]
+  }
+}

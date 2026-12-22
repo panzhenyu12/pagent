@@ -1,0 +1,56 @@
+{
+  "global_conf": {
+    "route": "auto",
+    "region": "east",
+    "live": false,
+    "offline": false
+  },
+  "repo": [
+    {
+      "live": true,
+      "route": "relay"
+    },
+    {
+      "offline": true
+    },
+    {
+      "region": "west"
+    },
+    {
+      "route": "origin"
+    }
+  ],
+  "env": [
+    {
+      "ci": true
+    },
+    {
+      "route": "auto",
+      "ci": true
+    },
+    {
+      "route": ""
+    },
+    {
+      "route": "relay"
+    }
+  ],
+  "args": [
+    {
+      "route": ""
+    },
+    {
+      "live": true,
+      "offline": false
+    },
+    {
+      "route": null
+    },
+    {
+      "route": "auto"
+    },
+    {
+      "route": "origin"
+    }
+  ]
+}

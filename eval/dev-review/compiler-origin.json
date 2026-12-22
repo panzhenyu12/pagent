@@ -1,0 +1,15 @@
+{
+  "id": "compiler-origin",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Use the implementation in collector.py on the interleaved build.csv. The rows are shuffled and seq is numeric. Report every entry returned by compile_job, ordered by the seq of its stored cause as package:attempt:seq:status. A new begin resets only that key. Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/compiler-origin",
+  "fixture_hash": "aee7a517024ed8794d5adcfa0da2b7e6a3a898ecb7a7783ff82db0f8d6224bf6",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*D:4:26:missing,A:2:55:types,C:2:62:types,D:2:81:missing,B:4:88:missing,A:1:92:types,C:3:94:syntax,B:1:102:types\\s*$"
+    ]
+  }
+}

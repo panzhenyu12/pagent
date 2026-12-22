@@ -85,6 +85,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	// 每次提问独占一个全新的 LoopGuard
 	guard := NewLoopGuard(s.guardCfg)
 	toolSpecs := s.registry.Specs()
+	gate := s.approvalGate
 
 	// 输出被 max_tokens 截断时的自动续写状态：answerPrefix 累积被截断的正文片段
 	var answerPrefix strings.Builder
@@ -140,6 +141,18 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 						return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, err)
 					}
 					bounces++
+					if s.selfReview {
+						// Restrict the retry even if the initial turn allowed writes.
+						// The local gate never changes permissions on a later turn.
+						gate = NewApprovalGate(nil, nil, nil, "", ModeReadOnly)
+						readable := make([]provider.ToolSpec, 0, len(toolSpecs))
+						for _, spec := range toolSpecs {
+							if def, ok := s.registry.Get(spec.Name); ok && !def.EffectiveRisk().RequiresApproval() {
+								readable = append(readable, spec)
+							}
+						}
+						toolSpecs = readable
+					}
 					answerPrefix.Reset()
 					continue
 				}
@@ -180,7 +193,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 
 		// 2) HITL 人工/AI 审批门禁：对需要确认的工具按当前模式（ask/auto/yolo/readonly）审批；
 		//    若等待审批期间被取消，先补齐配对的 canceled ToolResult 写入历史，确保同一会话下一轮提问不会触发 HTTP 400。
-		approved, denied, outcomes, approveErr := s.approvalGate.ApproveCalls(ctx, stepNo, userMessage.Content, s.registry, allowed)
+		approved, denied, outcomes, approveErr := gate.ApproveCalls(ctx, stepNo, userMessage.Content, s.registry, allowed)
 		if approveErr != nil {
 			canceledResults := make([]provider.ToolResult, 0, len(allowed))
 			for _, tc := range allowed {

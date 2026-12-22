@@ -1,0 +1,15 @@
+{
+  "id": "queue-flags",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "审查队列分流逻辑。按 worker.py 运行 samples.csv 的每一行。route、env、flag 分别是 config.json 中对应数组的零起始索引。列出所有既不 skip 也不 reject 的请求，按 id 数值升序输出 id:返回值。 Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/queue-flags",
+  "fixture_hash": "1db485214c5f91421abb68979108de9e7483144640f07a221b775af7ebcd764b",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*4:abort,5:abort,7:queue,9:queue,13:abort,14:retry,15:retry,17:retry,18:queue,20:retry\\s*$"
+    ]
+  }
+}

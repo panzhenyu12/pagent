@@ -1,0 +1,15 @@
+{
+  "id": "config-dispatch",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "追查路由配置。对 calls.csv 的每次调用读取 profiles.json，三列索引均从 0 开始。按 route.py 的 select_backend 实际执行结果，按 id 数值升序只列结果不是 local 的调用，格式 id:返回值。 Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/config-dispatch",
+  "fixture_hash": "93462e6915fe4701d898a0bbf52f90f584414946258b5bd2a79a9d41290b504c",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*5:relay,6:relay,8:relay,10:origin,11:relay,14:origin,15:relay,16:origin,21:disabled\\s*$"
+    ]
+  }
+}

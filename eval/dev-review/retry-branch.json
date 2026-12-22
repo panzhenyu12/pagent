@@ -1,0 +1,15 @@
+{
+  "id": "retry-branch",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Read client.py and cases.csv. Each row calls retry_loop with all five integer codes as steps. The safe and backup columns are booleans. Return id:result for each call that does not return a string ending in -ok. Sort by numeric id. Use the actual implementation. Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/retry-branch",
+  "fixture_hash": "756c413b2255c966e804ef02596e9dd617fe0536a5fb6414369efe427ee41479",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*1:backup\\-2\\-fail,2:primary\\-2\\-fail,4:primary\\-1\\-stop,5:primary\\-2\\-stop,6:backup\\-3\\-stop,7:primary\\-2\\-stop,8:primary\\-1\\-fail,10:primary\\-1\\-stop,12:primary\\-1\\-stop,13:primary\\-1\\-stop,14:primary\\-1\\-fail,15:backup\\-2\\-fail,16:primary\\-1\\-stop,17:primary\\-3\\-stop,18:primary\\-2\\-stop,19:primary\\-1\\-stop\\s*$"
+    ]
+  }
+}

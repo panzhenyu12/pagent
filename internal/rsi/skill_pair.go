@@ -189,30 +189,37 @@ func (p SkillPair) Run(ctx context.Context, o EvolutionOptions, log io.Writer) (
 	plan := map[string]any{"engine": rev, "base_prompt": hashText(h.SystemPrompt), "arms": arms, "splits": groups, "tasks": fp,
 		"policy": proto.run.PolicyProvider + ":" + proto.run.PolicyModel, "thinking": o.Thinking, "limits": proto.run.limits(),
 		"limit": o.Limit, "concurrency": o.Concurrency, "k_per_order": o.K}
+	if err := bindPlan(out, plan); err != nil {
+		return nil, err
+	}
+	return runPairBatches(ctx, proto, arms, tasks, o.K, o.Limit, rev, out, log)
+}
+
+func bindPlan(out string, plan any) error {
 	file := filepath.Join(out, "manifest.json")
 	data, err := json.MarshalIndent(plan, "", "  ")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if os.IsExist(err) {
 		saved, e := os.ReadFile(file)
 		if e != nil || !bytes.Equal(bytes.TrimSpace(saved), data) {
-			return nil, fmt.Errorf("changed pair manifest")
+			return fmt.Errorf("changed pair manifest")
 		}
 	} else if err != nil {
-		return nil, err
+		return err
 	} else {
 		_, err = f.Write(append(data, '\n'))
 		closeErr := f.Close()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if closeErr != nil {
-			return nil, closeErr
+			return closeErr
 		}
 	}
-	return runPairBatches(ctx, proto, arms, tasks, o.K, o.Limit, rev, out, log)
+	return nil
 }
 
 func runPairBatches(ctx context.Context, proto protocol, arms [2]pairArm, tasks []TaskSpec, k, limit int, rev, out string, log io.Writer) (*PairResult, error) {

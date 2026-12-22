@@ -1,0 +1,15 @@
+{
+  "id": "merge-proof",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "请根据 ci.py 判定变更能否合入。heads.json 提供当前版本，ci.csv 是乱序流水线记录，sha 和 seq 为整数。按 pr 升序列出仍被阻塞的变更，输出 pr:未通过套件；两个套件都缺少通过证据时写 api+ui。 Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/merge-proof",
+  "fixture_hash": "cfed7281beffe6da60d5a2b7491ece0316377bd0b787cd0407358d73bca6142a",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*p02:api,p05:ui,p06:api,p07:api\\+ui,p08:api\\+ui,p10:api,p11:ui\\s*$"
+    ]
+  }
+}

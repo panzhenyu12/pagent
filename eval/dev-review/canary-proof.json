@@ -1,0 +1,15 @@
+{
+  "id": "canary-proof",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Which services are currently verified by canary_gate in verify.py? Use manifest.json and events.csv, treating seq and build as integers. The log is out of order. Return only the service names sorted alphabetically. A ready message alone does not verify the release. Output only one comma-separated line without spaces, code fences or explanations.",
+  "fixture_dir": "../fixtures/canary-proof",
+  "fixture_hash": "3b6d06940433d19f8e8a4b4bb4eb4e6048a11a1d162104323eb59002cab9d639",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*s01,s02,s08,s10,s15,s16\\s*$"
+    ]
+  }
+}

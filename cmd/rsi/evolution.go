@@ -130,3 +130,30 @@ func runSkillPair(ctx context.Context, args []string, out, progress io.Writer) e
 	}
 	return json.NewEncoder(out).Encode(result)
 }
+
+func runSelfReview(ctx context.Context, args []string, out, progress io.Writer) error {
+	fs := flag.NewFlagSet("self-review", flag.ContinueOnError)
+	fs.SetOutput(progress)
+	config := fs.String("config", "rsi.json", "experiment profile")
+	rules := fs.String("rules", "", "review checks JSON with a generic control first")
+	splits := fs.String("splits", "", "comma-separated read-only diagnostic suites under eval/")
+	dir := fs.String("out", "", "dedicated output directory")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 || *splits == "" || *rules == "" || *dir == "" {
+		return fmt.Errorf("expected -rules, -splits and -out")
+	}
+	o, err := rsi.LoadOptions(*config)
+	if err != nil {
+		return err
+	}
+	if err = resolveExecution(&o); err != nil {
+		return err
+	}
+	result, err := rsi.RunSelfReview(ctx, o, *rules, strings.Split(*splits, ","), *dir, progress)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(result)
+}
