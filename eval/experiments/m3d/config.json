@@ -1,0 +1,18 @@
+{
+  "policy": "auto",
+  "thinking": "off",
+  "mentor": "policy",
+  "mentor_thinking": "off",
+  "mentor_max_tokens": 4096,
+  "mentor_timeout_sec": 120,
+  "split": "stream-train",
+  "heldout_split": "stream-audit",
+  "k": 1,
+  "concurrency": 4,
+  "max_steps": 10,
+  "max_repeat": 4,
+  "max_tokens": 8192,
+  "task_budget": 90000,
+  "rounds": 20,
+  "limit": 6500000
+}
