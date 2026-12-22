@@ -20,6 +20,7 @@ type Observation struct {
 	Note   string `json:"note"`
 }
 type Draft struct {
+	CheckPages    bool   `json:"check_pages,omitempty"`
 	CheckOutcomes bool   `json:"check_outcomes,omitempty"`
 	CheckFilters  bool   `json:"check_filters,omitempty"`
 	CheckContract bool   `json:"check_contract,omitempty"`
@@ -30,6 +31,7 @@ type Draft struct {
 	Rule          string `json:"rule"`
 }
 type Evidence struct {
+	CheckPages    bool     `json:"check_pages,omitempty"`
 	CheckOutcomes bool     `json:"check_outcomes,omitempty"`
 	CheckFilters  bool     `json:"check_filters,omitempty"`
 	CheckContract bool     `json:"check_contract,omitempty"`
@@ -83,6 +85,9 @@ func (s *State) revision(n int) *Revision {
 }
 
 func (s *State) add(d Draft) error {
+	if d.CheckPages && !d.CheckOutcomes {
+		return fmt.Errorf("page evidence requires outcome checks")
+	}
 	if d.CheckOutcomes && (d.CheckFilters || d.CheckContract) {
 		return fmt.Errorf("outcome validation is independent of format checks")
 	}
@@ -118,7 +123,7 @@ func (s *State) add(d Draft) error {
 }
 
 func (v *Revision) validate(e *Evidence) error {
-	if v.Status != "draft" || e == nil || e.Rule != v.Rule || e.CheckOutcomes != v.CheckOutcomes || e.CheckFilters != v.CheckFilters || e.CheckContract != v.CheckContract || !digest.MatchString(e.Receipt) || len(e.Tasks) == 0 ||
+	if v.Status != "draft" || e == nil || e.Rule != v.Rule || e.CheckPages != v.CheckPages || e.CheckOutcomes != v.CheckOutcomes || e.CheckFilters != v.CheckFilters || e.CheckContract != v.CheckContract || !digest.MatchString(e.Receipt) || len(e.Tasks) == 0 ||
 		e.Samples < len(e.Tasks) || min(e.Before, e.FixedPass, e.RoutedPass, e.Hurt) < 0 || max(e.Before, e.FixedPass, e.RoutedPass) > e.Samples ||
 		e.Hurt > e.Before || e.Hurt > e.Samples-e.RoutedPass || e.FixedUnits <= 0 || e.RoutedUnits <= 0 {
 		return fmt.Errorf("invalid validation or mismatched rule")

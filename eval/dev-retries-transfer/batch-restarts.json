@@ -1,0 +1,30 @@
+{
+  "id": "batch-restarts",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "复核 batch.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 zone+batch 的最大 seq，再列出全部 status=stopped 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/batch-restarts",
+  "fixture_hash": "a1e96e1a938c764f323b079faf8b92e4fde54d21a52026902510732ddf968ac1",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b478\\b",
+      "\\b487\\b",
+      "\\b545\\b",
+      "\\b552\\b",
+      "\\b563\\b",
+      "\\b652\\b",
+      "\\b655\\b",
+      "\\b809\\b",
+      "\\b810\\b",
+      "\\b834\\b",
+      "\\b848\\b",
+      "\\b860\\b",
+      "\\b881\\b",
+      "\\b917\\b",
+      "\\b947\\b"
+    ]
+  }
+}

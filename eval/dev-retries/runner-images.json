@@ -1,0 +1,30 @@
+{
+  "id": "runner-images",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in runner.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per runner+image. Then list all seq where status=broken. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/runner-images",
+  "fixture_hash": "66c47c7b795595c0d035af0bfdccc3077f009fa211a80299b7ddaf1fbe11a4f0",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b238\\b",
+      "\\b255\\b",
+      "\\b693\\b",
+      "\\b729\\b",
+      "\\b774\\b",
+      "\\b786\\b",
+      "\\b838\\b",
+      "\\b876\\b",
+      "\\b877\\b",
+      "\\b893\\b",
+      "\\b895\\b",
+      "\\b923\\b",
+      "\\b927\\b",
+      "\\b942\\b",
+      "\\b989\\b"
+    ]
+  }
+}

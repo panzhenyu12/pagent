@@ -72,6 +72,9 @@ func main() {
 		if rule.CheckOutcomes {
 			conflictGate = "outcomes"
 		}
+		if rule.CheckPages {
+			conflictGate = "outcome-pages"
+		}
 		if rule.CheckFilters {
 			conflictGate = "filtered"
 		}

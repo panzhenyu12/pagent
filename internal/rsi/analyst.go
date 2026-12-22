@@ -124,14 +124,14 @@ func (r *round) analyze(ctx context.Context, d []digest, prior []Entry, aliases 
 		Prior        []recurrence `json:"prior_training,omitempty"`
 		Recent       []string     `json:"recent"`
 	}{Measurements: d}
-	if r.opt.Skill != "" {
-		input.Prior = recurringFailures(prior, aliases)
+	input.Prior = recurringFailures(prior, aliases)
+	if r.opt.Skill != "" || len(input.Prior) > 0 {
 		if err := save(filepath.Join(r.dir, "recurrence.json"), input.Prior); err != nil {
 			return a, err
 		}
 	}
 	for _, e := range prior[max(0, len(prior)-5):] {
-		if !e.Diagnostic && !e.Decision.Comparison.Invalid {
+		if !e.Diagnostic && !e.Decision.Diagnostic && !e.Decision.Comparison.Invalid {
 			if e.Lesson != "" {
 				if line := lesson(e); line != "" {
 					input.Recent = append(input.Recent, line)

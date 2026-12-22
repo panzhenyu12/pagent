@@ -1,0 +1,29 @@
+{
+  "id": "worker-drains",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "复核 worker.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 groupid+worker 的最大 seq，再列出全部 result=busy 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/worker-drains",
+  "fixture_hash": "1efb4074fd1c0ca0ecc1408c33ce80c2494346e3a9bc7d05b96aed7b91243c9b",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b555\\b",
+      "\\b570\\b",
+      "\\b598\\b",
+      "\\b663\\b",
+      "\\b668\\b",
+      "\\b683\\b",
+      "\\b687\\b",
+      "\\b733\\b",
+      "\\b751\\b",
+      "\\b786\\b",
+      "\\b840\\b",
+      "\\b875\\b",
+      "\\b971\\b",
+      "\\b981\\b"
+    ]
+  }
+}

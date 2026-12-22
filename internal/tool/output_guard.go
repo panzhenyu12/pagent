@@ -189,6 +189,22 @@ func (s *ArtifactStore) Save(toolName, content string) (string, error) {
 	return id, nil
 }
 
+// BindReplayID aliases one freshly produced output within an ephemeral
+// evaluation store. Neither name is ever used to construct a path.
+func (s *ArtifactStore) BindReplayID(current, recorded string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, ok := s.files[current]
+	if !ok || recorded == "" || s.persistent {
+		return false
+	}
+	if _, exists := s.files[recorded]; exists {
+		return recorded == current
+	}
+	s.files[recorded] = file
+	return true
+}
+
 // ReadLines 按 1-based 行号区间精读已落盘的 artifact，自带单次读取行数与字节硬上限。
 func (s *ArtifactStore) ReadLines(artifactID string, startLine, endLine int) (string, error) {
 	const (

@@ -1,0 +1,29 @@
+{
+  "id": "pod-probes",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "复核 pod.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 probe+pod 的最大 seq，再列出全部 health=down 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/pod-probes",
+  "fixture_hash": "256ef03e884bd066dc9f81c5d5b904d128aeca4b36d35f76570af644795e45e6",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b388\\b",
+      "\\b419\\b",
+      "\\b491\\b",
+      "\\b504\\b",
+      "\\b686\\b",
+      "\\b740\\b",
+      "\\b749\\b",
+      "\\b788\\b",
+      "\\b844\\b",
+      "\\b897\\b",
+      "\\b920\\b",
+      "\\b948\\b",
+      "\\b967\\b",
+      "\\b984\\b"
+    ]
+  }
+}

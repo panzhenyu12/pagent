@@ -10,6 +10,7 @@ import (
 
 // TraceStats deliberately excludes message content, call arguments, and raw errors.
 type TraceStats struct {
+	RetryStats
 	Timeouts          int                      `json:"tool_timeouts,omitempty"`
 	Nonzero           int                      `json:"nonzero_exits,omitempty"`
 	Truncations       int                      `json:"truncated_results,omitempty"`
@@ -35,6 +36,7 @@ type TraceStats struct {
 // AddSession consumes all events, including pre-snapshot turns. Repeats use the
 // same argument normalization and per-turn scope as LoopGuard.
 func (stats *TraceStats) AddSession(events []SessionEvent) {
+	var retry RetryTracker
 	seen := map[string]bool{}
 	pending := map[string]bool{}
 	artifacts := map[string]bool{}
@@ -59,6 +61,7 @@ func (stats *TraceStats) AddSession(events []SessionEvent) {
 			}
 		case EventTurn:
 			clear(pending)
+			retry = RetryTracker{}
 			failed = false
 			clear(seen)
 			if ev.Turn == nil {
@@ -75,6 +78,7 @@ func (stats *TraceStats) AddSession(events []SessionEvent) {
 		case EventReset:
 			clear(artifacts)
 			clear(pending)
+			retry = RetryTracker{}
 			failed = false
 			clear(seen)
 		case EventMessage:
@@ -89,9 +93,14 @@ func (stats *TraceStats) AddSession(events []SessionEvent) {
 			if m.Role == provider.RoleUser && ev.Origin != OriginSynthetic && ev.Origin != OriginHook {
 				clear(seen)
 				clear(pending)
+				retry = RetryTracker{}
 				failed = false
 			}
+			if len(m.ToolCalls) > 0 {
+				retry.BeginBatch()
+			}
 			for _, call := range m.ToolCalls {
+				retry.Call(call.ID, call.Name, call.Arguments)
 				if call.Name == "read_artifact" {
 					var args struct {
 						ID string `json:"artifact_id"`
@@ -123,6 +132,7 @@ func (stats *TraceStats) AddSession(events []SessionEvent) {
 				default:
 					if result.IsError {
 						stats.ToolErrors++
+						retry.Result(&stats.RetryStats, result.CallID, result.ToolName, true)
 						if !failed {
 							stats.TurnsWithErrors++
 							failed = true
@@ -146,6 +156,7 @@ func (stats *TraceStats) AddSession(events []SessionEvent) {
 							}
 						}
 					}
+					retry.Result(&stats.RetryStats, result.CallID, result.ToolName, false)
 					// A later successful call to this tool is a signal only.
 					// It cannot establish recovery of the original operation.
 					if pending[result.ToolName] {

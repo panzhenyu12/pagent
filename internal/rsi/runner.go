@@ -320,7 +320,13 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 			if cfg.reviews != nil {
 				def = stableRead(def, workDir, cfg.reviews[j.task.ID])
 			}
-			if regErr := reg.RegisterWithGuard(def, artifacts, ogCfg); regErr != nil {
+			var regErr error
+			if replay := cfg.reviews[j.task.ID]; replay != nil && replay.probe == nil && (def.Name == "read_file" || def.Name == "rg_search") {
+				regErr = reg.Register(replay.guardReplay(def, artifacts, ogCfg))
+			} else {
+				regErr = reg.RegisterWithGuard(def, artifacts, ogCfg)
+			}
+			if regErr != nil {
 				res.Error = fmt.Sprintf("register tool %q: %v", def.Name, regErr)
 				res.DurationMs = time.Since(start).Milliseconds()
 				return res

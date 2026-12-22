@@ -1,0 +1,30 @@
+{
+  "id": "lint-packages",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in module.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per module+check. Then list all seq where result=error. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/lint-packages",
+  "fixture_hash": "d5387934f61857a4bc337b013d66c47aef36da0f8f00905b06fc1276501c9105",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b398\\b",
+      "\\b405\\b",
+      "\\b452\\b",
+      "\\b746\\b",
+      "\\b769\\b",
+      "\\b804\\b",
+      "\\b805\\b",
+      "\\b885\\b",
+      "\\b913\\b",
+      "\\b922\\b",
+      "\\b951\\b",
+      "\\b961\\b",
+      "\\b967\\b",
+      "\\b968\\b",
+      "\\b988\\b"
+    ]
+  }
+}

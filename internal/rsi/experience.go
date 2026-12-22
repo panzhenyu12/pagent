@@ -91,6 +91,6 @@ func ValidateExperience(ctx context.Context, o EvolutionOptions, dir string) (*e
 		return nil, fmt.Errorf("review receipt failed replay")
 	}
 	a, b := result.Routed.FromDraft, result.Routed.FromFixed
-	return &experience.Evidence{CheckOutcomes: plan.Rules[1].CheckOutcomes, CheckFilters: plan.Rules[1].CheckFilters, CheckContract: plan.Rules[1].CheckContract, Receipt: hashText(string(raw) + "\n" + string(receipt)), Rule: plan.Rules[1].Rule, Tasks: ids,
+	return &experience.Evidence{CheckPages: plan.Rules[1].CheckPages, CheckOutcomes: plan.Rules[1].CheckOutcomes, CheckFilters: plan.Rules[1].CheckFilters, CheckContract: plan.Rules[1].CheckContract, Receipt: hashText(string(raw) + "\n" + string(receipt)), Rule: plan.Rules[1].Rule, Tasks: ids,
 		Samples: a.Pairs, Before: a.PassedBefore, FixedPass: b.PassedBefore, RoutedPass: a.PassedAfter, Hurt: a.Hurt, FixedUnits: b.UnitsBefore, RoutedUnits: a.UnitsAfter}, nil
 }

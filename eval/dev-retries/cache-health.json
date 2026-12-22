@@ -1,0 +1,29 @@
+{
+  "id": "cache-health",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in cache.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per cache+cluster. Then list all seq where state=cold. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/cache-health",
+  "fixture_hash": "d1758d0bcc496047a45f08dac93ad0f338896e88f34108d7c17ceb40fad7ddf6",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b688\\b",
+      "\\b748\\b",
+      "\\b761\\b",
+      "\\b816\\b",
+      "\\b869\\b",
+      "\\b881\\b",
+      "\\b911\\b",
+      "\\b924\\b",
+      "\\b936\\b",
+      "\\b950\\b",
+      "\\b951\\b",
+      "\\b970\\b",
+      "\\b977\\b",
+      "\\b988\\b"
+    ]
+  }
+}

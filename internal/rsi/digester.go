@@ -16,6 +16,9 @@ import (
 // No free-form strings from a prompt, tool, model output, grader or trace
 // cross this boundary. Only fixed feature names and measurements are sent.
 type digest struct {
+	agent.RetryStats
+	GenerationLimits  int      `json:"generation_limits,omitempty"`
+	UnreadRange       bool     `json:"unread_range,omitempty"`
 	Alias             string   `json:"alias"`
 	Features          []string `json:"features"`
 	GroupTarget       bool     `json:"group_target,omitempty"`
@@ -99,11 +102,15 @@ func auditBatch(ctx context.Context, dir, commit, fp string, tasks []TaskSpec, k
 				return
 			}
 			var total provider.NormalizedUsage
+			var messages []provider.Message
 			turns, steps, failure := 0, 0, 0
 			truncated := false
 			for _, ev := range events {
 				if ev.Step != nil {
 					steps++
+					if ev.Step.StopReason == string(provider.StopMaxTokens) {
+						d.GenerationLimits++
+					}
 					total = total.Add(ev.Step.Usage)
 					if ev.Step.Model != r.PolicyModel || ev.Step.Provider != r.PolicyProvider || ev.Step.Thinking != string(r.Thinking) || ev.Step.MaxTokens != proto.run.MaxOutputTokens || ev.Step.Temperature != nil {
 						errs[i] = fmt.Errorf("trace policy mismatch %d", i)
@@ -120,6 +127,7 @@ func auditBatch(ctx context.Context, dir, commit, fp string, tasks []TaskSpec, k
 				if ev.Message == nil {
 					continue
 				}
+				messages = append(messages, *ev.Message)
 				for _, res := range ev.Message.ToolResults {
 					failed := res.IsError
 					switch res.ToolName {
@@ -150,6 +158,16 @@ func auditBatch(ctx context.Context, dir, commit, fp string, tasks []TaskSpec, k
 						d.Truncations++
 						truncated = true
 					}
+				}
+			}
+			if !diagnostic {
+				if d.ToolErrors > 0 {
+					var stats agent.TraceStats
+					stats.AddSession(events)
+					d.RetryStats = stats.RetryStats
+				}
+				if d.Truncations > 0 {
+					d.UnreadRange = slices.Contains(agent.ReviewReasons(t.Prompt, r.Answer, messages), "unread_range")
 				}
 			}
 			if d.Passed && failure > 0 {

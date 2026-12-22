@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
 func TestScopedRetry(t *testing.T) {
@@ -37,5 +39,29 @@ func TestOutcomes(t *testing.T) {
 	}
 	if len(ReviewTriggers("outcomes", p, "6", evidencePair("read_file", `{"path":"runs.csv"}`, strings.Replace(text, "of 6", "of 7", 1)))) > 0 {
 		t.Fatal("incomplete file")
+	}
+}
+
+func TestOutcomePages(t *testing.T) {
+	p := "runs.csv. Exclude stage=lab before grouping. Take the latest seq per app+zone. Then list all seq where check=bad."
+	head := evidencePair("rg_search", `{"pattern":".","path":"runs.csv"}`, "[output truncated: total 3 lines, 189 bytes | saved as artifact_id=\"art_001_abcdef\"]")
+	page := func(s string) []provider.Message {
+		return evidencePair("read_artifact", `{"artifact_id":"art_001_abcdef"}`, s)
+	}
+	a := page("[artifact art_001_abcdef | lines 1-2 of 3]\n1: 1:app,zone,seq,stage,check\n2: 2:a,x,3,prod,bad")
+	b := page("[artifact art_001_abcdef | lines 3-3 of 3]\n3: 3:a,y,6,prod,bad")
+	expected := []string{"missing_outcome"}
+	if got := ReviewTriggers("outcome-pages", p, "List\n**3**", slices.Concat(head, b, a)); !slices.Equal(got, expected) {
+		t.Fatal(got)
+	}
+	for _, msgs := range [][]provider.Message{slices.Concat(head, a), slices.Concat(a, b), slices.Concat(head, b)} {
+		if got := ReviewTriggers("outcome-pages", p, "3", msgs); len(got) != 0 {
+			t.Fatal("incomplete evidence", got)
+		}
+	}
+	for _, answer := range []string{"3、6", "List\n**6, 3**", "3,6\nother\n2,8", "3 in one zone"} {
+		if got := ReviewTriggers("outcome-pages", p, answer, slices.Concat(head, a, b)); len(got) != 0 {
+			t.Fatal(answer, got)
+		}
 	}
 }

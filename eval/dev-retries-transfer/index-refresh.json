@@ -1,0 +1,30 @@
+{
+  "id": "index-refresh",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "复核 index.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 site+index 的最大 seq，再列出全部 state=stale 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/index-refresh",
+  "fixture_hash": "fd9c8b805e2dac1851aa4f1adfc3d7544f8308efd8d55d9449a1a29e4a982ebe",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b429\\b",
+      "\\b463\\b",
+      "\\b494\\b",
+      "\\b614\\b",
+      "\\b707\\b",
+      "\\b732\\b",
+      "\\b774\\b",
+      "\\b796\\b",
+      "\\b854\\b",
+      "\\b861\\b",
+      "\\b909\\b",
+      "\\b914\\b",
+      "\\b933\\b",
+      "\\b962\\b",
+      "\\b983\\b"
+    ]
+  }
+}

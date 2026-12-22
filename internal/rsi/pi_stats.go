@@ -8,11 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/panzhenyu12/pagent/internal/agent"
 )
 
 // PIStats is deliberately separate from pagent JSONL accounting. It counts
 // recorded events, not ultimate task failures, and emits only fixed labels.
 type PIStats struct {
+	agent.RetryStats
 	Sessions     int                     `json:"sessions"`
 	UserTurns    int                     `json:"user_messages"`
 	ToolResults  int                     `json:"tool_results"`
@@ -51,6 +54,7 @@ type piEvent struct {
 	Type    string `json:"type"`
 	ID      string `json:"id"`
 	Message struct {
+		ToolCallID   string          `json:"toolCallId"`
 		Role         string          `json:"role"`
 		ToolName     string          `json:"toolName"`
 		StopReason   string          `json:"stopReason"`
@@ -82,6 +86,7 @@ func (s *PIStats) readSession(path string, ids map[string]bool) error {
 		}
 		return c
 	}
+	var retry agent.RetryTracker
 	first := true
 	for scanner.Scan() {
 		var e piEvent
@@ -108,10 +113,23 @@ func (s *PIStats) readSession(path string, ids map[string]bool) error {
 		switch m.Role {
 		case "user":
 			s.UserTurns++
+			retry = agent.RetryTracker{}
 			hasTurn = true
 			clear(turns)
 			continue
 		case "assistant":
+			var parts []struct {
+				Type, ID, Name string
+				Arguments      json.RawMessage
+			}
+			if json.Unmarshal(m.Content, &parts) == nil {
+				retry.BeginBatch()
+				for _, part := range parts {
+					if part.Type == "toolCall" {
+						retry.Call(part.ID, part.Name, part.Arguments)
+					}
+				}
+			}
 			if m.StopReason == "aborted" {
 				s.Aborted++
 				continue
@@ -139,6 +157,7 @@ func (s *PIStats) readSession(path string, ids map[string]bool) error {
 			}
 		case "toolResult":
 			s.ToolResults++
+			retry.Result(&s.RetryStats, m.ToolCallID, m.ToolName, m.IsError)
 			family := piFamily(m.ToolName)
 			group := s.ToolFamilies[family]
 			group.Results++

@@ -35,6 +35,7 @@ func stableRead(def tool.ToolDef, root string, replay *draftReplay) tool.ToolDef
 }
 
 type reviewRule struct {
+	CheckPages    bool     `json:"check_pages,omitempty"`
 	CheckOutcomes bool     `json:"check_outcomes,omitempty"`
 	Name          string   `json:"name"`
 	Rule          string   `json:"rule"`
@@ -46,6 +47,9 @@ type reviewRule struct {
 }
 
 func (r reviewRule) gate() string {
+	if r.CheckPages {
+		return "outcome-pages"
+	}
 	if r.CheckOutcomes {
 		return "outcomes"
 	}
@@ -96,6 +100,9 @@ func reviewRules(raw []byte) ([]reviewRule, error) {
 		} else if i > 0 {
 			atoms[r.Name] = r.Rule
 		}
+		if r.CheckPages && !r.CheckOutcomes {
+			return nil, fmt.Errorf("page evidence requires outcome checks")
+		}
 		if r.CheckOutcomes && (!r.ConflictsOnly || r.CheckContract || r.CheckFilters) {
 			return nil, fmt.Errorf("outcome checks require a standalone conflict rule")
 		}
@@ -139,6 +146,7 @@ type draftReplay struct {
 	steps        []agent.StepTrace
 	started      bool
 	expected     []provider.ToolResult
+	batchCalls   []provider.ToolCall
 	onDemand     bool
 	conflictGate string
 }
@@ -174,6 +182,7 @@ func (p *draftReplay) Complete(ctx context.Context, req provider.TurnRequest) (p
 		return provider.TurnResponse{}, fmt.Errorf("draft prefix diverged")
 	}
 	if n < end && len(p.steps) > 0 && p.messages[n].Role == provider.RoleAssistant {
+		p.batchCalls = p.messages[n].ToolCalls
 		p.expected = nil
 		if n+1 < end {
 			p.expected = p.messages[n+1].ToolResults

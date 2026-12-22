@@ -1,0 +1,29 @@
+{
+  "id": "test-devices",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in caseid.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per caseid+device. Then list all seq where outcome=failed. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/test-devices",
+  "fixture_hash": "4c559a8ad2bc22fe2f3abb9ba8f69b5a0251ef4e565c5cb64ed144c4425dc3b4",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b372\\b",
+      "\\b442\\b",
+      "\\b496\\b",
+      "\\b588\\b",
+      "\\b634\\b",
+      "\\b704\\b",
+      "\\b794\\b",
+      "\\b818\\b",
+      "\\b819\\b",
+      "\\b842\\b",
+      "\\b850\\b",
+      "\\b861\\b",
+      "\\b873\\b",
+      "\\b928\\b"
+    ]
+  }
+}

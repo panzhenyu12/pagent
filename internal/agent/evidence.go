@@ -78,6 +78,7 @@ func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
 // ReviewTriggers is shared by the online gate and the paired evaluator.
 func ReviewTriggers(gate string, prompt, draft string, messages []provider.Message) []string {
 	var conflict conflictEvidence
+	pagesByID := map[string]*outcomePages{}
 	limited := limitedRequest.MatchString(prompt)
 	full := !limited && completeRequest.MatchString(prompt)
 	seen := map[string]*pages{}
@@ -99,11 +100,39 @@ func ReviewTriggers(gate string, prompt, draft string, messages []provider.Messa
 			if !ok || c.Name != r.ToolName {
 				continue
 			}
-			var args struct{ Path, Pattern, Command string }
+			var args struct {
+				Path, Pattern, Command string
+				ArtifactID             string `json:"artifact_id"`
+			}
 			if json.Unmarshal(c.Arguments, &args) != nil {
 				continue
 			}
 			if gate != "" {
+				if gate == "outcome-pages" && !r.IsError {
+					switch c.Name {
+					case "rg_search", "read_file":
+						if m := artifactMarker.FindStringSubmatch(r.Content); m != nil {
+							if pagesByID[m[1]] != nil {
+								conflict.ambiguous = true
+							}
+							pagesByID[m[1]] = &outcomePages{tool: c.Name, file: args.Path, pattern: args.Pattern}
+						} else {
+							conflict.captureOutcome(prompt, c.Name, args.Path, args.Pattern, r.Content)
+						}
+					case "read_artifact":
+						if page := pagesByID[args.ArtifactID]; page != nil {
+							if body := page.add(args.ArtifactID, r.Content); body != "" {
+								conflict.captureOutcome(prompt, page.tool, page.file, page.pattern, body)
+							}
+							if page.invalid {
+								conflict.ambiguous = true
+							}
+						}
+					case "write_file":
+						conflict.ambiguous = true
+					}
+					continue
+				}
 				if (gate == "filtered" || gate == "outcomes") && !r.IsError && (c.Name == "read_file" || c.Name == "rg_search") {
 					conflict.capture(prompt, c.Name, args.Path, args.Pattern, r.Content)
 				} else {
@@ -186,11 +215,14 @@ func ReviewTriggers(gate string, prompt, draft string, messages []provider.Messa
 		}
 	}
 	if gate != "" {
-		if gate == "outcomes" {
+		if gate == "outcomes" || gate == "outcome-pages" {
 			if commandContradiction(draft, messages) {
 				return []string{"failed_command"}
 			}
 			conflict.assemble()
+			if gate == "outcome-pages" {
+				draft = outcomeAnswer(draft)
+			}
 			if reason := conflict.outcomeConflict(prompt, draft); reason != "" {
 				return []string{reason}
 			}
