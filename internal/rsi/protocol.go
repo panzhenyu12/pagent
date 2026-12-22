@@ -279,3 +279,19 @@ func (o *EvolutionOptions) ResolveModels(env provider.EnvConfig) {
 		o.Mentor = resolve(o.Mentor)
 	}
 }
+
+// CheckStreamLimits checks the provider and the same caps used in paired trials.
+func (o EvolutionOptions) CheckStreamLimits(ctx context.Context) error {
+	p, err := o.policyProtocol(ctx)
+	if err != nil {
+		return err
+	}
+	h, err := harness.LoadDir("harness", true)
+	if err != nil {
+		return err
+	}
+	if o.Mentor == "" || o.MaxSteps < 2 {
+		return fmt.Errorf("stream requires mentor and two calls per task")
+	}
+	return p.checkLimits(h)
+}

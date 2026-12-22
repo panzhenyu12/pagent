@@ -33,6 +33,8 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		return fmt.Errorf("missing subcommand")
 	}
 	switch args[0] {
+	case "stream-batch":
+		return runStreamBatch(ctx, args[1:], os.Stdin, stdout)
 	case "dev-check":
 		fs := flag.NewFlagSet("dev-check", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -197,7 +199,7 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|dev-check|check-final|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|stream-batch|dev-check|check-final|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
 	fmt.Fprintln(w, "  dev-check   Compare development drafts and repairs on isolated Go tasks")
 	fmt.Fprintln(w, "  check-final  Audit deterministic repairs and page costs offline")
 	fmt.Fprintln(w, "  confirm-review  Retest paired on-demand reviews and audit both blocks (uses model)")
