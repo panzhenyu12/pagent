@@ -104,11 +104,11 @@ def usage(receipts):
 class Session:
     def __init__(self,live):
         self.cfg = load(PANEL)
-        self.stopped = load(BASE/"stopped.json")
-        prior = self.stopped["calls"]
-        check(not any(k.startswith("C-") for k in prior),"holdout already opened")
-        self.spent = usage(prior.values())["tokens"]
-        self.ledger = Ledger("m3f-compact","bin/rsi",str(CONFIG)) if live else None
+        self.prior = [r for name in ("stopped.json","probe.json")
+                      for r in load(BASE/name)["calls"].values()]
+        check(all(not r["ID"].startswith("C-") for r in self.prior),"holdout already opened")
+        self.spent = usage(self.prior)["tokens"]
+        self.ledger = Ledger("m3f-series","bin/rsi",str(CONFIG)) if live else None
         self.saved = None if live else load(TRACE)
         self.opts = self.ledger.opts if live else self.saved["options"]
         self.calls = {}
@@ -142,11 +142,11 @@ class Session:
         return responses
 
     def finish(self,report):
-        report["prior"] = usage(self.stopped["calls"].values())
-        report["prior"]["requests"] = len(self.stopped["calls"])
+        report["prior"] = usage(self.prior)
+        report["prior"]["requests"] = len(self.prior)
         report["prior"]["reads"] = sum(
-            retrieve(load(DECK)["ABC".index(k[0])],r["Text"],self.cfg["max_reads"])["reads"]
-            for k,r in self.stopped["calls"].items() if k.endswith("-read"))
+            retrieve(load(DECK)["ABC".index(r["ID"][0])],r["Text"],self.cfg["max_reads"])["reads"]
+            for r in self.prior if r["ID"].endswith("-read"))
         report["combined_tokens"] = self.spent+report["tokens"]
         payload = dict(inputs=self.pin,options=self.opts,calls=self.calls,report=report)
         if self.ledger:

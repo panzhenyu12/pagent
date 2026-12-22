@@ -1,0 +1,39 @@
+{
+  "options": {
+    "policy": "responses:deepseek-flash",
+    "thinking": "off",
+    "max_steps": 2,
+    "max_repeat": 1,
+    "max_tokens": 350,
+    "task_budget": 6500,
+    "concurrency": 3,
+    "heldout_split": "series-c",
+    "mentor_thinking": "off",
+    "mentor_max_tokens": 430,
+    "mentor_timeout_sec": 90,
+    "domain": "",
+    "split": "series-ab",
+    "round": 0,
+    "rounds": 1,
+    "k": 1,
+    "limit": 60000,
+    "mentor": "responses:deepseek-flash"
+  },
+  "calls": {
+    "A-none-read": {
+      "ID": "A-none-read",
+      "Text": "",
+      "Stop": "max_tokens",
+      "Usage": {
+        "uncached_input": 165,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 350,
+        "reasoning": 350
+      },
+      "Failed": false,
+      "digest": "3b407ee86a43b384145095771ee4c84d9f4951ed348b8461961dcd967e91bd80"
+    }
+  },
+  "inputs": "b1d1a0ca22060c9ee4a238061683d4d996935bdd2c498fbd5f7618d8ca32993e"
+}
