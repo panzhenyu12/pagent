@@ -1,0 +1,15 @@
+{
+  "id": "queue-target",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit the current deployment from queue.csv (unordered, integer seq, exclude hold rows before grouping). Select the latest seq per queue. Return every selected row in format worker:queue:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/queue-target",
+  "fixture_hash": "d0e6b5ca24646beed62fd2a7de47563e528032d1e67e3d623cfeba170cda1f84",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:k01:963,v0:k08:649,v1:k02:849,v2:k11:870,v3:k03:989,v4:k07:799,v5:k05:662,v6:k00:953,v6:k10:961,v7:k04:996,v7:k06:868,v7:k12:968,v8:k09:958\\s*$"
+    ]
+  }
+}

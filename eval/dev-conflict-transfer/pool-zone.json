@@ -1,0 +1,15 @@
+{
+  "id": "pool-zone",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 pool.csv 里的当前分配。记录无序，seq 为整数。先排除 state 为 hold 的记录，取每个 pool 的最大 seq 所在行。输出全部结果，格式 zone:pool:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/pool-zone",
+  "fixture_hash": "992ea2c533cb3775b1f4d3e427c42184066a00114e7d0f6a3e94aae8d80c975c",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:k02:535,v0:k05:996,v1:k04:921,v2:k07:947,v3:k08:931,v3:k12:960,v4:k06:823,v6:k01:903,v7:k03:896,v7:k09:772,v7:k10:889,v7:k11:809,v8:k00:954\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+[
+  {"name":"generic","rule":""},
+  {"name":"conflict","rule":"Check each claim against its own source row or command result. Verify the key, value and sequence together and look for a later eligible update. Change only claims contradicted by the evidence.","on_demand":true,"conflicts_only":true}
+]

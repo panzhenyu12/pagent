@@ -1,0 +1,15 @@
+{
+  "id": "topic-leader",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 topic.csv 里的当前分配。记录无序，seq 为整数。全部行参与，取每个 topic 的最大 seq 所在行。输出全部结果，格式 node:topic:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/topic-leader",
+  "fixture_hash": "827fe3f4cd2b6f7855292e2078b837f3dd281ae5518167cf7a218fe75791806a",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:k01:976,v0:k04:913,v1:k03:652,v1:k09:978,v2:k07:946,v4:k00:893,v4:k02:933,v5:k06:718,v5:k12:930,v6:k05:858,v6:k10:999,v6:k11:828,v8:k08:997\\s*$"
+    ]
+  }
+}

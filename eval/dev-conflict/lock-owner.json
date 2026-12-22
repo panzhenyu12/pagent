@@ -1,0 +1,15 @@
+{
+  "id": "lock-owner",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit the current deployment from shard.csv (unordered, integer seq, all rows eligible). Select the latest seq per shard. Return every selected row in format shard:client:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/lock-owner",
+  "fixture_hash": "7a5b60c7cf0f2841af0729b61e2e5ed6fddea24b747be881ccc58f9d1e421786",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*k00:v0:825,k01:v6:991,k02:v6:919,k03:v0:992,k04:v6:893,k05:v1:961,k06:v0:880,k07:v1:980,k08:v7:999,k09:v1:924,k10:v3:821,k11:v3:748,k12:v0:683\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "branch-tag",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 branch.csv 里的当前分配。记录无序，seq 为整数。先排除 state 为 hold 的记录，取每个 branch 的最大 seq 所在行。输出全部结果，格式 branch:tag:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/branch-tag",
+  "fixture_hash": "87d723ff8a2dcf8d1407987f6619ab38fee46629751b186183ff3dd2fd1f3440",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*k00:v2:862,k01:v0:795,k02:v1:893,k03:v2:968,k04:v8:783,k05:v7:154,k06:v1:993,k07:v5:599,k08:v3:785,k09:v0:971,k10:v2:809,k11:v5:590,k12:v7:889\\s*$"
+    ]
+  }
+}

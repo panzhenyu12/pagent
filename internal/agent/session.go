@@ -40,6 +40,7 @@ type TurnEvent struct {
 // SessionConfig 配置外层多轮会话所需的全部依赖与策略。
 type SessionConfig struct {
 	SelfReviewPrompt  string // Optional one-shot, read-only BeforeComplete review.
+	ConflictsOnly     bool   // Restrict on-demand review to direct contradictions.
 	ReviewOnDemand    bool   // Gate this review on the current turn's evidence.
 	Pipeline          hooks.Pipeline
 	OutputGuard       tool.OutputGuardConfig
@@ -81,6 +82,7 @@ type SessionConfig struct {
 // 以便 TUI 渲染线程等外部读者通过 History() / TotalUsage() / Provider() 在回合进行中安全并发读取。
 type Session struct {
 	reviewOnDemand   bool
+	conflictsOnly    bool
 	selfReview       bool
 	pipeline         hooks.Pipeline
 	outputGuard      tool.OutputGuardConfig

@@ -35,10 +35,11 @@ func stableRead(def tool.ToolDef, root string, replay *draftReplay) tool.ToolDef
 }
 
 type reviewRule struct {
-	Name     string   `json:"name"`
-	Rule     string   `json:"rule"`
-	OnDemand bool     `json:"on_demand,omitempty"`
-	Combine  []string `json:"combine,omitempty"`
+	Name          string   `json:"name"`
+	Rule          string   `json:"rule"`
+	OnDemand      bool     `json:"on_demand,omitempty"`
+	ConflictsOnly bool     `json:"conflicts_only,omitempty"`
+	Combine       []string `json:"combine,omitempty"`
 }
 
 func reviewRules(raw []byte) ([]reviewRule, error) {
@@ -77,6 +78,9 @@ func reviewRules(raw []byte) ([]reviewRule, error) {
 		} else if i > 0 {
 			atoms[r.Name] = r.Rule
 		}
+		if r.ConflictsOnly && !r.OnDemand {
+			return nil, fmt.Errorf("conflicts_only requires on_demand")
+		}
 		if r.OnDemand {
 			if routed || i == 0 {
 				return nil, fmt.Errorf("choose a single non-generic check for on-demand comparison")
@@ -102,13 +106,14 @@ func reviewRules(raw []byte) ([]reviewRule, error) {
 // Replaying historical usage preserves the original guard and step limits.
 type draftReplay struct {
 	provider.Provider
-	probe    *reviewProbe
-	note     string
-	messages []provider.Message
-	steps    []agent.StepTrace
-	started  bool
-	expected []provider.ToolResult
-	onDemand bool
+	probe         *reviewProbe
+	note          string
+	messages      []provider.Message
+	steps         []agent.StepTrace
+	started       bool
+	expected      []provider.ToolResult
+	onDemand      bool
+	conflictsOnly bool
 }
 
 // Ripgrep visits files concurrently. Recover the sampled order only if the
@@ -492,6 +497,7 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 					// Triggered continuations also exercise the live CLI gate. On
 					// skipped drafts, only the fixed counterfactual needs a call.
 					replay.onDemand = r.OnDemand && len(decisions[i].Reasons) > 0
+					replay.conflictsOnly = replay.onDemand && r.ConflictsOnly
 					cfg.reviews[d.TaskID] = replay
 				}
 			}
@@ -507,7 +513,7 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 				draft = batch
 				for _, rule := range rules {
 					if rule.OnDemand {
-						decisions, err = decideRoutes(draft, block, omitted)
+						decisions, err = decideRoutes(draft, block, omitted, rule.ConflictsOnly)
 						if err != nil {
 							return nil, err
 						}

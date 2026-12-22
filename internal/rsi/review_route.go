@@ -24,7 +24,7 @@ type RouteResult struct {
 	Skipped   ReviewPair      `json:"skipped_vs_fixed"`
 }
 
-func decideRoutes(rows []TrialResult, block int, omitted bool) ([]RouteDecision, error) {
+func decideRoutes(rows []TrialResult, block int, omitted, conflictsOnly bool) ([]RouteDecision, error) {
 	out := make([]RouteDecision, len(rows))
 	for i, row := range rows {
 		d, err := readDraft(row, "", omitted)
@@ -34,7 +34,7 @@ func decideRoutes(rows []TrialResult, block int, omitted bool) ([]RouteDecision,
 		if d.messages[0].Role != provider.RoleUser {
 			return nil, fmt.Errorf("invalid draft boundary")
 		}
-		reasons := agent.ReviewReasons(d.messages[0].Content, row.Answer, d.messages)
+		reasons := agent.ReviewTriggers(conflictsOnly, d.messages[0].Content, row.Answer, d.messages)
 		out[i] = RouteDecision{TaskID: row.TaskID, Block: block + 1, Reasons: reasons}
 	}
 	return out, nil

@@ -72,6 +72,12 @@ type searchKey struct{ path, pattern string }
 // Only tool envelopes are parsed. No request is sent and no files are opened.
 // The caller supplies the current turn only, before the first review.
 func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
+	return ReviewTriggers(false, prompt, draft, messages)
+}
+
+// ReviewTriggers is shared by the online gate and the paired evaluator.
+func ReviewTriggers(conflictsOnly bool, prompt, draft string, messages []provider.Message) []string {
+	var conflict conflictEvidence
 	limited := limitedRequest.MatchString(prompt)
 	full := !limited && completeRequest.MatchString(prompt)
 	seen := map[string]*pages{}
@@ -95,6 +101,10 @@ func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
 			}
 			var args struct{ Path, Pattern, Command string }
 			if json.Unmarshal(c.Arguments, &args) != nil {
+				continue
+			}
+			if conflictsOnly {
+				conflict.observe(c.Name, args.Path, args.Command, r)
 				continue
 			}
 			if c.Name == "exec" && !strings.ContainsAny(args.Command, ";&|$<>\n\r`") {
@@ -167,6 +177,9 @@ func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
 		if edited {
 			tested, built = false, false
 		}
+	}
+	if conflictsOnly {
+		return conflict.reasons(prompt, draft)
 	}
 	var reasons []string
 	if !limited {

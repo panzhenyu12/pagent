@@ -1,0 +1,15 @@
+{
+  "id": "worker-host",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 worker.csv 里的当前分配。记录无序，seq 为整数。全部行参与，取每个 worker 的最大 seq 所在行。输出全部结果，格式 worker:machine:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/worker-host",
+  "fixture_hash": "7469e6e9aa5bb4ee3df95ed49c6c32f34fd06eeb8ed44cad23bf0348b4eafd7d",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*k00:v2:825,k01:v2:701,k02:v7:892,k03:v8:878,k04:v2:824,k05:v6:945,k06:v8:911,k07:v1:997,k08:v1:695,k09:v6:865,k10:v8:872,k11:v1:843,k12:v5:970\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "api-pin",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit the current deployment from route.csv (unordered, integer seq, exclude hold rows before grouping). Select the latest seq per route. Return every selected row in format route:cluster:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/api-pin",
+  "fixture_hash": "81c345d252c5cddc2bcd8994b37c30622c8e7f9fe21205b07019320cca09a4e1",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*k00:v5:869,k01:v2:609,k02:v4:966,k03:v4:702,k04:v6:395,k05:v0:937,k06:v1:952,k07:v0:820,k08:v2:900,k09:v2:938,k10:v5:916,k11:v1:673,k12:v6:894\\s*$"
+    ]
+  }
+}

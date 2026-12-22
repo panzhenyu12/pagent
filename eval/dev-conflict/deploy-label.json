@@ -1,0 +1,15 @@
+{
+  "id": "deploy-label",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit the current deployment from service.csv (unordered, integer seq, all rows eligible). Select the latest seq per service. Return every selected row in format release:service:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/deploy-label",
+  "fixture_hash": "5776b5d4ef04e5b433aac88f1158cc5cee1ddbe462590e2e80245e441cd48c00",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:k08:871,v1:k06:965,v1:k07:948,v2:k11:968,v3:k02:987,v3:k03:730,v4:k00:762,v5:k04:910,v5:k10:885,v6:k12:922,v7:k05:980,v8:k01:988,v8:k09:940\\s*$"
+    ]
+  }
+}
