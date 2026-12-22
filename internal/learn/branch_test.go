@@ -115,9 +115,9 @@ func TestRejectStaleProposal(t *testing.T) {
 		}
 	}
 	write("first version")
-	p := &stubProvider{reply: `{"action":"create","skill_name":"trace","description":"trace a job","markdown_body":"Check logs"}`}
+	p := &stubProvider{reply: `{"action":"create","skill_name":"trace","description":"trace a job","changes":[{"kind":"add","text":"Check logs","scope":"jobs","reason":"log collected","quote":"trace suggests logs"}]}`}
 	existing := []skill.Skill{{Name: "trace", AbsPath: path}}
-	prop, _, err := Distill(t.Context(), p, provider.TurnRequest{}, existing, "trace", Context)
+	prop, _, err := Distill(t.Context(), p, provider.TurnRequest{}, existing, "trace suggests logs", Context)
 	if err != nil || prop.Action != "merge" {
 		t.Fatal(prop, err)
 	}

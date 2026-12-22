@@ -69,9 +69,17 @@ type Proposal struct {
 	SimilarSkill string   `json:"similar_skill,omitempty"`
 	Similarity   float64  `json:"similarity,omitempty"`
 
+	Changes []Change `json:"changes,omitempty"`
+	Blocked string   `json:"-"`
 	// Local evidence only, never accepted from model output.
-	sourcePath string
-	sourceHash [sha256.Size]byte
+	notes         []ChangeNote
+	source        string
+	restore       *restorePlan
+	header        string
+	prepared      bool
+	sourcePath    string
+	sourceHash    [sha256.Size]byte
+	sourceHistory [sha256.Size]byte
 
 	// Merge diff metadata populated locally when targeting an existing SKILL.md.
 	ExistingLines int      `json:"-"`
@@ -85,6 +93,7 @@ type Proposal struct {
 type ApplyResult struct {
 	SkillPath string
 	CasePath  string
+	Version   int
 }
 
 // DefaultDirs returns the default personal storage directories outside any git repo:
@@ -116,7 +125,7 @@ OUTPUT FORMAT (STRICT — put raw unescaped Markdown inside <learn_markdown>, NE
 # Title
 
 Raw, unescaped Markdown body here (code blocks, quotes, backslashes, LogQL, JSON snippets are all fine as-is).
-Do NOT include YAML frontmatter (--- ... ---). Leave empty if action is "skip".
+Do NOT include YAML frontmatter (--- ... ---). Leave empty for "skip" and "merge".
 </learn_markdown>
 <learn_case>
 {"pattern":"abstract domain-neutral pattern","variables_removed":["..."],"trigger_conditions":["..."],"checklist":["..."]}
@@ -128,11 +137,12 @@ Rules:
    - "merge" if an existing skill already covers the same domain/workflow.
    - "create" if this is a distinct reusable workflow.
    - "skip" if the method is already documented, the evidence is inconclusive, or there is no reusable procedure to save.
-3. INCREMENTAL MERGE RULE (CRITICAL when action="merge"):
-   - Treat <existing_content> as the authoritative base playbook.
-   - PRESERVE all existing sections, playbooks, query/syntax rules, code pointers, and operational constants from <existing_content> that are still valid — even if they were NOT used in the current session.
-   - Only ADD new findings, REFINE outdated steps, PRUNE rules directly proven obsolete by this session, or reorganize cleanly without losing still-valid prior knowledge.
-   - NEVER replace concrete operational constants already present in <existing_content> (such as dashboard/datasource UIDs, service names, hostnames, API paths, or query snippets) with vague placeholders like "<uid>" or "{<labels>}".
+3. For merge, send only an incremental patch. Leave <learn_markdown> empty and include "changes" in <learn_meta>, e.g.
+   {"action":"merge","skill_name":"existing-name","changes":[{"kind":"correct","target":"- Run the entire suite.","text":"- For quick checks, run the affected package tests.","scope":"quick checks","reason":"package tests reproduce the failure","quote":"failed in the package test"}]}
+   Use the actual evidence, skill name and exact original line from this session. Encode the whole meta block as ONE valid JSON object; escape double quotes in values.
+   - Use "add" for a new independent rule (empty target). Use "exception" for a different scope or counterexample; keep the rule and add a scoped exception. Use "correct" only for a disproved rule in the SAME scope. Use "conflict" if unresolved. Never disguise a contradiction as add.
+   - For correct/exception/conflict, copy one exact unique full line from <existing_content> as target. Each text is one complete new line. Include the applicable condition in the text. Preserve other facts and concrete operational details. No deletion or whole-document rewrite.
+   - Provide a short scope, reason and literal, distinctive, non-sensitive quote (at least 6 characters) from a new user observation, manual notes, or successful tool output for each change. Never cite the assistant or the existing skill as evidence. Do not include credentials. Skip if no new evidence.
 4. skill_name must be lowercase kebab-case matching ^[a-z0-9][a-z0-9-]{0,48}$ (e.g. "go-race-debugging").
 5. topic must be a short lowercase category (e.g. "debugging", "testing", "ops", "frontend", "go").
 6. description must be a SINGLE concise line clearly stating WHEN to invoke this skill (triggers, error codes, symptoms) — no newlines.
@@ -152,10 +162,10 @@ func Propose(
 	existing []skill.Skill,
 	guidance string,
 ) (*Proposal, provider.NormalizedUsage, error) {
-	return Distill(ctx, p, provider.TurnRequest{Messages: history}, existing, guidance, Independent)
+	return DistillWithOptions(ctx, p, provider.TurnRequest{Messages: history}, existing, guidance, Independent, ReviewOptions{legacyAppend: true})
 }
 
-func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidance string, forceInclude map[string]bool, mode Mode) (string, map[string][sha256.Size]byte) {
+func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidance string, forceInclude map[string]bool, mode Mode) (string, map[string]sourceStamp) {
 	transcript := ""
 	if mode == Independent {
 		transcript = formatHistoryForLearn(history)
@@ -183,7 +193,7 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 	}
 
 	b.WriteString("## Existing Skills\n")
-	loaded := make(map[string][sha256.Size]byte)
+	loaded := make(map[string]sourceStamp)
 	if len(existing) == 0 {
 		b.WriteString("(none)\n\n")
 	} else {
@@ -209,7 +219,11 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 				continue
 			}
 			totalBodyRunes += len([]rune(body))
-			loaded[s.Name] = sha256.Sum256(raw)
+			historyHash, err := historyFingerprint(s.AbsPath)
+			if err != nil {
+				continue
+			}
+			loaded[s.Name] = sourceStamp{sha256.Sum256(raw), historyHash}
 			fmt.Fprintf(&b, "  <existing_content name=%q>\n%s\n  </existing_content>\n", s.Name, body)
 		}
 		b.WriteString("\n")
@@ -379,7 +393,7 @@ func parseTaggedProposal(full, metaRaw string) (*Proposal, error) {
 		}
 		prop.MarkdownBody = strings.TrimSpace(rest)
 	}
-	if strings.ToLower(strings.TrimSpace(prop.Action)) != "skip" && prop.MarkdownBody == "" {
+	if strings.ToLower(strings.TrimSpace(prop.Action)) != "skip" && prop.MarkdownBody == "" && len(prop.Changes) == 0 {
 		return nil, fmt.Errorf("missing <learn_markdown> block for action %q", prop.Action)
 	}
 
@@ -496,27 +510,10 @@ func validateAndAnnotate(prop *Proposal, existing []skill.Skill) error {
 		prop.Warnings = append(prop.Warnings, "possible credential/token pattern detected in skill body; please review before saving")
 	}
 
-	// Check if an existing skill already has the exact same name -> auto-mark as merge
-	// and compute line-level diff stats + shrink-guard warning.
-	var matchedSkill *skill.Skill
 	topicCount := 0
-	for i := range existing {
-		s := existing[i]
-		if s.Name == prop.SkillName {
-			cp := s
-			matchedSkill = &cp
-		}
+	for _, s := range existing {
 		if prop.Topic != "" && strings.EqualFold(strings.TrimSpace(s.Topic), prop.Topic) && s.Name != prop.SkillName {
 			topicCount++
-		}
-	}
-	if matchedSkill != nil && prop.Action == "create" {
-		prop.Action = "merge"
-	}
-	if matchedSkill != nil && matchedSkill.AbsPath != "" {
-		if raw, err := os.ReadFile(matchedSkill.AbsPath); err == nil {
-			oldBody := stripFrontmatter(string(raw))
-			annotateMergeDiff(prop, oldBody)
 		}
 	}
 
@@ -553,27 +550,7 @@ func validateAndAnnotate(prop *Proposal, existing []skill.Skill) error {
 	return nil
 }
 
-// Apply writes the approved proposal to <skillsDir>/<skill_name>/SKILL.md and
-// optionally <learnedCasesDir>/<skill_name>.json (only if AbstractCase is clean).
-func Apply(skillsDir, learnedCasesDir string, prop *Proposal) (*ApplyResult, error) {
-	if prop == nil {
-		return nil, fmt.Errorf("proposal must not be nil")
-	}
-	if prop.Action == "skip" {
-		return &ApplyResult{}, nil
-	}
-	if !validSlugRe.MatchString(prop.SkillName) {
-		return nil, fmt.Errorf("invalid skill_name %q", prop.SkillName)
-	}
-	if strings.TrimSpace(skillsDir) == "" {
-		return nil, fmt.Errorf("skillsDir must not be empty")
-	}
-
-	skillDir := filepath.Join(skillsDir, prop.SkillName)
-	if err := os.MkdirAll(skillDir, 0o700); err != nil {
-		return nil, fmt.Errorf("create skill dir: %w", err)
-	}
-
+func renderSkill(prop *Proposal) string {
 	var md strings.Builder
 	md.WriteString("---\n")
 	fmt.Fprintf(&md, "name: %s\n", prop.SkillName)
@@ -586,52 +563,7 @@ func Apply(skillsDir, learnedCasesDir string, prop *Proposal) (*ApplyResult, err
 	md.WriteString(stripFrontmatter(prop.MarkdownBody))
 	md.WriteString("\n")
 
-	skillPath := filepath.Join(skillDir, "SKILL.md")
-	// Background proposals may sit in the UI while another session learns.
-	// Do not overwrite an unseen revision (or a newly created personal skill).
-	if prop.sourcePath != "" {
-		current, err := os.ReadFile(prop.sourcePath)
-		if err != nil || sha256.Sum256(current) != prop.sourceHash {
-			return nil, fmt.Errorf("skill changed since proposal; run /learn again")
-		}
-	}
-	if prop.sourcePath != skillPath {
-		if _, err := os.Lstat(skillPath); !os.IsNotExist(err) {
-			return nil, fmt.Errorf("unexpected existing skill %q; refresh skills and run /learn again", prop.SkillName)
-		}
-	}
-	if err := os.WriteFile(skillPath, []byte(md.String()), 0o600); err != nil {
-		return nil, fmt.Errorf("write SKILL.md: %w", err)
-	}
-
-	res := &ApplyResult{SkillPath: skillPath}
-	if prop.AbstractCase != nil && strings.TrimSpace(learnedCasesDir) != "" && !abstractCaseContainsSecret(prop.AbstractCase) {
-		if err := os.MkdirAll(learnedCasesDir, 0o700); err != nil {
-			return res, fmt.Errorf("create learned_cases dir: %w", err)
-		}
-		caseRecord := struct {
-			SkillName string       `json:"skill_name"`
-			Topic     string       `json:"topic,omitempty"`
-			UpdatedAt string       `json:"updated_at"`
-			Case      *LearnedCase `json:"case"`
-		}{
-			SkillName: prop.SkillName,
-			Topic:     prop.Topic,
-			UpdatedAt: time.Now().UTC().Format(time.RFC3339),
-			Case:      prop.AbstractCase,
-		}
-		raw, err := json.MarshalIndent(caseRecord, "", "  ")
-		if err != nil {
-			return res, fmt.Errorf("marshal learned case: %w", err)
-		}
-		casePath := filepath.Join(learnedCasesDir, prop.SkillName+".json")
-		if err := os.WriteFile(casePath, append(raw, '\n'), 0o600); err != nil {
-			return res, fmt.Errorf("write learned case: %w", err)
-		}
-		res.CasePath = casePath
-	}
-
-	return res, nil
+	return md.String()
 }
 
 // FormatPreview includes the full proposed content for informed approval.
@@ -656,14 +588,30 @@ func FormatPreview(prop *Proposal, targetSkillPath string) string {
 	if strings.TrimSpace(prop.Summary) != "" {
 		fmt.Fprintf(&b, "Summary : %s\n", strings.TrimSpace(prop.Summary))
 	}
-	if prop.Action == "merge" && prop.ExistingLines > 0 {
+	if prop.Blocked == "" {
+		for _, c := range prop.Changes {
+			if c.Quote != "" && !secretRe.MatchString(c.Quote) {
+				fmt.Fprintf(&b, "Evidence · %q\n", c.Quote)
+			}
+		}
+	}
+	if prop.Blocked != "" {
+		fmt.Fprintf(&b, "\nBLOCKED · %s\n", prop.Blocked)
+		for _, c := range prop.Changes {
+			fmt.Fprintf(&b, "%s [%s] %s → %s (%s)\n", c.Kind, c.Scope, c.Target, c.Text, c.Reason)
+		}
+	}
+	for _, n := range prop.notes {
+		fmt.Fprintf(&b, "\n%s [%s] %s · %s\n", n.Kind, n.Scope, n.Reason, n.Evidence)
+	}
+	if prop.ExistingLines > 0 {
 		fmt.Fprintf(&b, "Diff    : +%d / -%d lines (existing %d -> new %d lines)\n",
 			prop.LinesAdded, prop.LinesRemoved, prop.ExistingLines, prop.NewLines)
 	}
 	for _, w := range prop.Warnings {
 		fmt.Fprintf(&b, "⚠ Warn  : %s\n", w)
 	}
-	if prop.Action == "merge" && len(prop.DiffPreview) > 0 {
+	if len(prop.DiffPreview) > 0 {
 		b.WriteString("\n--- Diff Preview (vs existing SKILL.md) ---\n")
 		b.WriteString(strings.Join(prop.DiffPreview, "\n"))
 		totalChanges := prop.LinesAdded + prop.LinesRemoved

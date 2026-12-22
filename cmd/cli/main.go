@@ -573,13 +573,13 @@ func handleCommand(
 		ui.PrintSkills(skillCatalog.List())
 	case "/learn":
 		guidance := strings.TrimSpace(strings.TrimPrefix(line, fields[0]))
-		job, err := learner.manual(ctx, guidance)
+		job, info, err := learner.command(ctx, guidance, learnSkillsDir, learnedCasesDir)
 		if err != nil {
 			ui.PrintError(err)
 			return false
 		}
 		if job == nil {
-			ui.PrintInfo("Learning dismissed.")
+			ui.PrintInfo(info)
 			return false
 		}
 		r := job()
@@ -597,7 +597,10 @@ func handleCommand(
 		}
 		targetPath := filepath.Join(learnSkillsDir, prop.SkillName, "SKILL.md")
 		ui.PrintInfo(learn.FormatPreview(prop, targetPath))
-		fmt.Printf("Save skill to %s? [y/N]: ", targetPath)
+		if prop.Blocked != "" {
+			return false
+		}
+		fmt.Printf("Confirm %s of %s? [y/N]: ", prop.Action, targetPath)
 		if scanner == nil || !scanner.Scan() {
 			ui.PrintInfo("learn cancelled")
 			return false
@@ -617,7 +620,7 @@ func handleCommand(
 		} else {
 			ui.PrintError(fmt.Errorf("skill saved but index refresh failed: %w", rerr))
 		}
-		msg := fmt.Sprintf("saved skill %q -> %s", prop.SkillName, res.SkillPath)
+		msg := fmt.Sprintf("%s · %s v%d · %s", prop.Action, prop.SkillName, res.Version, res.SkillPath)
 		if res.CasePath != "" {
 			msg += fmt.Sprintf(" (abstract case -> %s)", res.CasePath)
 		}

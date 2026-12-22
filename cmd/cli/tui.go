@@ -683,6 +683,13 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.syncViewport(true)
 			return m, nil
 		}
+		if msg.prop.Blocked != "" {
+			m.state = stateIdle
+			m.statusText = ""
+			m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Learning conflict · nothing saved", text: learn.FormatPreview(msg.prop, "")})
+			m.syncViewport(true)
+			return m, nil
+		}
 		m.pendingLearn = msg.prop
 		m.state = stateLearnConfirm
 		m.statusText = fmt.Sprintf("Confirm /learn · %s (%s)", msg.prop.SkillName, msg.prop.Action)
@@ -1035,13 +1042,12 @@ func (m *tuiModel) startLearn(guidance string) tea.Cmd {
 
 	learnCtx, cancel := context.WithCancel(m.cfg.rootCtx)
 	m.turnCancel = cancel
-	job, err := m.cfg.learner.manual(learnCtx, guidance)
+	job, text, err := m.cfg.learner.command(learnCtx, guidance, m.cfg.learnSkillsDir, m.cfg.learnedCasesDir)
 	if job == nil {
 		cancel()
 		m.turnCancel = nil
 		m.state = stateIdle
 		m.statusText = ""
-		text := "Learning dismissed."
 		if err != nil {
 			text = err.Error()
 		}
@@ -1124,7 +1130,7 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 		return m, nil
 	}
 
-	savedMsg := fmt.Sprintf("✓ Saved skill %q -> %s (hot-reloaded into this session & future sessions).", prop.SkillName, res.SkillPath)
+	savedMsg := fmt.Sprintf("✓ %s · %s v%d · index refreshed · /learn --history %s", prop.Action, prop.SkillName, res.Version, prop.SkillName)
 	if res.CasePath != "" {
 		savedMsg += fmt.Sprintf("\n  Abstract regression pattern -> %s", res.CasePath)
 	}
@@ -1153,7 +1159,7 @@ func (m tuiModel) renderLearnCard() string {
 		lines = append(lines, styleWarn.Render("⚠ "+truncateRunes(w, max(20, innerW-4))))
 	}
 	actions := strings.Join([]string{
-		styleOK.Render("[Y]/Enter") + " save skill",
+		styleOK.Render("[Y]/Enter") + " confirm " + prop.Action,
 		styleErr.Render("[N]/Esc") + " cancel",
 		styleDim.Render("PgUp/Dn scroll full preview above"),
 	}, "  ·  ")
@@ -1731,7 +1737,7 @@ func (m tuiModel) renderStatusBar() string {
 		left = firstFit(room, "HITL Approval: [Y]/Enter once · [A] session · [N] deny · [R] reason · PgUp/Dn scroll · Esc cancel",
 			"[Y] once · [A] session · [N] deny · [R] reason", "Y/A/N/R")
 	case m.pendingLearn != nil:
-		left = firstFit(room, "/learn Confirm: [Y]/Enter save skill · [N]/Esc cancel · PgUp/Dn scroll preview",
+		left = firstFit(room, "/learn Confirm: [Y]/Enter confirm · [N]/Esc cancel · PgUp/Dn scroll preview",
 			"Y save · N cancel", "Y/N")
 	case m.state != stateIdle:
 		elapsed := fmt.Sprintf("%s %.1fs", m.spinner.View(), time.Since(m.opStartedAt).Seconds())

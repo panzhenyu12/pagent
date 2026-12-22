@@ -13,6 +13,7 @@ type LearningSnapshot struct {
 	Provider      provider.Provider
 	Request       provider.TurnRequest
 	LastTurn      int
+	Synthetic     map[int]bool
 	BeforeCompact bool
 	RecordUsage   func(provider.NormalizedUsage)
 }
@@ -35,15 +36,21 @@ func (s *Session) LearningSnapshot() LearningSnapshot {
 		t := *s.temperature
 		req.Temperature = &t
 	}
+	synthetic := make(map[int]bool)
+	for i, o := range s.origins {
+		if o != OriginUser && o != "" && s.history[i].Role == provider.RoleUser {
+			synthetic[i] = true
+		}
+	}
 	p, store := s.provider, s.store
-	return LearningSnapshot{Provider: p, Request: req, LastTurn: last, BeforeCompact: s.shouldAutoCompact(),
+	return LearningSnapshot{Provider: p, Synthetic: synthetic, Request: req, LastTurn: last, BeforeCompact: s.shouldAutoCompact(),
 		RecordUsage: func(u provider.NormalizedUsage) { _ = s.recordUsageFor(p, store, u) },
 	}
 }
 
 // Install the complete index only at a fresh prefix. During a conversation,
 // announce changes once, as tagged context before the next real user input.
-func (s *Session) RefreshSkills(full, delta string) {
+func (s *Session) RefreshSkills(full, name, delta string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.nextSkillPrompt = full
@@ -51,7 +58,14 @@ func (s *Session) RefreshSkills(full, delta string) {
 		s.refreshPrefixLocked()
 		return
 	}
-	s.skillUpdates = append(s.skillUpdates, delta)
+	// A restore immediately after a save supersedes its pending notice.
+	for i, line := range s.skillUpdates {
+		if strings.HasPrefix(line, name+": ") {
+			s.skillUpdates[i] = name + ": " + delta
+			return
+		}
+	}
+	s.skillUpdates = append(s.skillUpdates, name+": "+delta)
 }
 
 func (s *Session) refreshPrefixLocked() {

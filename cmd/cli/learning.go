@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/agent"
@@ -12,7 +13,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
-const learnHelp = "/learn [--context|--independent] [notes] | /learn --review | /learn --dismiss"
+const learnHelp = "/learn [--context|--independent] [notes] | /learn --review | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME"
 
 // The UI owns the controller. A worker only receives a frozen request and skill
 // list. It cannot write files, issue tools or modify the conversation.
@@ -51,7 +52,7 @@ func (l *learningController) clear() {
 	l.ready = nil
 }
 
-func (l *learningController) job(ctx context.Context, snap agent.LearningSnapshot, mode learn.Mode, guidance string) func() learnResult {
+func (l *learningController) job(ctx context.Context, snap agent.LearningSnapshot, mode learn.Mode, guidance string, automatic bool) func() learnResult {
 	var existing []skill.Skill
 	if l.catalog != nil {
 		existing = l.catalog.List()
@@ -61,7 +62,7 @@ func (l *learningController) job(ctx context.Context, snap agent.LearningSnapsho
 		req.MaxTokens = *cap
 	}
 	return func() learnResult {
-		prop, usage, err := learn.Distill(ctx, snap.Provider, req, existing, guidance, mode)
+		prop, usage, err := learn.DistillWithOptions(ctx, snap.Provider, req, existing, guidance, mode, learn.ReviewOptions{Automatic: automatic, Synthetic: snap.Synthetic})
 		snap.RecordUsage(usage)
 		if err == nil {
 			err = ctx.Err()
@@ -75,6 +76,40 @@ func (l *learningController) mode() learn.Mode {
 		return learn.Context
 	}
 	return learn.Mode(l.cfg.Mode)
+}
+
+// History and restore use local storage only. They never dispatch model calls.
+func (l *learningController) command(ctx context.Context, args, root, cases string) (func() learnResult, string, error) {
+	fields := strings.Fields(args)
+	if len(fields) > 0 {
+		switch fields[0] {
+		case "--history", "--rollback", "--disable":
+			if len(fields) < 2 || len(fields) > 3 || fields[0] == "--rollback" && len(fields) != 3 || fields[0] == "--disable" && len(fields) != 2 {
+				return nil, "", fmt.Errorf("usage: %s", learnHelp)
+			}
+			version := 0
+			if len(fields) == 3 {
+				n, err := strconv.Atoi(strings.TrimPrefix(fields[2], "v"))
+				if err != nil || n < 1 {
+					return nil, "", fmt.Errorf("expected a positive version number")
+				}
+				version = n
+			}
+			if fields[0] == "--history" {
+				text, err := learn.History(root, cases, fields[1], version)
+				return nil, text, err
+			}
+			if l.cancel != nil || l.ready != nil {
+				return nil, "", fmt.Errorf("use /learn --review or /learn --dismiss before changing versions")
+			}
+			return func() learnResult {
+				p, err := learn.PlanRestore(root, cases, fields[1], version)
+				return learnResult{prop: p, err: err}
+			}, "", nil
+		}
+	}
+	job, err := l.manual(ctx, args)
+	return job, "Learning dismissed.", err
 }
 
 // review consumes the existing proposal without a second provider request.
@@ -116,7 +151,7 @@ func (l *learningController) manual(ctx context.Context, args string) (func() le
 		args = strings.TrimSpace(strings.TrimPrefix(args, option))
 	}
 	l.signals = learn.Signals{}
-	return l.job(ctx, l.sess.LearningSnapshot(), mode, args), nil
+	return l.job(ctx, l.sess.LearningSnapshot(), mode, args, false), nil
 }
 
 // A nil turn denotes a requested compaction, before any history is folded.
@@ -146,7 +181,7 @@ func (l *learningController) automatic(ctx context.Context, turn *agent.TurnResu
 	l.cancel = cancel
 	l.generation++
 	gen := l.generation
-	run := l.job(ctx, snap, l.mode(), "Automatic review. Consider only new evidence since prior learning. Skip unless a future task would benefit. A tool succeeding is not evidence that the user's task succeeded. Do not infer a root cause from an unverified claim.")
+	run := l.job(ctx, snap, l.mode(), "Automatic review. Consider only new evidence since prior learning. Skip unless a future task would benefit. A tool succeeding is not evidence that the user's task succeeded. Do not infer a root cause from an unverified claim.", true)
 	return func() autoResult { defer cancel(); return autoResult{run(), gen, reason} }
 }
 
@@ -168,6 +203,9 @@ func (l *learningController) receive(r autoResult) string {
 		return line + " · skipped"
 	}
 	l.ready = r.prop
+	if r.prop.Blocked != "" {
+		return line + " · conflict · " + r.prop.SkillName + " · /learn --review for details or /learn --dismiss (not saved)"
+	}
 	return line + "\n" + r.prop.Action + " " + r.prop.SkillName + " · /learn --review or /learn --dismiss (not saved)"
 }
 
@@ -176,6 +214,16 @@ func refreshSkills(sess *agent.Session, catalog *skill.Catalog, base string, ski
 		catalog.Replace(skills)
 	}
 	if base != "" {
-		sess.RefreshSkills(base+skill.FormatPromptSection(skills), prop.SkillName+": "+prop.Description)
+		delta := prop.Description
+		if prop.Action == "disable" {
+			delta = "personal skill disabled. Ignore earlier copies."
+		}
+		for _, s := range skills {
+			if s.Name == prop.SkillName {
+				delta = s.Description + " (re-read current version before use; ignore older copies)"
+				break
+			}
+		}
+		sess.RefreshSkills(base+skill.FormatPromptSection(skills), prop.SkillName, delta)
 	}
 }

@@ -19,6 +19,10 @@ const (
 // Distill never runs the agent loop. The original messages are immutable, even
 // for a repair or a targeted merge. Only the final instruction may change.
 func Distill(ctx context.Context, p provider.Provider, base provider.TurnRequest, existing []skill.Skill, guidance string, mode Mode) (*Proposal, provider.NormalizedUsage, error) {
+	return DistillWithOptions(ctx, p, base, existing, guidance, mode, ReviewOptions{})
+}
+
+func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.TurnRequest, existing []skill.Skill, guidance string, mode Mode, opts ReviewOptions) (*Proposal, provider.NormalizedUsage, error) {
 	var usage provider.NormalizedUsage
 	guidance = strings.TrimSpace(guidance)
 	if p == nil {
@@ -69,7 +73,7 @@ func Distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			if attempt != 0 {
 				return nil, fmt.Errorf("parse learn proposal: %w", err)
 			}
-			text += "\n\n## Format Repair Reminder\nReturn only the three tagged blocks <learn_meta>, <learn_markdown> and <learn_case>. Use raw Markdown, not JSON-escaped Markdown."
+			text += "\n\n## Format Repair Reminder\nReturn only the three tagged blocks <learn_meta>, <learn_markdown> and <learn_case>. Use raw Markdown for create. For merge put changes inside the single JSON object in <learn_meta> and leave <learn_markdown> empty. Escape double quotes inside JSON strings."
 		}
 	}
 	prompt, loaded := buildLearnPrompt(history, existing, guidance, nil, mode)
@@ -94,16 +98,23 @@ func Distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			}
 		}
 	}
-	if err := validateAndAnnotate(prop, existing); err != nil {
-		return nil, usage, err
+	prop.source = "manual/" + string(mode)
+	if opts.Automatic {
+		prop.source = "auto/" + string(mode)
 	}
-	if prop.Action == "merge" {
-		targetSkill, ok := findSkillByName(existing, prop.SkillName)
-		if !ok {
+	prop.Action = strings.ToLower(strings.TrimSpace(prop.Action))
+	prop.SkillName = strings.ToLower(strings.TrimSpace(prop.SkillName))
+	if prop.Action == "create" || prop.Action == "merge" {
+		if old, ok := findSkillByName(existing, prop.SkillName); ok {
+			if err := prop.prepareMerge(old, loaded[prop.SkillName], history, guidance, opts); err != nil {
+				return nil, usage, err
+			}
+		} else if prop.Action == "merge" || len(prop.Changes) > 0 {
 			return nil, usage, fmt.Errorf("learn: unknown merge target %q", prop.SkillName)
 		}
-		prop.sourcePath = targetSkill.AbsPath
-		prop.sourceHash = loaded[prop.SkillName]
+	}
+	if err := validateAndAnnotate(prop, existing); err != nil {
+		return nil, usage, err
 	}
 	return prop, usage, nil
 }

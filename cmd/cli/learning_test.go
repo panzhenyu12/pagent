@@ -172,3 +172,79 @@ func TestAutomaticSnapshotSurvivesModelChange(t *testing.T) {
 		t.Fatal("new branch did not use current settings", err)
 	}
 }
+
+func TestM3hLocalHistoryDisableRollback(t *testing.T) {
+	c, p, _ := newLearningFixture(t)
+	root := t.TempDir()
+	dir, cases := filepath.Join(root, "personal"), filepath.Join(root, "cases")
+	job, err := c.manual(t.Context(), "--context")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := job()
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	m := newTUIModel(tuiConfig{rootCtx: t.Context(), sess: c.sess, learner: c, rootDir: root, learnSkillsDir: dir, learnedCasesDir: cases, skillCatalog: c.catalog, basePrompt: "steady prefix"})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 38})
+	m = updated.(tuiModel)
+	key := func(s string) {
+		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)})
+		m = updated.(tuiModel)
+	}
+	updated, _ = m.Update(tuiLearnDone{prop: r.prop})
+	m = updated.(tuiModel)
+	key("y")
+	count := len(p.requests)
+	run := func(args string) {
+		t.Helper()
+		cmd := m.startLearn(args)
+		if cmd == nil {
+			t.Fatalf("expected a preview for %s", args)
+		}
+		updated, _ = m.Update(cmd().(tea.BatchMsg)[0]())
+		m = updated.(tuiModel)
+		if m.state != stateLearnConfirm {
+			t.Fatal("no confirmation", args)
+		}
+	}
+	run("--disable job-trace")
+	key("n")
+	if len(c.catalog.List()) != 1 {
+		t.Fatal("cancelled disable")
+	}
+	run("--disable job-trace")
+	key("y")
+	if len(c.catalog.List()) != 0 {
+		t.Fatal("stale index after disable")
+	}
+	run("--rollback job-trace v1")
+	key("y")
+	if len(c.catalog.List()) != 1 {
+		t.Fatal("missing index after rollback")
+	}
+	if cmd := m.startLearn("--history job-trace"); cmd != nil || !strings.Contains(m.blocks[len(m.blocks)-1].text, "v3") {
+		t.Fatal("history not shown")
+	}
+	for _, arg := range []string{"--history", "--disable job-trace 2", "--rollback job-trace", "--rollback job-trace 0", "--history job-trace -1"} {
+		if _, _, err := c.command(t.Context(), arg, dir, cases); err == nil {
+			t.Fatal("accepted invalid command", arg)
+		}
+	}
+	c.ready = &learn.Proposal{Action: "merge", SkillName: "job-trace", Blocked: "insufficient evidence"}
+	updated, _ = m.Update(tuiLearnDone{prop: c.ready})
+	if updated.(tuiModel).pendingLearn != nil || updated.(tuiModel).state != stateIdle {
+		t.Fatal("blocked changes offered for approval")
+	}
+	if len(p.requests) != count {
+		t.Fatal("local operations called provider")
+	}
+	if _, err := c.sess.RunTurn(t.Context(), "after restore"); err != nil {
+		t.Fatal(err)
+	}
+	msgs := p.requests[count].Messages
+	notice := msgs[len(msgs)-2].Content
+	if strings.Count(notice, "job-trace:") != 1 || strings.Contains(notice, "disabled") {
+		t.Fatal("conflicting index updates", notice)
+	}
+}

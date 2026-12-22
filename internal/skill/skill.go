@@ -124,7 +124,7 @@ func Discover(rootDir string, dirs ...string) ([]Skill, error) {
 			if err != nil {
 				continue // 非技能目录直接跳过
 			}
-			name, desc, topic, ok := parseFrontmatter(string(raw))
+			name, desc, topic, ok := ParseFrontmatter(string(raw))
 			if !ok {
 				continue
 			}
@@ -171,9 +171,9 @@ func FormatPromptSection(skills []Skill) string {
 	return b.String()
 }
 
-// parseFrontmatter 提取 Markdown 顶部的 YAML frontmatter（--- ... ---）中的 name、description 与可选 topic。
+// ParseFrontmatter 提取 Markdown 顶部的 YAML frontmatter（--- ... ---）中的 name、description 与可选 topic。
 // 支持单行标量以及多行 folded/literal 块（> / >- / | / |-）。
-func parseFrontmatter(content string) (name, description, topic string, ok bool) {
+func ParseFrontmatter(content string) (name, description, topic string, ok bool) {
 	trimmed := strings.TrimPrefix(content, "\ufeff")
 	if !strings.HasPrefix(trimmed, "---\n") && !strings.HasPrefix(trimmed, "---\r\n") {
 		return "", "", "", false

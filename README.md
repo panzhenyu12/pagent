@@ -87,6 +87,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 交互终端默认会在多步调查、工具报错后恢复或压缩前有证据时自动发起复盘，会产生额外模型费用。输入 `/learn --review` 审阅现有提案，确认后才会写入个人 Skill。`/learn --dismiss` 取消或丢弃提案。用 `pagent -auto-learn=false` 只保留手动学习。详见 [M3g 会话学习](docs/M3g.md)。
 
+已有 Skill 会按条修订。审阅时可核对原文、证据和适用范围。冲突未解决时保留旧版本。用 `/learn --history 名称` 查版本，`/learn --rollback 名称 v1` 恢复，`/learn --disable 名称` 停用个人版本。详见 [M3h 增量合并与回滚](docs/M3h.md)。
+
 #### 可选的自我纠错
 
 用 `pagent -review-on-demand` 在本轮仍有证据缺口时复核一次。它检查搜索截断后未覆盖的范围、验证请求中未读的资料，以及没有相应命令结果支持的测试或构建成功声明。分段读齐或明确只要前几条时可以跳过范围检查。证据齐全仍可能推算出错。该功能默认关闭，开启后会等最终答复再展示正文。
