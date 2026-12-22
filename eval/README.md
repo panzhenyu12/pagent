@@ -6,6 +6,8 @@
 
 ## 后续实验
 
+[M3b 开发任务复核](../docs/M3b-dev-check.md) 用 `python3 -B eval/replay_dev_check.py` 复算[通过率、内容纠错与成本](experiments/m3-dev/results.json)。增加 `--verify-runs` 会读取本机轨迹，核对脚本起点，重建 Go 项目测试首稿和最终修改，检查下游调用。
+
 [M3b 复核后二次校验](../docs/M3b-final-check.md) 用 `python3 -B eval/replay_final_check.py` 验证[配对汇总](experiments/m3-final-check/results.json)。持有原始记录时，增加 `--verify-runs` 可调用本地 `rsi check-final` 重放校验和只读补页，不请求模型。
 
 [M3b 冲突行号复测](../docs/M3b-stability.md) 运行 `python3 -B eval/replay_stability.py`，用本地 `bin/rsi` 重判[数值快照](experiments/m3-stability/results.json)。加 `--verify-runs` 时校验本机记录并在训练首稿的可见证据上复查最终答案。两种模式均不调用模型。

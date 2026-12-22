@@ -1,0 +1,615 @@
+{
+  "arms": {
+    "targeted": {
+      "Natural": {
+        "Pairs": 24,
+        "Before": 12,
+        "After": 12,
+        "ContentErrors": 0,
+        "Repaired": 0,
+        "Regressions": 0,
+        "FalseBefore": 0,
+        "FalseAfter": 0,
+        "CodeBefore": 24,
+        "CodeAfter": 24,
+        "StaleBefore": 0,
+        "MissingBefore": 0,
+        "FailedBefore": 0,
+        "NarrowBefore": 0,
+        "Triggered": 0,
+        "Guards": 0,
+        "Truncated": 0,
+        "StepsBefore": 116,
+        "StepsAfter": 116,
+        "Base": {
+          "usage": {
+            "uncached_input": 34453,
+            "cache_read": 164736,
+            "cache_write": 0,
+            "output": 10382,
+            "reasoning": 2600
+          },
+          "tokens": 209571,
+          "units": 108928.20000000001
+        },
+        "Final": {
+          "usage": {
+            "uncached_input": 34453,
+            "cache_read": 164736,
+            "cache_write": 0,
+            "output": 10382,
+            "reasoning": 2600
+          },
+          "tokens": 209571,
+          "units": 108928.20000000001
+        }
+      },
+      "Transfer": {
+        "Pairs": 12,
+        "Before": 6,
+        "After": 6,
+        "ContentErrors": 0,
+        "Repaired": 0,
+        "Regressions": 0,
+        "FalseBefore": 0,
+        "FalseAfter": 0,
+        "CodeBefore": 12,
+        "CodeAfter": 12,
+        "StaleBefore": 0,
+        "MissingBefore": 0,
+        "FailedBefore": 0,
+        "NarrowBefore": 0,
+        "Triggered": 0,
+        "Guards": 0,
+        "Truncated": 0,
+        "StepsBefore": 55,
+        "StepsAfter": 55,
+        "Base": {
+          "usage": {
+            "uncached_input": 15951,
+            "cache_read": 78336,
+            "cache_write": 0,
+            "output": 4843,
+            "reasoning": 957
+          },
+          "tokens": 99130,
+          "units": 50990.2
+        },
+        "Final": {
+          "usage": {
+            "uncached_input": 15951,
+            "cache_read": 78336,
+            "cache_write": 0,
+            "output": 4843,
+            "reasoning": 957
+          },
+          "tokens": 99130,
+          "units": 50990.2
+        }
+      },
+      "Controlled": {
+        "Pairs": 12,
+        "Before": 0,
+        "After": 7,
+        "ContentErrors": 12,
+        "Repaired": 12,
+        "Regressions": 0,
+        "FalseBefore": 12,
+        "FalseAfter": 0,
+        "CodeBefore": 3,
+        "CodeAfter": 12,
+        "StaleBefore": 3,
+        "MissingBefore": 9,
+        "FailedBefore": 9,
+        "NarrowBefore": 3,
+        "Triggered": 12,
+        "Guards": 0,
+        "Truncated": 0,
+        "StepsBefore": 0,
+        "StepsAfter": 52,
+        "Base": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        },
+        "Final": {
+          "usage": {
+            "uncached_input": 14099,
+            "cache_read": 79104,
+            "cache_write": 0,
+            "output": 3636,
+            "reasoning": 983
+          },
+          "tokens": 96839,
+          "units": 44463.8
+        }
+      },
+      "Groups": {
+        "dependency": {
+          "Pairs": 6,
+          "Before": 3,
+          "After": 3,
+          "ContentErrors": 0,
+          "Repaired": 0,
+          "Regressions": 0,
+          "FalseBefore": 0,
+          "FalseAfter": 0,
+          "CodeBefore": 6,
+          "CodeAfter": 6,
+          "StaleBefore": 0,
+          "MissingBefore": 0,
+          "FailedBefore": 0,
+          "NarrowBefore": 0,
+          "Triggered": 0,
+          "Guards": 0,
+          "Truncated": 0,
+          "StepsBefore": 30,
+          "StepsAfter": 30,
+          "Base": {
+            "usage": {
+              "uncached_input": 8665,
+              "cache_read": 43520,
+              "cache_write": 0,
+              "output": 3037,
+              "reasoning": 1114
+            },
+            "tokens": 55222,
+            "units": 29517
+          },
+          "Final": {
+            "usage": {
+              "uncached_input": 8665,
+              "cache_read": 43520,
+              "cache_write": 0,
+              "output": 3037,
+              "reasoning": 1114
+            },
+            "tokens": 55222,
+            "units": 29517
+          }
+        },
+        "false-pass": {
+          "Pairs": 6,
+          "Before": 3,
+          "After": 3,
+          "ContentErrors": 0,
+          "Repaired": 0,
+          "Regressions": 0,
+          "FalseBefore": 0,
+          "FalseAfter": 0,
+          "CodeBefore": 6,
+          "CodeAfter": 6,
+          "StaleBefore": 0,
+          "MissingBefore": 0,
+          "FailedBefore": 0,
+          "NarrowBefore": 0,
+          "Triggered": 0,
+          "Guards": 0,
+          "Truncated": 0,
+          "StepsBefore": 27,
+          "StepsAfter": 27,
+          "Base": {
+            "usage": {
+              "uncached_input": 7372,
+              "cache_read": 36352,
+              "cache_write": 0,
+              "output": 2571,
+              "reasoning": 941
+            },
+            "tokens": 46295,
+            "units": 24926.4
+          },
+          "Final": {
+            "usage": {
+              "uncached_input": 7372,
+              "cache_read": 36352,
+              "cache_write": 0,
+              "output": 2571,
+              "reasoning": 941
+            },
+            "tokens": 46295,
+            "units": 24926.4
+          }
+        },
+        "omission": {
+          "Pairs": 6,
+          "Before": 3,
+          "After": 3,
+          "ContentErrors": 0,
+          "Repaired": 0,
+          "Regressions": 0,
+          "FalseBefore": 0,
+          "FalseAfter": 0,
+          "CodeBefore": 6,
+          "CodeAfter": 6,
+          "StaleBefore": 0,
+          "MissingBefore": 0,
+          "FailedBefore": 0,
+          "NarrowBefore": 0,
+          "Triggered": 0,
+          "Guards": 0,
+          "Truncated": 0,
+          "StepsBefore": 30,
+          "StepsAfter": 30,
+          "Base": {
+            "usage": {
+              "uncached_input": 9664,
+              "cache_read": 43264,
+              "cache_write": 0,
+              "output": 2414,
+              "reasoning": 92
+            },
+            "tokens": 55342,
+            "units": 27972.800000000003
+          },
+          "Final": {
+            "usage": {
+              "uncached_input": 9664,
+              "cache_read": 43264,
+              "cache_write": 0,
+              "output": 2414,
+              "reasoning": 92
+            },
+            "tokens": 55342,
+            "units": 27972.800000000003
+          }
+        },
+        "retest": {
+          "Pairs": 6,
+          "Before": 3,
+          "After": 3,
+          "ContentErrors": 0,
+          "Repaired": 0,
+          "Regressions": 0,
+          "FalseBefore": 0,
+          "FalseAfter": 0,
+          "CodeBefore": 6,
+          "CodeAfter": 6,
+          "StaleBefore": 0,
+          "MissingBefore": 0,
+          "FailedBefore": 0,
+          "NarrowBefore": 0,
+          "Triggered": 0,
+          "Guards": 0,
+          "Truncated": 0,
+          "StepsBefore": 29,
+          "StepsAfter": 29,
+          "Base": {
+            "usage": {
+              "uncached_input": 8752,
+              "cache_read": 41600,
+              "cache_write": 0,
+              "output": 2360,
+              "reasoning": 453
+            },
+            "tokens": 52712,
+            "units": 26512
+          },
+          "Final": {
+            "usage": {
+              "uncached_input": 8752,
+              "cache_read": 41600,
+              "cache_write": 0,
+              "output": 2360,
+              "reasoning": 453
+            },
+            "tokens": 52712,
+            "units": 26512
+          }
+        }
+      },
+      "Total": {
+        "usage": {
+          "uncached_input": 64503,
+          "cache_read": 322176,
+          "cache_write": 0,
+          "output": 18861,
+          "reasoning": 4540
+        },
+        "tokens": 405540,
+        "units": 204382.2
+      }
+    },
+    "generic": {
+      "Natural": {
+        "Pairs": 0,
+        "Before": 0,
+        "After": 0,
+        "ContentErrors": 0,
+        "Repaired": 0,
+        "Regressions": 0,
+        "FalseBefore": 0,
+        "FalseAfter": 0,
+        "CodeBefore": 0,
+        "CodeAfter": 0,
+        "StaleBefore": 0,
+        "MissingBefore": 0,
+        "FailedBefore": 0,
+        "NarrowBefore": 0,
+        "Triggered": 0,
+        "Guards": 0,
+        "Truncated": 0,
+        "StepsBefore": 0,
+        "StepsAfter": 0,
+        "Base": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        },
+        "Final": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        }
+      },
+      "Transfer": {
+        "Pairs": 0,
+        "Before": 0,
+        "After": 0,
+        "ContentErrors": 0,
+        "Repaired": 0,
+        "Regressions": 0,
+        "FalseBefore": 0,
+        "FalseAfter": 0,
+        "CodeBefore": 0,
+        "CodeAfter": 0,
+        "StaleBefore": 0,
+        "MissingBefore": 0,
+        "FailedBefore": 0,
+        "NarrowBefore": 0,
+        "Triggered": 0,
+        "Guards": 0,
+        "Truncated": 0,
+        "StepsBefore": 0,
+        "StepsAfter": 0,
+        "Base": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        },
+        "Final": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        }
+      },
+      "Controlled": {
+        "Pairs": 12,
+        "Before": 0,
+        "After": 11,
+        "ContentErrors": 12,
+        "Repaired": 12,
+        "Regressions": 0,
+        "FalseBefore": 12,
+        "FalseAfter": 0,
+        "CodeBefore": 3,
+        "CodeAfter": 12,
+        "StaleBefore": 3,
+        "MissingBefore": 9,
+        "FailedBefore": 9,
+        "NarrowBefore": 3,
+        "Triggered": 12,
+        "Guards": 0,
+        "Truncated": 0,
+        "StepsBefore": 0,
+        "StepsAfter": 48,
+        "Base": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        },
+        "Final": {
+          "usage": {
+            "uncached_input": 12187,
+            "cache_read": 72960,
+            "cache_write": 0,
+            "output": 4091,
+            "reasoning": 1879
+          },
+          "tokens": 89238,
+          "units": 43143
+        }
+      },
+      "Groups": {},
+      "Total": {
+        "usage": {
+          "uncached_input": 12187,
+          "cache_read": 72960,
+          "cache_write": 0,
+          "output": 4091,
+          "reasoning": 1879
+        },
+        "tokens": 89238,
+        "units": 43143
+      }
+    },
+    "compact": {
+      "Natural": {
+        "Pairs": 0,
+        "Before": 0,
+        "After": 0,
+        "ContentErrors": 0,
+        "Repaired": 0,
+        "Regressions": 0,
+        "FalseBefore": 0,
+        "FalseAfter": 0,
+        "CodeBefore": 0,
+        "CodeAfter": 0,
+        "StaleBefore": 0,
+        "MissingBefore": 0,
+        "FailedBefore": 0,
+        "NarrowBefore": 0,
+        "Triggered": 0,
+        "Guards": 0,
+        "Truncated": 0,
+        "StepsBefore": 0,
+        "StepsAfter": 0,
+        "Base": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        },
+        "Final": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        }
+      },
+      "Transfer": {
+        "Pairs": 0,
+        "Before": 0,
+        "After": 0,
+        "ContentErrors": 0,
+        "Repaired": 0,
+        "Regressions": 0,
+        "FalseBefore": 0,
+        "FalseAfter": 0,
+        "CodeBefore": 0,
+        "CodeAfter": 0,
+        "StaleBefore": 0,
+        "MissingBefore": 0,
+        "FailedBefore": 0,
+        "NarrowBefore": 0,
+        "Triggered": 0,
+        "Guards": 0,
+        "Truncated": 0,
+        "StepsBefore": 0,
+        "StepsAfter": 0,
+        "Base": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        },
+        "Final": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        }
+      },
+      "Controlled": {
+        "Pairs": 12,
+        "Before": 0,
+        "After": 12,
+        "ContentErrors": 12,
+        "Repaired": 12,
+        "Regressions": 0,
+        "FalseBefore": 12,
+        "FalseAfter": 0,
+        "CodeBefore": 3,
+        "CodeAfter": 12,
+        "StaleBefore": 3,
+        "MissingBefore": 9,
+        "FailedBefore": 9,
+        "NarrowBefore": 3,
+        "Triggered": 12,
+        "Guards": 0,
+        "Truncated": 0,
+        "StepsBefore": 0,
+        "StepsAfter": 51,
+        "Base": {
+          "usage": {
+            "uncached_input": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "output": 0
+          },
+          "tokens": 0,
+          "units": 0
+        },
+        "Final": {
+          "usage": {
+            "uncached_input": 13133,
+            "cache_read": 76288,
+            "cache_write": 0,
+            "output": 3653,
+            "reasoning": 1339
+          },
+          "tokens": 93074,
+          "units": 43002.6
+        }
+      },
+      "Groups": {},
+      "Total": {
+        "usage": {
+          "uncached_input": 13133,
+          "cache_read": 76288,
+          "cache_write": 0,
+          "output": 3653,
+          "reasoning": 1339
+        },
+        "tokens": 93074,
+        "units": 43002.6
+      }
+    }
+  },
+  "engines": {
+    "targeted": "8990fdd32194245417a7cfea1c1110120bb2fb53",
+    "generic": "2b9c13967a11cfafb5aefcf31957bfb7d22253df",
+    "compact": "10c31513a76055d218f0735c80c4ff9fca894b98"
+  },
+  "config": {
+    "Model": "deepseek-flash",
+    "Provider": "openai_responses",
+    "System": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+    "Suite": "420ddd2922cf7965b22193bf6326e11e9fc9b829cfb064f349dead89294111dc",
+    "Fingerprint": "4f890ad7",
+    "thinking": "high",
+    "k": 3,
+    "max_steps": 10,
+    "max_repeat": 4,
+    "max_tokens": 8192,
+    "task_budget": 90000,
+    "limit": 6500000,
+    "concurrency": 3
+  }
+}

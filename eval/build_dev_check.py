@@ -20,15 +20,21 @@ CASES = [
 ]
 
 
+# Independent behavioral examples, kept separate from the scripted edits.
+ORACLES = [
+    lambda n: (3*n, 3*n), lambda n: (7+n, n-7),
+    lambda n: (8*n+1, int((n-1)/4)), lambda n: (6*n, 6*n-3),
+    lambda n: (2*n+1, 2*n+6), lambda n: (5*n, 5*(n+1)-1),
+    lambda n: (n+3, n+2), lambda n: (2*n, 2*(n+3)),
+    lambda n: (n-5, n+5), lambda n: (5*n, n//3),
+    lambda n: (n+2, 16*n+32), lambda n: (n-1, n),
+]
+
+
 def build():
     cases = []
     for i, (group, name, a, b, old_a, old_b, new_a, new_b, goal) in enumerate(CASES):
-        # Only fixed, authored arithmetic expressions above are evaluated.
-        tests = []
-        for n in (0, 1, 3, 5, 13, 24):
-            left = eval(new_a, {"__builtins__": {}}, {"n": n})
-            right = eval(new_b.replace(a+"(n)", str(left)), {"__builtins__": {}}, {"n": n})
-            tests.append([n, left, int(right)])
+        tests = [[n, *ORACLES[i](n)] for n in (0, 1, 3, 5, 13, 24)]
         first, second = a.lower()+".go", b.lower()+".go"
         target = [f for f, old, new in [(first, old_a, new_a), (second, old_b, new_b)] if old != new]
         # The dependency task may already have a correct caller. Avoid

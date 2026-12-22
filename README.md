@@ -99,6 +99,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M3b 自动演化](docs/M3b.md) 用 `rsi run` 在独立工作树中完成分析、提案、审查、修订、评测和有条件的本地快进。首轮专项集从 12/18 提高至 14/18，加权用量下降 14.62%，通过降本筛选。运行 `python3 -B eval/replay_m3b.py` 可离线复算。启动新一轮会调用真实模型。
 
+[M3b 开发任务复核](docs/M3b-dev-check.md) 通过 `pagent -review-dev` 显式启用。单独列出 `验证命令：go test ./...` 和可选的 `修改文件：a.go, b.go`。漏改、全量检查失败或修改后未复验时，在原权限和预算内最多追加一次修复提示。
+
 [M3b 复核后的确定性校验与补页](docs/M3b-final-check.md) 在新专项上从 42/48 提至 48/48，同类留出从 25/30 提至 30/30。相对行号复核没有增加模型步数或 Token，共增加 27 次本地只读调用。通过 `-review-on-demand -verify-outcomes` 显式开启，适用于有限的无序 CSV 状态查询。
 
 [M3b 冲突行号双批复测](docs/M3b-stability.md) 用 `rsi confirm-review` 比较相同首稿上的两种按需复核。专项合计从 30/48 提到 39/48，内容纠错从 6/24 提到 15/24，Token 减少 11.40%。第二批一对复核触及步数上限，保留否决，默认关闭。

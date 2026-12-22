@@ -73,3 +73,5 @@ bin/rsi confirm-review -located-only -name fresh-final -config rsi.json \
   -rules eval/experiments/m3-outcomes/located.json -train final-check -audit final-audit
 bin/rsi check-final -name fresh-final
 ```
+
+后续[开发任务复核](M3b-dev-check.md)检查成功声明是否有最后一次修改后的全量测试支持。
