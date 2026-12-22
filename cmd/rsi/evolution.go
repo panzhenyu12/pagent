@@ -136,6 +136,7 @@ func runSelfReview(ctx context.Context, args []string, out, progress io.Writer) 
 	fs.SetOutput(progress)
 	config := fs.String("config", "rsi.json", "experiment profile")
 	rules := fs.String("rules", "", "review checks JSON with a generic control first")
+	source := fs.String("omit-from", "", "controlled diagnostic only: reuse one correct draft batch with one list item omitted per answer")
 	splits := fs.String("splits", "", "comma-separated read-only diagnostic suites under eval/")
 	dir := fs.String("out", "", "dedicated output directory")
 	if err := fs.Parse(args); err != nil {
@@ -151,7 +152,7 @@ func runSelfReview(ctx context.Context, args []string, out, progress io.Writer) 
 	if err = resolveExecution(&o); err != nil {
 		return err
 	}
-	result, err := rsi.RunSelfReview(ctx, o, *rules, strings.Split(*splits, ","), *dir, progress)
+	result, err := rsi.RunSelfReview(ctx, o, *rules, strings.Split(*splits, ","), *dir, *source, progress)
 	if err != nil {
 		return err
 	}

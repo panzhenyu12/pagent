@@ -12,3 +12,11 @@
 go build -o ./bin/rsi ./cmd/rsi
 ./bin/rsi self-review -config rsi.json -rules eval/experiments/m3b-first/r08/rules.json -splits dev-review,dev-transfer -out runs/m3b-first/stability/r08
 ```
+
+## 补充诊断
+
+看到前两批自然首稿仅错一份后追加此项，单独报告，不参与筛选。第一批十二份首稿全部正确。固定取整批，每份逗号列表删除下标为长度整除二的一项，清除末条回复的提供商元数据，保留先前的工具证据。要求删后全部判错。四组收到相同的缺项答案，提示不透露有错、漏项位置或正确答案。只跑一遍，只计复核新增用量。原始记录不变。该测试只衡量找回漏项的能力。
+
+```sh
+./bin/rsi self-review -config rsi.json -rules eval/experiments/m3b-first/r08/rules.json -splits dev-review,dev-transfer -omit-from runs/m3b-first/stability/r08/b01-p00 -out runs/m3b-first/stability/r08-omission
+```

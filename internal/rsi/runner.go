@@ -314,7 +314,7 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 		}
 		for _, def := range defs {
 			if cfg.reviews != nil {
-				def = stableRead(def, workDir)
+				def = stableRead(def, workDir, cfg.reviews[j.task.ID])
 			}
 			if regErr := reg.RegisterWithGuard(def, artifacts, ogCfg); regErr != nil {
 				res.Error = fmt.Sprintf("register tool %q: %v", def.Name, regErr)

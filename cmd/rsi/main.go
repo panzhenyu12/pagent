@@ -101,12 +101,13 @@ func runAnalyze(args []string, w io.Writer) error {
 	fs := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	piDir := fs.String("pi-dir", "", "explicit Pi JSONL directory (separate, aggregate-only report)")
 	root := fs.String("root", ".", "workspace whose automatic sessions to analyze")
+	all := fs.Bool("all-workspaces", false, "aggregate automatic pagent logs across local workspaces")
 	in := fs.String("in", "", "single session JSONL instead of workspace sessions")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
-		return fmt.Errorf("usage: rsi analyze [-root workspace | -in session.jsonl | -pi-dir dir]")
+		return fmt.Errorf("usage: rsi analyze [-root workspace | -all-workspaces | -in session.jsonl | -pi-dir dir]")
 	}
 	if fs.NFlag() > 1 {
 		return fmt.Errorf("choose one session source")
@@ -135,12 +136,21 @@ func runAnalyze(args []string, w io.Writer) error {
 		if err != nil {
 			return err
 		}
-		logs, err := agent.ListSessions(dir)
-		if err != nil {
-			return err
+		dirs := []string{dir}
+		if *all {
+			dirs, err = agent.WorkspaceSessionDirs()
+			if err != nil {
+				return err
+			}
 		}
-		for _, log := range logs {
-			paths = append(paths, filepath.Join(dir, log.ID+".jsonl"))
+		for _, folder := range dirs {
+			logs, err := agent.ListSessions(folder)
+			if err != nil {
+				return err
+			}
+			for _, log := range logs {
+				paths = append(paths, filepath.Join(folder, log.ID+".jsonl"))
+			}
 		}
 	}
 	var stats agent.TraceStats

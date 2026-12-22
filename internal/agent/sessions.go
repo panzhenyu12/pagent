@@ -38,6 +38,31 @@ type SavedSession struct {
 	Bytes    int64
 }
 
+// WorkspaceSessionDirs enumerates only automatic workspaces. Never recurse
+// into artifact stores, trial traces or symlinked workspace directories.
+func WorkspaceSessionDirs() ([]string, error) {
+	dir, err := SessionsDir(".")
+	if err != nil {
+		return nil, err
+	}
+	root := filepath.Dir(dir)
+	entries, err := os.ReadDir(root)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	valid := regexp.MustCompile(`^[0-9a-f]{32}$`)
+	var dirs []string
+	for _, e := range entries {
+		if e.IsDir() && valid.MatchString(e.Name()) {
+			dirs = append(dirs, filepath.Join(root, e.Name()))
+		}
+	}
+	return dirs, nil
+}
+
 func ArtifactDir(path string) string {
 	return strings.TrimSuffix(path, filepath.Ext(path)) + ".artifacts"
 }

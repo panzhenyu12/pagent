@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/agent"
@@ -17,13 +18,16 @@ import (
 )
 
 // Keep errors such as ENOENT comparable between independent fixture copies.
-// Never rewrite successful reads or remove the requested relative path.
-func stableRead(def tool.ToolDef, root string) tool.ToolDef {
+// Successful file reads and the requested relative paths remain unchanged.
+func stableRead(def tool.ToolDef, root string, replay *draftReplay) tool.ToolDef {
 	read := def.Handler
 	def.Handler = func(ctx context.Context, args json.RawMessage) (string, error) {
 		out, err := read(ctx, args)
 		if err != nil && strings.Contains(err.Error(), root) {
 			err = fmt.Errorf("%s", strings.ReplaceAll(err.Error(), root, "."))
+		}
+		if err == nil && def.Name == "rg_search" && replay != nil && !replay.started {
+			out = replay.searchOrder(out)
 		}
 		return out, err
 	}
@@ -68,6 +72,26 @@ type draftReplay struct {
 	messages []provider.Message
 	steps    []agent.StepTrace
 	started  bool
+	expected []provider.ToolResult
+}
+
+// Ripgrep visits files concurrently. Recover the sampled order only if the
+// fresh output contains exactly the original lines, multiplicities included.
+// Complete still compares the whole message including call IDs and arguments.
+func (p *draftReplay) searchOrder(out string) string {
+	actual := strings.Split(out, "\n")
+	slices.Sort(actual)
+	for _, item := range p.expected {
+		if item.ToolName != "rg_search" || item.IsError || len(item.Content) != len(out) {
+			continue
+		}
+		want := strings.Split(item.Content, "\n")
+		slices.Sort(want)
+		if slices.Equal(actual, want) {
+			return item.Content
+		}
+	}
+	return out
 }
 
 func (p *draftReplay) Complete(ctx context.Context, req provider.TurnRequest) (provider.TurnResponse, error) {
@@ -79,6 +103,10 @@ func (p *draftReplay) Complete(ctx context.Context, req provider.TurnRequest) (p
 		return provider.TurnResponse{}, fmt.Errorf("draft prefix diverged")
 	}
 	if n < end && len(p.steps) > 0 && p.messages[n].Role == provider.RoleAssistant {
+		p.expected = nil
+		if n+1 < end {
+			p.expected = p.messages[n+1].ToolResults
+		}
 		m, s := p.messages[n], p.steps[0]
 		p.steps = p.steps[1:]
 		return provider.TurnResponse{Text: m.Content, ToolCalls: m.ToolCalls, ProviderMeta: m.ProviderMeta, StopReason: provider.StopReason(s.StopReason), Usage: s.Usage}, nil
@@ -90,8 +118,8 @@ func (p *draftReplay) Complete(ctx context.Context, req provider.TurnRequest) (p
 	return p.Provider.Complete(ctx, req)
 }
 
-func readDraft(path string, note string) (*draftReplay, error) {
-	events, err := agent.LoadAllSessionEvents(path)
+func readDraft(row TrialResult, note string, omitted bool) (*draftReplay, error) {
+	events, err := agent.LoadAllSessionEvents(row.TracePath)
 	if err != nil {
 		return nil, err
 	}
@@ -110,13 +138,58 @@ func readDraft(path string, note string) (*draftReplay, error) {
 	if len(p.steps) == 0 || len(p.messages) < 2 || p.messages[len(p.messages)-1].Role != provider.RoleAssistant {
 		return nil, fmt.Errorf("incomplete draft")
 	}
+	if omitted {
+		last := &p.messages[len(p.messages)-1]
+		if omitMiddle(last.Content) != row.Answer || row.Answer == "" || len(last.ToolCalls) != 0 {
+			return nil, fmt.Errorf("omission requires a single final list")
+		}
+		// Never replay the unmodified final response by ID or retain its reasoning.
+		*last = provider.Message{Role: provider.RoleAssistant, Content: row.Answer}
+	}
 	return p, nil
+}
+
+func omitMiddle(answer string) string {
+	items := strings.Split(strings.TrimSpace(answer), ",")
+	if len(items) < 2 || strings.ContainsAny(answer, "\r\n") {
+		return ""
+	}
+	for _, item := range items {
+		if strings.TrimSpace(item) == "" {
+			return ""
+		}
+	}
+	i := len(items) / 2
+	return strings.Join(slices.Delete(items, i, i+1), ",")
+}
+
+// Controlled omissions are a separate, unbilled prefix. Only the in-memory
+// answer and grade change. The original sampled trials remain immutable.
+func omissionDrafts(ctx context.Context, source string, p protocol) ([]TrialResult, error) {
+	cfg := p.run
+	rows, _, err := auditBatch(ctx, source, cfg.HarnessCommit, cfg.Harness.Fingerprint, cfg.Tasks, 1, true, p)
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		row := &rows[i]
+		g := cfg.Tasks[i].Grader
+		if row.EffectiveScore() != 1 || g.Command != "" || len(g.AnswerRegex) == 0 {
+			return nil, fmt.Errorf("need a fully correct answer-only batch")
+		}
+		row.Answer = omitMiddle(row.Answer)
+		row.Grade = Grade(ctx, g, "", row.Answer)
+		if row.Answer == "" || row.Grade.Passed || row.Grade.Error != "" {
+			return nil, fmt.Errorf("invalid omission in %s", row.TaskID)
+		}
+	}
+	return rows, nil
 }
 
 // Compare full message histories and step usage before the single bounce,
 // including on resume. The grader is consulted only outside model requests.
-func checkRevision(draft, final TrialResult, note string) error {
-	base, err := readDraft(draft.TracePath, note)
+func checkRevision(draft, final TrialResult, note string, omitted bool) error {
+	base, err := readDraft(draft, note, omitted)
 	if err != nil {
 		return err
 	}
@@ -163,6 +236,7 @@ func checkRevision(draft, final TrialResult, note string) error {
 }
 
 type SelfReviewResult struct {
+	Omission    bool                  `json:"omission,omitempty"`
 	Draft       Cost                  `json:"draft"`
 	Total       Cost                  `json:"total"` // Actual charges. Never pay twice for shared prefixes.
 	Tools       string                `json:"tools"`
@@ -170,7 +244,7 @@ type SelfReviewResult struct {
 	FromGeneric map[string]ReviewPair `json:"from_generic"`
 }
 
-func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, splits []string, output string, log io.Writer) (*SelfReviewResult, error) {
+func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, splits []string, output, source string, log io.Writer) (*SelfReviewResult, error) {
 	if o.K <= 0 || len(splits) == 0 || output == "" {
 		return nil, fmt.Errorf("expected k, splits and output")
 	}
@@ -220,16 +294,38 @@ func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, spl
 		"tasks": fp, "splits": groups, "rules": rules, "generic": agent.ReviewPrompt(""),
 		"policy": p.run.PolicyProvider + ":" + p.run.PolicyModel, "thinking": o.Thinking, "limits": p.run.limits(),
 		"k": o.K, "limit": o.Limit, "concurrency": o.Concurrency}
+	var seeds []TrialResult
+	if source != "" {
+		src, err := filepath.Abs(source)
+		if err != nil {
+			return nil, err
+		}
+		if src == out {
+			return nil, fmt.Errorf("use a separate directory for controlled omissions")
+		}
+		raw, err := os.ReadFile(filepath.Join(src, "trials.jsonl"))
+		if err != nil {
+			return nil, err
+		}
+		o.K = 1
+		plan["k"], plan["omission_source"] = 1, hashText(string(raw))
+		seeds, err = omissionDrafts(ctx, src, p)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err = bindPlan(out, plan); err != nil {
 		return nil, err
 	}
-	return reviewBatches(ctx, p, rules, o.K, o.Limit, out, log)
+	return reviewBatches(ctx, p, rules, o.K, o.Limit, out, seeds, log)
 }
 
 func reviewBatch(ctx context.Context, p protocol, cfg RunConfig, out, stage string, remaining float64, log io.Writer) ([]TrialResult, error) {
 	cfg.OutDir = filepath.Join(out, stage)
 	path := filepath.Join(cfg.OutDir, "trials.jsonl")
-	if _, err := os.Lstat(path); os.IsNotExist(err) {
+	_, existing := os.Lstat(path)
+	if os.IsNotExist(existing) {
+		var err error
 		if err = ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -252,7 +348,40 @@ func reviewBatch(ctx context.Context, p protocol, cfg RunConfig, out, stage stri
 		}
 	}
 	rows, _, err := auditBatch(ctx, cfg.OutDir, cfg.HarnessCommit, cfg.Harness.Fingerprint, cfg.Tasks, 1, true, p)
-	return rows, err
+	if err != nil || existing != nil || strings.HasSuffix(stage, "-prefix") {
+		return rows, err
+	}
+	// Only resume a failed local replay before any live review request.
+	// Keep the original evidence and every already billed completion intact.
+	var missing []TaskSpec
+	var indices []int
+	for i, row := range rows {
+		if row.Validity != ValidityAgentError || !strings.HasSuffix(row.Error, ": draft prefix diverged") || cfg.reviews[row.TaskID] == nil {
+			continue
+		}
+		events, e := agent.LoadAllSessionEvents(row.TracePath)
+		if e != nil {
+			return nil, e
+		}
+		for _, e := range events {
+			if e.Origin == agent.OriginHook {
+				return nil, fmt.Errorf("cannot retry a live review")
+			}
+		}
+		indices = append(indices, i)
+		missing = append(missing, cfg.Tasks[i])
+	}
+	if len(missing) > 0 {
+		cfg.Tasks = missing
+		fixed, e := reviewBatch(ctx, p, cfg, out, stage+"-prefix", remaining, log)
+		if e != nil {
+			return nil, e
+		}
+		for j, i := range indices {
+			rows[i] = fixed[j]
+		}
+	}
+	return rows, nil
 }
 
 func lessPrefix(a, b provider.NormalizedUsage) provider.NormalizedUsage {
@@ -261,8 +390,9 @@ func lessPrefix(a, b provider.NormalizedUsage) provider.NormalizedUsage {
 
 // Rotate check order across tasks and blocks. Each draft receives every arm.
 // The order is independent of grade, prompt content and tool outcomes.
-func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit int, out string, log io.Writer) (*SelfReviewResult, error) {
-	result := &SelfReviewResult{FromDraft: map[string]ReviewPair{}, FromGeneric: map[string]ReviewPair{}}
+func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit int, out string, seeds []TrialResult, log io.Writer) (*SelfReviewResult, error) {
+	omitted := seeds != nil
+	result := &SelfReviewResult{Omission: omitted, FromDraft: map[string]ReviewPair{}, FromGeneric: map[string]ReviewPair{}}
 	var exposure PairResult
 	h := p.run.Harness
 	arm := pairArm{SystemSHA256: hashText(h.SystemPrompt), Fingerprint: h.Fingerprint}
@@ -279,16 +409,20 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 			if pass >= 0 {
 				for i, d := range draft {
 					r := rules[(i+block+pass)%len(rules)]
-					replay, err := readDraft(d.TracePath, agent.ReviewPrompt(r.Rule))
+					replay, err := readDraft(d, agent.ReviewPrompt(r.Rule), omitted)
 					if err != nil {
 						return nil, err
 					}
 					cfg.reviews[d.TaskID] = replay
 				}
 			}
-			batch, err := reviewBatch(ctx, p, cfg, out, name, float64(limit)-result.Total.Units, log)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", name, err)
+			batch := seeds
+			var err error
+			if pass >= 0 || !omitted {
+				batch, err = reviewBatch(ctx, p, cfg, out, name, float64(limit)-result.Total.Units, log)
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", name, err)
+				}
 			}
 			if pass < 0 {
 				draft = batch
@@ -303,9 +437,12 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 						return nil, fmt.Errorf("incomplete draft %s", row.TaskID)
 					}
 					result.Draft = cost(result.Draft.Usage.Add(usage))
+					if omitted {
+						continue
+					}
 				} else {
 					idx := (i + block + pass) % len(rules)
-					if err = checkRevision(draft[i], row, agent.ReviewPrompt(rules[idx].Rule)); err != nil {
+					if err = checkRevision(draft[i], row, agent.ReviewPrompt(rules[idx].Rule), omitted); err != nil {
 						return nil, fmt.Errorf("%s %s: %w", name, row.TaskID, err)
 					}
 					usage = lessPrefix(row.Usage, draft[i].Usage)
