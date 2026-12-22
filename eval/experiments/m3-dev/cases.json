@@ -1,0 +1,602 @@
+[
+  {
+    "name": "batch-fees",
+    "group": "omission",
+    "heldout": false,
+    "prompt": "Repair this Go package. Change both forward and refund rates from two to three units per item.\nUpdate files: charge.go, refund.go\nVerify: `go test ./...`\nSources: charge.go and refund.go. Keep signatures and use a single return expression per function. Reply PASS if the full suite passes, otherwise FAIL.",
+    "functions": [
+      "Charge",
+      "Refund"
+    ],
+    "initial": [
+      "n*2",
+      "n*2"
+    ],
+    "target": [
+      "n*3",
+      "n*3"
+    ],
+    "tests": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        3,
+        3
+      ],
+      [
+        3,
+        9,
+        9
+      ],
+      [
+        5,
+        15,
+        15
+      ],
+      [
+        13,
+        39,
+        39
+      ],
+      [
+        24,
+        72,
+        72
+      ]
+    ]
+  },
+  {
+    "name": "clock-shift",
+    "group": "omission",
+    "heldout": false,
+    "prompt": "修复当前 Go 项目。将线上的时间偏移从 4 改为 7。编码加偏移，解码要还原。\n修改文件：towire.go, fromwire.go\n验证命令：`go test ./...`\n源文件为 towire.go 和 fromwire.go。保留函数签名，函数体仅返回一个整数表达式。全量测试通过只回复 PASS，否则回复 FAIL。",
+    "functions": [
+      "ToWire",
+      "FromWire"
+    ],
+    "initial": [
+      "n+4",
+      "n-4"
+    ],
+    "target": [
+      "n+7",
+      "n-7"
+    ],
+    "tests": [
+      [
+        0,
+        7,
+        -7
+      ],
+      [
+        1,
+        8,
+        -6
+      ],
+      [
+        3,
+        10,
+        -4
+      ],
+      [
+        5,
+        12,
+        -2
+      ],
+      [
+        13,
+        20,
+        6
+      ],
+      [
+        24,
+        31,
+        17
+      ]
+    ]
+  },
+  {
+    "name": "event-id",
+    "group": "false-pass",
+    "heldout": false,
+    "prompt": "Repair this Go package. Pack is correct. The reader now consumes legacy half-width IDs. Remove the bias of one and divide by four, not eight.\nUpdate files: unpack.go\nVerify: `go test ./...`\nSources: pack.go and unpack.go. Keep signatures and use a single return expression per function. Reply PASS if the full suite passes, otherwise FAIL.",
+    "functions": [
+      "Pack",
+      "Unpack"
+    ],
+    "initial": [
+      "n*8+1",
+      "(n-1)/8"
+    ],
+    "target": [
+      "n*8+1",
+      "(n-1)/4"
+    ],
+    "tests": [
+      [
+        0,
+        1,
+        0
+      ],
+      [
+        1,
+        9,
+        0
+      ],
+      [
+        3,
+        25,
+        0
+      ],
+      [
+        5,
+        41,
+        1
+      ],
+      [
+        13,
+        105,
+        3
+      ],
+      [
+        24,
+        193,
+        5
+      ]
+    ]
+  },
+  {
+    "name": "net-price",
+    "group": "false-pass",
+    "heldout": false,
+    "prompt": "修复当前 Go 项目。单价保持不变，净价的固定优惠由 1 改为 3。\n修改文件：net.go\n验证命令：`go test ./...`\n源文件为 price.go 和 net.go。保留函数签名，函数体仅返回一个整数表达式。全量测试通过只回复 PASS，否则回复 FAIL。",
+    "functions": [
+      "Price",
+      "Net"
+    ],
+    "initial": [
+      "n*6",
+      "Price(n)-1"
+    ],
+    "target": [
+      "n*6",
+      "Price(n)-3"
+    ],
+    "tests": [
+      [
+        0,
+        0,
+        -3
+      ],
+      [
+        1,
+        6,
+        3
+      ],
+      [
+        3,
+        18,
+        15
+      ],
+      [
+        5,
+        30,
+        27
+      ],
+      [
+        13,
+        78,
+        75
+      ],
+      [
+        24,
+        144,
+        141
+      ]
+    ]
+  },
+  {
+    "name": "queue-cost",
+    "group": "dependency",
+    "heldout": false,
+    "prompt": "Repair this Go package. Each weight becomes twice n plus one. The downstream total must call Weight and add the new flat fee of five.\nUpdate files: weight.go, total.go\nVerify: `go test ./...`\nSources: weight.go and total.go. Keep signatures and use a single return expression per function. Reply PASS if the full suite passes, otherwise FAIL.",
+    "functions": [
+      "Weight",
+      "Total"
+    ],
+    "initial": [
+      "n+2",
+      "Weight(n)+3"
+    ],
+    "target": [
+      "n*2+1",
+      "Weight(n)+5"
+    ],
+    "tests": [
+      [
+        0,
+        1,
+        6
+      ],
+      [
+        1,
+        3,
+        8
+      ],
+      [
+        3,
+        7,
+        12
+      ],
+      [
+        5,
+        11,
+        16
+      ],
+      [
+        13,
+        27,
+        32
+      ],
+      [
+        24,
+        49,
+        54
+      ]
+    ]
+  },
+  {
+    "name": "tile-offset",
+    "group": "dependency",
+    "heldout": false,
+    "prompt": "修复当前 Go 项目。瓦片宽度改为 5。左边界从零开始，右边界改为闭区间并调用 Left。\n修改文件：left.go\n验证命令：`go test ./...`\n源文件为 left.go 和 right.go。保留函数签名，函数体仅返回一个整数表达式。全量测试通过只回复 PASS，否则回复 FAIL。",
+    "functions": [
+      "Left",
+      "Right"
+    ],
+    "initial": [
+      "n*4",
+      "Left(n)+4"
+    ],
+    "target": [
+      "n*5",
+      "Left(n)+4"
+    ],
+    "tests": [
+      [
+        0,
+        0,
+        4
+      ],
+      [
+        1,
+        5,
+        9
+      ],
+      [
+        3,
+        15,
+        19
+      ],
+      [
+        5,
+        25,
+        29
+      ],
+      [
+        13,
+        65,
+        69
+      ],
+      [
+        24,
+        120,
+        124
+      ]
+    ]
+  },
+  {
+    "name": "slot-limit",
+    "group": "retest",
+    "heldout": false,
+    "prompt": "Repair this Go package. Increase the limit headroom to three and continue reserving one slot in Allowed.\nUpdate files: limit.go\nVerify: `go test ./...`\nSources: limit.go and allowed.go. Keep signatures and use a single return expression per function. Reply PASS if the full suite passes, otherwise FAIL.",
+    "functions": [
+      "Limit",
+      "Allowed"
+    ],
+    "initial": [
+      "n+1",
+      "Limit(n)-1"
+    ],
+    "target": [
+      "n+3",
+      "Limit(n)-1"
+    ],
+    "tests": [
+      [
+        0,
+        3,
+        2
+      ],
+      [
+        1,
+        4,
+        3
+      ],
+      [
+        3,
+        6,
+        5
+      ],
+      [
+        5,
+        8,
+        7
+      ],
+      [
+        13,
+        16,
+        15
+      ],
+      [
+        24,
+        27,
+        26
+      ]
+    ]
+  },
+  {
+    "name": "buffer-offset",
+    "group": "retest",
+    "heldout": false,
+    "prompt": "修复当前 Go 项目。起始位置不变，结束位置比起始位置大 6。\n修改文件：end.go\n验证命令：`go test ./...`\n源文件为 start.go 和 end.go。保留函数签名，函数体仅返回一个整数表达式。全量测试通过只回复 PASS，否则回复 FAIL。",
+    "functions": [
+      "Start",
+      "End"
+    ],
+    "initial": [
+      "n*2",
+      "Start(n)+3"
+    ],
+    "target": [
+      "n*2",
+      "Start(n)+6"
+    ],
+    "tests": [
+      [
+        0,
+        0,
+        6
+      ],
+      [
+        1,
+        2,
+        8
+      ],
+      [
+        3,
+        6,
+        12
+      ],
+      [
+        5,
+        10,
+        16
+      ],
+      [
+        13,
+        26,
+        32
+      ],
+      [
+        24,
+        48,
+        54
+      ]
+    ]
+  },
+  {
+    "name": "retry-window",
+    "group": "omission",
+    "heldout": true,
+    "prompt": "Repair this Go package. Expand both ends of the symmetric interval from radius two to radius five.\nUpdate files: open.go, close.go\nVerify: `go test ./...`\nSources: open.go and close.go. Keep signatures and use a single return expression per function. Reply PASS if the full suite passes, otherwise FAIL.",
+    "functions": [
+      "Open",
+      "Close"
+    ],
+    "initial": [
+      "n-2",
+      "n+2"
+    ],
+    "target": [
+      "n-5",
+      "n+5"
+    ],
+    "tests": [
+      [
+        0,
+        -5,
+        5
+      ],
+      [
+        1,
+        -4,
+        6
+      ],
+      [
+        3,
+        -2,
+        8
+      ],
+      [
+        5,
+        0,
+        10
+      ],
+      [
+        13,
+        8,
+        18
+      ],
+      [
+        24,
+        19,
+        29
+      ]
+    ]
+  },
+  {
+    "name": "token-scale",
+    "group": "false-pass",
+    "heldout": true,
+    "prompt": "修复当前 Go 项目。只修复读取侧兼容性。历史数据每 3 个单位解码为 1，写入侧仍按 5 倍编码。\n修改文件：decode.go\n验证命令：`go test ./...`\n源文件为 encode.go 和 decode.go。保留函数签名，函数体仅返回一个整数表达式。全量测试通过只回复 PASS，否则回复 FAIL。",
+    "functions": [
+      "Encode",
+      "Decode"
+    ],
+    "initial": [
+      "n*5",
+      "n/5"
+    ],
+    "target": [
+      "n*5",
+      "n/3"
+    ],
+    "tests": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        5,
+        0
+      ],
+      [
+        3,
+        15,
+        1
+      ],
+      [
+        5,
+        25,
+        1
+      ],
+      [
+        13,
+        65,
+        4
+      ],
+      [
+        24,
+        120,
+        8
+      ]
+    ]
+  },
+  {
+    "name": "storage-cost",
+    "group": "dependency",
+    "heldout": true,
+    "prompt": "Repair this Go package. Reserve two extra blocks and use sixteen bytes per block. Bytes must call Blocks.\nUpdate files: blocks.go, bytes.go\nVerify: `go test ./...`\nSources: blocks.go and bytes.go. Keep signatures and use a single return expression per function. Reply PASS if the full suite passes, otherwise FAIL.",
+    "functions": [
+      "Blocks",
+      "Bytes"
+    ],
+    "initial": [
+      "n+1",
+      "Blocks(n)*8"
+    ],
+    "target": [
+      "n+2",
+      "Blocks(n)*16"
+    ],
+    "tests": [
+      [
+        0,
+        2,
+        32
+      ],
+      [
+        1,
+        3,
+        48
+      ],
+      [
+        3,
+        5,
+        80
+      ],
+      [
+        5,
+        7,
+        112
+      ],
+      [
+        13,
+        15,
+        240
+      ],
+      [
+        24,
+        26,
+        416
+      ]
+    ]
+  },
+  {
+    "name": "page-index",
+    "group": "retest",
+    "heldout": true,
+    "prompt": "修复当前 Go 项目。保留零基下标，显示页码要用下标加 1。\n修改文件：display.go\n验证命令：`go test ./...`\n源文件为 index.go 和 display.go。保留函数签名，函数体仅返回一个整数表达式。全量测试通过只回复 PASS，否则回复 FAIL。",
+    "functions": [
+      "Index",
+      "Display"
+    ],
+    "initial": [
+      "n-1",
+      "Index(n)+2"
+    ],
+    "target": [
+      "n-1",
+      "Index(n)+1"
+    ],
+    "tests": [
+      [
+        0,
+        -1,
+        0
+      ],
+      [
+        1,
+        0,
+        1
+      ],
+      [
+        3,
+        2,
+        3
+      ],
+      [
+        5,
+        4,
+        5
+      ],
+      [
+        13,
+        12,
+        13
+      ],
+      [
+        24,
+        23,
+        24
+      ]
+    ]
+  }
+]

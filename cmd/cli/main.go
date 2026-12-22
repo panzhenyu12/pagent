@@ -26,6 +26,7 @@ import (
 
 func main() {
 	var (
+		reviewDev    = flag.Bool("review-dev", false, "one development recheck for explicit Verify: commands, keeping the existing approval policy")
 		verifyCSV    = flag.Bool("verify-outcomes", false, "check unordered CSV results locally and fill bounded page gaps (requires on-demand review)")
 		journal      = flag.String("experience", "", "trusted local journal with a confirmed active conflict check")
 		selfReview   = flag.Bool("self-review", false, "review the draft once with read-only tools before showing the answer (uses model)")
@@ -80,6 +81,10 @@ func main() {
 			conflictGate = "filtered"
 		}
 		*onDemand = true
+	}
+	if *reviewDev && (*selfReview || *onDemand) {
+		fmt.Fprintln(os.Stderr, "-review-dev cannot be combined with another review")
+		os.Exit(2)
 	}
 	if *verifyCSV {
 		if !*onDemand || (*journal != "" && (conflictGate != "outcome-pages" || !strings.Contains(*reviewRule, agent.OutcomeEvidence))) {
@@ -305,21 +310,25 @@ func main() {
 		// Both frontends render the final TurnResult when there are no deltas.
 		onDelta = nil
 	}
+	if *reviewDev {
+		onDelta = nil
+	}
 	sess, err := agent.NewSession(agent.SessionConfig{
-		VerifyOutcomes:   *verifyCSV,
-		SelfReviewPrompt: reviewPrompt,
-		ReviewOnDemand:   *onDemand,
-		ConflictGate:     conflictGate,
-		ID:               sessionID,
-		SystemPrompt:     systemPrompt,
-		Provider:         p,
-		Registry:         reg,
-		OutputGuard:      guardCfg,
-		Artifacts:        artifacts,
-		Store:            store,
-		RootDir:          *rootDir,
-		Approver:         approver,
-		ApprovalMode:     parsedMode,
+		ReviewDevelopment: *reviewDev,
+		VerifyOutcomes:    *verifyCSV,
+		SelfReviewPrompt:  reviewPrompt,
+		ReviewOnDemand:    *onDemand,
+		ConflictGate:      conflictGate,
+		ID:                sessionID,
+		SystemPrompt:      systemPrompt,
+		Provider:          p,
+		Registry:          reg,
+		OutputGuard:       guardCfg,
+		Artifacts:         artifacts,
+		Store:             store,
+		RootDir:           *rootDir,
+		Approver:          approver,
+		ApprovalMode:      parsedMode,
 		GuardConfig: agent.LoopGuardConfig{
 			MaxSteps:          *maxSteps,
 			MaxWeightedBudget: *budget,

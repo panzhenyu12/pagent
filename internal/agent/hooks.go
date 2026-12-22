@@ -114,6 +114,12 @@ func (p reviewPipeline) BeforeComplete(_ context.Context, v hooks.CompleteView) 
 
 func (s *Session) setupHooks(cfg SessionConfig) error {
 	note := strings.TrimSpace(cfg.SelfReviewPrompt)
+	if cfg.ReviewDevelopment {
+		if cfg.ReviewOnDemand || note != "" || cfg.OnDelta != nil {
+			return fmt.Errorf("development review requires a separate non-streamed turn")
+		}
+		s.reviewDevelopment = true
+	}
 	if cfg.ConflictGate != "" && (cfg.ConflictGate != "rows" && cfg.ConflictGate != "contract" && cfg.ConflictGate != "filtered" && cfg.ConflictGate != "outcomes" && cfg.ConflictGate != "outcome-pages" || !cfg.ReviewOnDemand || note == "") {
 		return fmt.Errorf("conflict review requires on-demand guidance")
 	}

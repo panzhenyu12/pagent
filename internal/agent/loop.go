@@ -106,6 +106,13 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		}
 
 		var tag messageTag
+		if s.reviewDevelopment && len(resp.ToolCalls) == 0 && resp.StopReason != provider.StopMaxTokens && answerPrefix.Len() == 0 {
+			stop, _ := guard.ShouldStop()
+			if (bounces > 0 || stop || guard.cfg.MaxSteps-stepNo < 2) && unsupportedDevPass(userMessage.Content, resp.Text, s.History()[turnOffset:]) {
+				resp.Text, resp.ProviderMeta = devUnverified, nil
+				tag = messageTag{origin: OriginHook, originSubtype: SubtypeDevCheck}
+			}
+		}
 		if s.verifyOutcomes && len(resp.ToolCalls) == 0 && resp.StopReason != provider.StopMaxTokens && answerPrefix.Len() == 0 {
 			current := s.History()[turnOffset:]
 			check := s.finalOutcome(ctx, userMessage.Content, resp.Text, current, bounces > 0, guard.cfg.MaxSteps-stepNo)
@@ -152,7 +159,14 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			answer := answerPrefix.String() + resp.Text
 			if stop, _ := guard.ShouldStop(); !stop && !truncated && tag.originSubtype != SubtypeOutcomeCheck && (!s.reviewOnDemand ||
 				(bounces == 0 && len(ReviewTriggers(s.conflictGate, userMessage.Content, answer, s.History()[turnOffset:])) > 0)) {
-				note := s.reviewAnswer(ctx, stepNo, bounces, answer)
+				var note string
+				if s.reviewDevelopment {
+					if bounces == 0 && guard.cfg.MaxSteps-stepNo >= 2 {
+						note = DevelopmentEvidence(userMessage.Content, s.History()[turnOffset:]).Advice()
+					}
+				} else {
+					note = s.reviewAnswer(ctx, stepNo, bounces, answer)
+				}
 				if s.selfReview && strings.Contains(note, OutcomeEvidence) {
 					note = OutcomeReview(note, userMessage.Content, answer, s.History()[turnOffset:])
 				}

@@ -33,6 +33,33 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		return fmt.Errorf("missing subcommand")
 	}
 	switch args[0] {
+	case "dev-check":
+		fs := flag.NewFlagSet("dev-check", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		name := fs.String("name", "", "developer run")
+		config := fs.String("config", "rsi.json", "experiment profile")
+		verify := fs.Bool("verify-only", false, "regrade saved traces without model calls")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 || *name == "" {
+			return fmt.Errorf("expected dev-check -name RUN")
+		}
+		var o rsi.EvolutionOptions
+		if !*verify {
+			var err error
+			if o, err = rsi.LoadOptions(*config); err != nil {
+				return err
+			}
+			if err = resolveExecution(&o); err != nil {
+				return err
+			}
+		}
+		result, err := rsi.RunDevCheck(ctx, o, *name, *verify, stderr)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(result)
 	case "check-final":
 		fs := flag.NewFlagSet("check-final", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -168,7 +195,8 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|check-final|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|dev-check|check-final|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "  dev-check   Compare development drafts and repairs on isolated Go tasks")
 	fmt.Fprintln(w, "  check-final  Audit deterministic repairs and page costs offline")
 	fmt.Fprintln(w, "  confirm-review  Retest paired on-demand reviews and audit both blocks (uses model)")
 	fmt.Fprintln(w, "  confirm     Retest a frozen prompt twice and audit eligible blocks (uses model)")

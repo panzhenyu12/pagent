@@ -67,6 +67,7 @@ const (
 	SubtypeContinuation   OriginSubtype = "continuation" // max_tokens 截断后的自动续写指令
 	SubtypeGuardStop      OriginSubtype = "guard_stop"   // 旧版本写入的熔断收尾通知；已不再产生，回放时丢弃
 	SubtypeCompaction     OriginSubtype = "compaction"   // 压缩摘要
+	SubtypeDevCheck       OriginSubtype = "dev_check"
 	SubtypeOutcomeCheck   OriginSubtype = "outcome_check"
 	SubtypeBeforeModel    OriginSubtype = "before_model"
 	SubtypeBeforeComplete OriginSubtype = "before_complete" // 预留给 L2 BeforeComplete 钩子

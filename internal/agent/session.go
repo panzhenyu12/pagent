@@ -39,6 +39,7 @@ type TurnEvent struct {
 
 // SessionConfig 配置外层多轮会话所需的全部依赖与策略。
 type SessionConfig struct {
+	ReviewDevelopment bool   // One bounded repair attempt under the original approval policy.
 	VerifyOutcomes    bool   // Opt-in local postcheck for on-demand outcome reviews.
 	SelfReviewPrompt  string // Optional one-shot, read-only BeforeComplete review.
 	ConflictGate      string // Restrict on-demand review to direct contradictions.
@@ -82,38 +83,39 @@ type SessionConfig struct {
 // 该写者 goroutine 内部可直接读取字段；但 history、totalUsage、provider 的每次写入都必须持有 mu 写锁，
 // 以便 TUI 渲染线程等外部读者通过 History() / TotalUsage() / Provider() 在回合进行中安全并发读取。
 type Session struct {
-	verifyOutcomes   bool
-	reviewOnDemand   bool
-	conflictGate     string
-	selfReview       bool
-	pipeline         hooks.Pipeline
-	outputGuard      tool.OutputGuardConfig
-	turnInput        string
-	origins          []Origin
-	mu               sync.RWMutex
-	id               string
-	systemPrompt     string
-	provider         provider.Provider
-	registry         *tool.Registry
-	artifacts        *tool.ArtifactStore
-	store            *SessionStore
-	approvalGate     *ApprovalGate
-	guardCfg         LoopGuardConfig
-	toolTimeout      time.Duration
-	compactionCfg    CompactionConfig
-	onEvent          func(TurnEvent)
-	onDelta          func(provider.StreamDelta)
-	history          []provider.Message
-	totalUsage       provider.NormalizedUsage
-	turnSteps        []provider.NormalizedUsage // completed main-loop calls in the most recent turn
-	lastInputTokens  int
-	maxOutputTokens  int
-	thinkingLevel    provider.ThinkingLevel
-	temperature      *float64
-	maxContinuations int
-	harnessFP        string
-	turnSeq          atomic.Uint64
-	webSearch        atomic.Bool
+	reviewDevelopment bool
+	verifyOutcomes    bool
+	reviewOnDemand    bool
+	conflictGate      string
+	selfReview        bool
+	pipeline          hooks.Pipeline
+	outputGuard       tool.OutputGuardConfig
+	turnInput         string
+	origins           []Origin
+	mu                sync.RWMutex
+	id                string
+	systemPrompt      string
+	provider          provider.Provider
+	registry          *tool.Registry
+	artifacts         *tool.ArtifactStore
+	store             *SessionStore
+	approvalGate      *ApprovalGate
+	guardCfg          LoopGuardConfig
+	toolTimeout       time.Duration
+	compactionCfg     CompactionConfig
+	onEvent           func(TurnEvent)
+	onDelta           func(provider.StreamDelta)
+	history           []provider.Message
+	totalUsage        provider.NormalizedUsage
+	turnSteps         []provider.NormalizedUsage // completed main-loop calls in the most recent turn
+	lastInputTokens   int
+	maxOutputTokens   int
+	thinkingLevel     provider.ThinkingLevel
+	temperature       *float64
+	maxContinuations  int
+	harnessFP         string
+	turnSeq           atomic.Uint64
+	webSearch         atomic.Bool
 }
 
 // NewSession 创建或从 JSONL 恢复一个会话。
