@@ -182,6 +182,9 @@ func (r *round) build(ctx context.Context, dir, side string) error {
 
 func (r *round) measure(ctx context.Context, side string, stage measurement) ([]TrialResult, []digest, error) {
 	name, split, dir, branch, ref := side, r.opt.Split, r.inc, "pzy/evolve/"+r.opt.Domain, r.result.Base
+	if r.confirmation {
+		branch = "HEAD"
+	}
 	if side == "candidate" {
 		dir, branch, ref = r.cand, "HEAD", r.result.Changes.Head
 	}

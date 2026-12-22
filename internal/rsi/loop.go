@@ -57,6 +57,7 @@ type Audit struct {
 }
 
 type round struct {
+	confirmation             bool
 	opt                      EvolutionOptions
 	dir, home, inc, cand, id string
 	mentor                   provider.Provider

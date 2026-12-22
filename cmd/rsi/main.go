@@ -33,6 +33,31 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		return fmt.Errorf("missing subcommand")
 	}
 	switch args[0] {
+	case "confirm":
+		fs := flag.NewFlagSet("confirm", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		config := fs.String("config", "rsi.json", "experiment configuration")
+		base := fs.String("base", "", "trusted base commit")
+		head := fs.String("head", "", "frozen prompt candidate commit")
+		name := fs.String("name", "", "confirmation name under runs/confirm")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 {
+			return fmt.Errorf("expected named options")
+		}
+		opt, err := rsi.LoadOptions(*config)
+		if err != nil {
+			return err
+		}
+		if err = resolveExecution(&opt); err != nil {
+			return err
+		}
+		result, err := rsi.Confirm(ctx, opt, *base, *head, *name, stderr)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(result)
 	case "experience":
 		return runExperience(ctx, args[1:], stdout, stderr)
 	case "self-review":
@@ -82,7 +107,8 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <run|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <run|confirm|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "  confirm     Retest a frozen prompt twice and audit eligible blocks (uses model)")
 	fmt.Fprintln(w, "  experience  Local journal: observe, draft, export, verify, enable, disable, rollback, show")
 	fmt.Fprintln(w, "  self-review Compare single-rule checks on identical drafts (uses model)")
 	fmt.Fprintln(w, "  skill-pair Compare two preloaded skill bodies on diagnostics in both orders (uses model)")
