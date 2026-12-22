@@ -94,6 +94,18 @@ func TestOneRuleSharedDraft(t *testing.T) {
 			t.Fatal("billing or matching error", r, s.calls)
 		}
 	}
+	p.auditOnly = true
+	if _, err := run(); err != nil || s.calls != 8 {
+		t.Fatal("failed offline replay", err)
+	}
+	absent := t.TempDir()
+	if _, err := reviewBatches(context.Background(), p, rules, 1, 10000, absent, nil, false, io.Discard); err == nil || s.calls != 8 {
+		t.Fatal("audit requested missing trial")
+	}
+	if files, err := os.ReadDir(absent); err != nil || len(files) > 0 {
+		t.Fatal("audit wrote output", err)
+	}
+	p.auditOnly = false
 	f := filepath.Join(dir, "b01-p02/traces/test_t0.jsonl")
 	raw, err := os.ReadFile(f)
 	if err != nil {

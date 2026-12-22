@@ -2,6 +2,7 @@ package rsi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -35,9 +36,16 @@ func ValidateExperience(ctx context.Context, o EvolutionOptions, dir string) (*e
 		Splits                                                         map[string][]string
 	}
 	if strictJSON(raw, &plan) != nil || len(plan.Rules) != 2 || plan.Rules[0].Name != "generic" || plan.Rules[0].Rule != "" ||
-		plan.Rules[0].OnDemand || plan.Rules[0].ConflictsOnly || !plan.Rules[1].OnDemand || !plan.Rules[1].ConflictsOnly ||
+		plan.Rules[0].OnDemand || plan.Rules[0].gate() != "" || !plan.Rules[1].OnDemand || !plan.Rules[1].ConflictsOnly ||
 		plan.Generic != agent.ReviewPrompt("") || len(plan.Splits) == 0 || plan.K < 1 || plan.K != o.K || plan.Limit != o.Limit || plan.Concurrency != o.Concurrency {
 		return nil, fmt.Errorf("expected a natural two-arm conflict run matching configured sampling and limits")
+	}
+	encoded, err := json.Marshal(plan.Rules)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = reviewRules(encoded); err != nil {
+		return nil, err
 	}
 	h, err := harness.LoadDir("harness", true)
 	if err != nil {

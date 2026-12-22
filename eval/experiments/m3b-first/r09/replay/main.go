@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 
@@ -18,6 +19,11 @@ type prefix struct {
 }
 
 func run() error {
+	gate := flag.String("gate", "", "optional conflict gate: rows or contract")
+	flag.Parse()
+	if *gate != "" && *gate != "rows" && *gate != "contract" {
+		return fmt.Errorf("unsupported gate")
+	}
 	var rows []prefix
 	input := json.NewDecoder(os.Stdin)
 	input.DisallowUnknownFields()
@@ -26,7 +32,10 @@ func run() error {
 	}
 	decisions := make([][]string, len(rows))
 	for i, row := range rows {
-		decisions[i] = agent.ReviewReasons(row.Prompt, row.Draft, row.Messages)
+		decisions[i] = agent.ReviewTriggers(*gate, row.Prompt, row.Draft, row.Messages)
+	}
+	if *gate != "" {
+		return json.NewEncoder(os.Stdout).Encode(decisions)
 	}
 	return json.NewEncoder(os.Stdout).Encode(struct {
 		Rule      string     `json:"rule"`

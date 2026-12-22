@@ -40,12 +40,12 @@ def reroute(inputs, executable=None):
     return replay["decisions"]
 
 
-def collect(folder, controlled=False, executable=None):
+def collect(folder, controlled=False, executable=None, *, probes_file=PROBES, replay=reroute):
     plan, result = read(folder / "manifest.json"), read(folder / "result.json")
     if digest((ROOT.parent / "harness/system_prompt.md").read_text().rstrip("\r\n")) != plan["system"]:
         raise ValueError("system drift")
     specs = verify_specs(plan)
-    probes = read(PROBES)
+    probes = read(probes_file)
     rules = plan["rules"]
     rows = {key: [] for key in specs}
     exposure = dict(Fingerprint=plan["fingerprint"], SystemSHA256=plan["system"])
@@ -75,10 +75,13 @@ def collect(folder, controlled=False, executable=None):
                 if values[6:8] != [0, 0]:
                     raise ValueError("incomplete answer")
                 rows[key][-1][name] = values[:6] + values[8:]
-    return dict(plan=plan, result=result, rows=rows, retries=retries, current=reroute(inputs, executable))
+    return dict(plan=plan, result=result, rows=rows, retries=retries, current=replay(inputs, executable))
 
 
-def pairs_for(data, keys=None):
+SIGNALS = {"unread_range", "missing_source", "unverified_claim"}
+
+
+def pairs_for(data, keys=None, *, fixed=FIXED, signals=SIGNALS):
     rows = data["rows"]
     result = data["result"]["on_demand"]
     pairs = []
@@ -90,25 +93,26 @@ def pairs_for(data, keys=None):
                 raise ValueError("different task or repetition")
             p = dict(rows[key][b])
             for name, reasons in (("frozen", decision["reasons"]), ("current", data["current"][j])):
-                if reasons is not None and (not reasons or set(reasons) - {
-                        "unread_range", "missing_source", "unverified_claim"}):
+                if reasons is not None and (not reasons or set(reasons) - signals):
                     raise ValueError("unknown decision")
-                p[name] = p[FIXED] if reasons else p["draft"]
+                p[name] = p[fixed] if reasons else p["draft"]
                 p[name + "_reasons"] = reasons
             if keys is None or key in keys:
                 pairs.append(p)
     return pairs
 
 
-def verify(data, controlled=False):
+def verify(data, controlled=False, *, arms=RULES, probes_file=PROBES, split="dev-route", signals=SIGNALS):
+    [routed] = [r for r in arms if r.get("on_demand")]
+    fixed = routed["name"]
     plan, result, rows = data["plan"], data["result"], data["rows"]
-    rules = [ROUTE] if controlled else RULES
+    rules = [routed] if controlled else arms
     specs = verify_specs(plan)
     if (plan["k"] != (1 if controlled else 3) or plan["rules"] != rules
-            or set(plan["splits"]) != {"dev-route", "dev-route-transfer"}
+            or set(plan["splits"]) != {split, split+"-transfer"}
             or specs.keys() != rows.keys() or bool(result.get("scripted")) != controlled
             or result.get("omission") or len(result["tools"]) != 64
-            or plan.get("probes") != (sha256(PROBES.read_bytes()).hexdigest() if controlled else None)):
+            or plan.get("probes") != (sha256(probes_file.read_bytes()).hexdigest() if controlled else None)):
         raise ValueError("changed plan")
     names = [r["name"] for r in rules]
     for blocks in rows.values():
@@ -124,14 +128,14 @@ def verify(data, controlled=False):
                             any(a < b for a, b in zip(v[2:], p["draft"][2:])) or v[5] == p["draft"][5]))):
                     raise ValueError("invalid trial")
     if controlled:
-        for key, probe in read(PROBES).items():
+        for key, probe in read(probes_file).items():
             if rows[key][0]["draft"] != [int(grade(specs[key], probe["draft"])), 2, 0, 0, 0, 0, 0]:
                 raise ValueError("invalid controlled initial grade")
     route = result["on_demand"]
-    if (route["rule"] != FIXED or len(route["decisions"]) != len(data["current"])
+    if (route["rule"] != fixed or len(route["decisions"]) != len(data["current"])
             or len(data["current"]) != plan["k"] * len(rows)):
         raise ValueError("invalid decisions")
-    pairs = pairs_for(data)
+    pairs = pairs_for(data, fixed=fixed, signals=signals)
     draft = totals(pairs, "draft")
     paid = draft["usage"].copy()
     for name in names:
@@ -149,9 +153,9 @@ def verify(data, controlled=False):
             or (controlled and (draft["tokens"] or data["current"] != [d["reasons"] for d in route["decisions"]]))):
         raise ValueError("billed prefix or changed probe route")
     check_pair(route["from_draft"], pairs, "draft", "frozen")
-    check_pair(route["from_fixed"], pairs, FIXED, "frozen")
-    check_pair(route["triggered"], [p for p in pairs if p["frozen_reasons"]], "draft", FIXED)
-    check_pair(route["skipped_vs_fixed"], [p for p in pairs if not p["frozen_reasons"]], "draft", FIXED)
+    check_pair(route["from_fixed"], pairs, fixed, "frozen")
+    check_pair(route["triggered"], [p for p in pairs if p["frozen_reasons"]], "draft", fixed)
+    check_pair(route["skipped_vs_fixed"], [p for p in pairs if not p["frozen_reasons"]], "draft", fixed)
 
 
 def report(data):

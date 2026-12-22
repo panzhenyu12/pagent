@@ -3,6 +3,8 @@ package agent
 import (
 	"slices"
 	"testing"
+
+	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
 func TestExplicitConflicts(t *testing.T) {
@@ -60,5 +62,27 @@ func TestContractConflicts(t *testing.T) {
 	}
 	if len(ReviewTriggers("contract", "a.csv latest seq per k after filtering, format v:k:seq", "b:a:4", msg)) != 0 {
 		t.Fatal("implicit filter")
+	}
+}
+
+func TestOnlyOneConflictBounce(t *testing.T) {
+	answer := func(value string) provider.TurnResponse {
+		return provider.TurnResponse{Text: value, StopReason: provider.StopEndTurn}
+	}
+	p := newMockProvider("stub", "offline", answer("extra\nline"), answer("still\nwrong"), answer("ok"))
+	note := ReviewPrompt("Check the output shape.")
+	s, err := NewSession(SessionConfig{Provider: p, ReviewOnDemand: true, ConflictGate: "contract", SelfReviewPrompt: note})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, n := range []int{2, 1} {
+		r, err := s.RunTurn(t.Context(), "One line only.")
+		if err != nil || r.Steps != n {
+			t.Fatal(r, err)
+		}
+	}
+	if len(p.requests) != 3 || p.requests[1].Messages[2].Content != note {
+		t.Fatal("unexpected review")
 	}
 }

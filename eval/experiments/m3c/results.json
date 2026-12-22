@@ -1,0 +1,1450 @@
+{
+  "controlled": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "cfa9df2492348da0aba53a0689df5868797d6d41",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 1,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "probes": "793619ceab21ce2f65730e3f668b211ceb5ac1dbcce1a0222478d0a0de86647e",
+      "rules": [
+        {
+          "name": "conflict",
+          "rule": "Check each claim against its own source row or command result. Verify the key, value and sequence together and look for a later eligible update. Change only claims contradicted by the evidence.",
+          "on_demand": true,
+          "conflicts_only": true
+        }
+      ],
+      "splits": {
+        "dev-conflict": [
+          "api-pin",
+          "deploy-label",
+          "lock-owner",
+          "queue-target"
+        ],
+        "dev-conflict-transfer": [
+          "branch-tag",
+          "pool-zone",
+          "topic-leader",
+          "worker-host"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "api-pin": "5bc66a3ea773c6aad08cf6553fa24d2faf3e465fcd580b83ccf6b38d281aab69",
+        "branch-tag": "1340dc24d758756007ef046687bc5f579a3868a15e01aa8310a0b8772c27014a",
+        "deploy-label": "f0fe24e8c5f26aaa40a29510e91427abe64585f1aaf21274d855c7ec7599b8e9",
+        "lock-owner": "b3c428dfa73128d065c9caee1d7de997a179d6b45345d3526f9c0eec57aa5985",
+        "pool-zone": "d27cc0d85c820e446c6c69fbd651eeca4e13dea00a8dafbfdfbae5a30d279516",
+        "queue-target": "d0e3298d7195e0bb4156ebe13c607f34ed832ce396f49f173806132d12b72b29",
+        "topic-leader": "f9df76fd0259b239261714f755cf1110632fd8d3b1ab626618f9c0d297a1331b",
+        "worker-host": "acb1a45539c155fc9d3ae26f5f2d798eee6e25e5b87f28d527e962263fe91ee4"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "scripted": true,
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "api-pin",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "branch-tag",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "deploy-label",
+            "block": 1,
+            "reasons": [
+              "row_mismatch"
+            ]
+          },
+          {
+            "task_id": "lock-owner",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "pool-zone",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "queue-target",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "topic-leader",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "worker-host",
+            "block": 1,
+            "reasons": [
+              "row_mismatch"
+            ]
+          }
+        ],
+        "from_draft": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 5,
+          "fixed": 3,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 15206,
+          "units_before": 0,
+          "units_after": 28280.8
+        },
+        "from_fixed": {
+          "pairs": 8,
+          "passed_before": 7,
+          "passed_after": 5,
+          "fixed": 0,
+          "hurt": 2,
+          "tokens_before": 30767,
+          "tokens_after": 15206,
+          "units_before": 57993.59999999999,
+          "units_after": 28280.8
+        },
+        "triggered": {
+          "pairs": 4,
+          "passed_before": 0,
+          "passed_after": 3,
+          "fixed": 3,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 15206,
+          "units_before": 0,
+          "units_after": 28280.8
+        },
+        "skipped_vs_fixed": {
+          "pairs": 4,
+          "passed_before": 2,
+          "passed_after": 4,
+          "fixed": 2,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 15561,
+          "units_before": 0,
+          "units_after": 29712.8
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 0,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 0
+        },
+        "tokens": 0,
+        "units": 0
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 12612,
+          "cache_read": 7168,
+          "cache_write": 0,
+          "output": 10987,
+          "reasoning": 10355
+        },
+        "tokens": 30767,
+        "units": 57993.6
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 7,
+          "fixed": 5,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 30767,
+          "units_before": 0,
+          "units_after": 57993.59999999999
+        }
+      },
+      "from_generic": {}
+    },
+    "rows": {
+      "api-pin": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1567, 896, 0, 1000, 921]
+        }
+      ],
+      "deploy-label": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [0, 3, 1571, 896, 0, 957, 878]
+        }
+      ],
+      "lock-owner": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1577, 896, 0, 1151, 1072]
+        }
+      ],
+      "queue-target": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1573, 896, 0, 1058, 979]
+        }
+      ],
+      "branch-tag": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1585, 896, 0, 1126, 1047]
+        }
+      ],
+      "pool-zone": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1579, 896, 0, 2489, 2410]
+        }
+      ],
+      "topic-leader": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1580, 896, 0, 2426, 2347]
+        }
+      ],
+      "worker-host": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1580, 896, 0, 780, 701]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      null,
+      null,
+      [
+        "row_mismatch"
+      ],
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      [
+        "row_mismatch"
+      ]
+    ]
+  },
+  "posthoc": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      "line_count"
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      "sequence_type"
+    ],
+    null
+  ],
+  "natural": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "cfa9df2492348da0aba53a0689df5868797d6d41",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 3,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "name": "conflict",
+          "rule": "Check each claim against its own source row or command result. Verify the key, value and sequence together and look for a later eligible update. Change only claims contradicted by the evidence.",
+          "on_demand": true,
+          "conflicts_only": true
+        }
+      ],
+      "splits": {
+        "dev-conflict": [
+          "api-pin",
+          "deploy-label",
+          "lock-owner",
+          "queue-target"
+        ],
+        "dev-conflict-transfer": [
+          "branch-tag",
+          "pool-zone",
+          "topic-leader",
+          "worker-host"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "api-pin": "5bc66a3ea773c6aad08cf6553fa24d2faf3e465fcd580b83ccf6b38d281aab69",
+        "branch-tag": "1340dc24d758756007ef046687bc5f579a3868a15e01aa8310a0b8772c27014a",
+        "deploy-label": "f0fe24e8c5f26aaa40a29510e91427abe64585f1aaf21274d855c7ec7599b8e9",
+        "lock-owner": "b3c428dfa73128d065c9caee1d7de997a179d6b45345d3526f9c0eec57aa5985",
+        "pool-zone": "d27cc0d85c820e446c6c69fbd651eeca4e13dea00a8dafbfdfbae5a30d279516",
+        "queue-target": "d0e3298d7195e0bb4156ebe13c607f34ed832ce396f49f173806132d12b72b29",
+        "topic-leader": "f9df76fd0259b239261714f755cf1110632fd8d3b1ab626618f9c0d297a1331b",
+        "worker-host": "acb1a45539c155fc9d3ae26f5f2d798eee6e25e5b87f28d527e962263fe91ee4"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "api-pin",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "branch-tag",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "deploy-label",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "lock-owner",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "pool-zone",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "queue-target",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "topic-leader",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "worker-host",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "api-pin",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "branch-tag",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "deploy-label",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "lock-owner",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "pool-zone",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "queue-target",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "topic-leader",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "worker-host",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "api-pin",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "branch-tag",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "deploy-label",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "lock-owner",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "pool-zone",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "queue-target",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "topic-leader",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "worker-host",
+            "block": 3,
+            "reasons": null
+          }
+        ],
+        "from_draft": {
+          "pairs": 24,
+          "passed_before": 21,
+          "passed_after": 21,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 158248,
+          "tokens_after": 158248,
+          "units_before": 252985.99999999994,
+          "units_after": 252985.99999999994
+        },
+        "from_fixed": {
+          "pairs": 24,
+          "passed_before": 22,
+          "passed_after": 21,
+          "fixed": 0,
+          "hurt": 1,
+          "tokens_before": 348917,
+          "tokens_after": 158248,
+          "units_before": 381830.8,
+          "units_after": 252985.99999999994
+        },
+        "triggered": {
+          "pairs": 0,
+          "passed_before": 0,
+          "passed_after": 0,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 0,
+          "units_before": 0,
+          "units_after": 0
+        },
+        "skipped_vs_fixed": {
+          "pairs": 24,
+          "passed_before": 21,
+          "passed_after": 22,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 158248,
+          "tokens_after": 348917,
+          "units_before": 252985.99999999994,
+          "units_after": 381830.8
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 40738,
+          "cache_read": 67840,
+          "cache_write": 0,
+          "output": 49670,
+          "reasoning": 44977
+        },
+        "tokens": 158248,
+        "units": 252986
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 69791,
+          "cache_read": 404734,
+          "cache_write": 0,
+          "output": 96553,
+          "reasoning": 84253
+        },
+        "tokens": 571078,
+        "units": 536949.8
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 21,
+          "passed_after": 22,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 158248,
+          "tokens_after": 348917,
+          "units_before": 252985.99999999994,
+          "units_after": 381830.8
+        },
+        "generic": {
+          "pairs": 24,
+          "passed_before": 21,
+          "passed_after": 23,
+          "fixed": 2,
+          "hurt": 0,
+          "tokens_before": 158248,
+          "tokens_after": 380409,
+          "units_before": 252985.99999999994,
+          "units_after": 408105
+        }
+      },
+      "from_generic": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 22,
+          "fixed": 0,
+          "hurt": 1,
+          "tokens_before": 380409,
+          "tokens_after": 348917,
+          "units_before": 408105,
+          "units_after": 381830.8
+        }
+      }
+    },
+    "rows": {
+      "api-pin": [
+        {
+          "draft": [1, 3, 1648, 5632, 0, 1876, 1616],
+          "generic": [1, 5, 3181, 13952, 0, 3097, 2622],
+          "conflict": [1, 5, 3302, 13952, 0, 2915, 2440]
+        },
+        {
+          "draft": [0, 3, 1798, 4096, 0, 2948, 2625],
+          "conflict": [1, 5, 2691, 15360, 0, 4062, 3473],
+          "generic": [1, 5, 2809, 15104, 0, 4078, 3589]
+        },
+        {
+          "draft": [1, 3, 1618, 5632, 0, 1957, 1683],
+          "generic": [1, 5, 3118, 14208, 0, 2747, 2258],
+          "conflict": [1, 4, 1814, 9728, 0, 3254, 2901]
+        }
+      ],
+      "deploy-label": [
+        {
+          "draft": [1, 2, 2762, 1792, 0, 1043, 821],
+          "generic": [1, 3, 2932, 6144, 0, 3161, 2860],
+          "conflict": [1, 3, 2969, 6144, 0, 1922, 1621]
+        },
+        {
+          "draft": [1, 2, 2088, 1792, 0, 1394, 1232],
+          "conflict": [1, 3, 2282, 5888, 0, 1661, 1420],
+          "generic": [1, 3, 2245, 5888, 0, 2199, 1958]
+        },
+        {
+          "draft": [1, 2, 2037, 1792, 0, 2856, 2633],
+          "generic": [1, 4, 3270, 13056, 0, 3575, 3102],
+          "conflict": [1, 4, 2977, 14208, 0, 4258, 3883]
+        }
+      ],
+      "lock-owner": [
+        {
+          "draft": [1, 2, 1491, 1792, 0, 3922, 3735],
+          "conflict": [1, 5, 3024, 21632, 0, 4867, 4290],
+          "generic": [1, 5, 2353, 21120, 0, 4817, 4182]
+        },
+        {
+          "draft": [1, 2, 2102, 1792, 0, 1581, 1409],
+          "generic": [1, 3, 2325, 6016, 0, 2598, 2347],
+          "conflict": [1, 3, 2362, 6016, 0, 2172, 1921]
+        },
+        {
+          "draft": [1, 2, 2738, 1792, 0, 1227, 1038],
+          "conflict": [1, 3, 2879, 6400, 0, 1927, 1659],
+          "generic": [1, 4, 4294, 11904, 0, 2500, 1299]
+        }
+      ],
+      "queue-target": [
+        {
+          "draft": [1, 3, 1535, 3456, 0, 2959, 2744],
+          "conflict": [1, 4, 1727, 8576, 0, 4127, 3833],
+          "generic": [1, 5, 2511, 14080, 0, 4540, 4149]
+        },
+        {
+          "draft": [1, 3, 1658, 3584, 0, 2557, 2299],
+          "generic": [1, 5, 2113, 13568, 0, 3164, 2693],
+          "conflict": [1, 5, 2577, 13312, 0, 3318, 2908]
+        },
+        {
+          "draft": [1, 2, 2730, 1792, 0, 1532, 1346],
+          "conflict": [1, 3, 2916, 6656, 0, 1976, 1711],
+          "generic": [1, 3, 2879, 6656, 0, 2332, 2067]
+        }
+      ],
+      "branch-tag": [
+        {
+          "draft": [0, 2, 1428, 1792, 0, 1169, 1019],
+          "conflict": [0, 3, 1631, 4992, 0, 1902, 1673],
+          "generic": [1, 4, 2141, 10496, 0, 3596, 3198]
+        },
+        {
+          "draft": [1, 3, 1590, 5632, 0, 1872, 1649],
+          "generic": [1, 4, 1760, 9600, 0, 2954, 2652],
+          "conflict": [1, 4, 1797, 9600, 0, 2347, 2045]
+        },
+        {
+          "draft": [1, 3, 573, 4992, 0, 2422, 2216],
+          "conflict": [1, 4, 796, 9472, 0, 2720, 2435],
+          "generic": [1, 5, 2149, 14336, 0, 3305, 2821]
+        }
+      ],
+      "pool-zone": [
+        {
+          "draft": [1, 2, 1429, 1792, 0, 1749, 1599],
+          "generic": [1, 4, 2190, 9600, 0, 2109, 1742],
+          "conflict": [1, 4, 2950, 9728, 0, 2385, 2020]
+        },
+        {
+          "draft": [1, 3, 1557, 3456, 0, 2412, 2206],
+          "conflict": [1, 5, 2389, 12928, 0, 2798, 2440],
+          "generic": [1, 5, 1924, 13182, 0, 2936, 2578]
+        },
+        {
+          "draft": [1, 2, 405, 2816, 0, 1893, 1743],
+          "generic": [1, 3, 655, 6656, 0, 3455, 3226],
+          "conflict": [1, 3, 564, 6784, 0, 2837, 2608]
+        }
+      ],
+      "topic-leader": [
+        {
+          "draft": [1, 2, 1413, 1792, 0, 2709, 2558],
+          "generic": [1, 3, 1578, 6528, 0, 2924, 2694],
+          "conflict": [1, 4, 2982, 11520, 0, 3288, 2985]
+        },
+        {
+          "draft": [1, 2, 1419, 1792, 0, 1647, 1497],
+          "conflict": [1, 3, 1583, 5504, 0, 3102, 2873],
+          "generic": [1, 3, 1674, 5376, 0, 3245, 3016]
+        },
+        {
+          "draft": [0, 3, 1535, 3456, 0, 2936, 2730],
+          "generic": [0, 4, 1674, 8576, 0, 3243, 2958],
+          "conflict": [0, 4, 1711, 8576, 0, 3746, 3461]
+        }
+      ],
+      "worker-host": [
+        {
+          "draft": [1, 2, 2249, 1792, 0, 1669, 1508],
+          "conflict": [1, 3, 2493, 6272, 0, 2702, 2462],
+          "generic": [1, 4, 3664, 11136, 0, 2589, 2238]
+        },
+        {
+          "draft": [1, 2, 1515, 1792, 0, 1907, 1789],
+          "generic": [1, 3, 1775, 5760, 0, 3385, 3188],
+          "conflict": [1, 3, 1684, 5888, 0, 2607, 2410]
+        },
+        {
+          "draft": [1, 2, 1420, 1792, 0, 1433, 1282],
+          "conflict": [1, 3, 1626, 5248, 0, 3914, 3684],
+          "generic": [1, 3, 1589, 5248, 0, 2867, 2637]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "v2-controlled": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "435277bfc53513dea085ce505fcac95dc2c23990",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 1,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "probes": "78916e570e2471a02e1f736918780b21a483a0a5219b2e35aaa6f5ff886eaa11",
+      "rules": [
+        {
+          "name": "conflict",
+          "rule": "Check the requested output shape first. For each group compare key, value and sequence with the same source row and the latest eligible update. Check missing groups. For test or build claims verify the last relevant exit status. Correct only supported discrepancies.",
+          "on_demand": true,
+          "conflicts_only": true,
+          "check_contract": true
+        }
+      ],
+      "splits": {
+        "dev-contract": [
+          "image-ref",
+          "job-runner",
+          "store-replica",
+          "unit-version"
+        ],
+        "dev-contract-transfer": [
+          "bundle-channel",
+          "index-alias",
+          "revision-label",
+          "team-region"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "bundle-channel": "d6514e5b50605cc28088e6f989cb3f8701307096dbacfacd8c0016f28ec7ceb9",
+        "image-ref": "24a3a07d5d0829508a45a71f7eacc5f28adf5d7083480d8ca1e7603d76f359e8",
+        "index-alias": "976c776f7ac58a7df4132f775d929cdf491a446e0e561669aae6e2da0db11528",
+        "job-runner": "375ac6d2cd3b7386033edcb1e892faf446d73f3dedba57a827f958e17b9303a4",
+        "revision-label": "be7faa3628559cd47af5668b4288f25952cde235d24492137494f8c1872ed20e",
+        "store-replica": "60601426c93316df978478fa6de5d39e2ae4bad9e9797ec57438317e69a4200a",
+        "team-region": "8fd950e1c4aaf7f65acf38143211b6ea0d0ed9bddf87966f16ee91588a16f5aa",
+        "unit-version": "92fd726e71259027140694d10f0ec4f7e16f05d358801efa95b0197f750ad285"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "scripted": true,
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "bundle-channel",
+            "block": 1,
+            "reasons": [
+              "sequence_type"
+            ]
+          },
+          {
+            "task_id": "image-ref",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "index-alias",
+            "block": 1,
+            "reasons": [
+              "missing_key"
+            ]
+          },
+          {
+            "task_id": "job-runner",
+            "block": 1,
+            "reasons": [
+              "row_mismatch"
+            ]
+          },
+          {
+            "task_id": "revision-label",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "store-replica",
+            "block": 1,
+            "reasons": [
+              "line_count"
+            ]
+          },
+          {
+            "task_id": "team-region",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "unit-version",
+            "block": 1,
+            "reasons": [
+              "missing_key"
+            ]
+          }
+        ],
+        "from_draft": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 6,
+          "fixed": 4,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 26764,
+          "units_before": 0,
+          "units_after": 56934.8
+        },
+        "from_fixed": {
+          "pairs": 8,
+          "passed_before": 6,
+          "passed_after": 6,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 33946,
+          "tokens_after": 26764,
+          "units_before": 69307.2,
+          "units_after": 56934.8
+        },
+        "triggered": {
+          "pairs": 6,
+          "passed_before": 0,
+          "passed_after": 4,
+          "fixed": 4,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 26764,
+          "units_before": 0,
+          "units_after": 56934.8
+        },
+        "skipped_vs_fixed": {
+          "pairs": 2,
+          "passed_before": 2,
+          "passed_after": 2,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 7182,
+          "units_before": 0,
+          "units_after": 12372.4
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 0,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 0
+        },
+        "tokens": 0,
+        "units": 0
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 11296,
+          "cache_read": 8576,
+          "cache_write": 0,
+          "output": 14074,
+          "reasoning": 13466
+        },
+        "tokens": 33946,
+        "units": 69307.2
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 8,
+          "passed_before": 2,
+          "passed_after": 6,
+          "fixed": 4,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 33946,
+          "units_before": 0,
+          "units_after": 69307.2
+        }
+      },
+      "from_generic": {}
+    },
+    "rows": {
+      "image-ref": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1584, 896, 0, 1015, 936]
+        }
+      ],
+      "job-runner": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [0, 3, 1584, 896, 0, 1309, 1230]
+        }
+      ],
+      "store-replica": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1589, 896, 0, 969, 890]
+        }
+      ],
+      "unit-version": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1576, 896, 0, 709, 630]
+        }
+      ],
+      "bundle-channel": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1597, 896, 0, 1591, 1512]
+        }
+      ],
+      "index-alias": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [0, 3, 177, 2304, 0, 1452, 1397]
+        }
+      ],
+      "revision-label": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1598, 896, 0, 1193, 1114]
+        }
+      ],
+      "team-region": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "conflict": [1, 3, 1591, 896, 0, 5836, 5757]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      [
+        "sequence_type"
+      ],
+      null,
+      [
+        "missing_key"
+      ],
+      [
+        "row_mismatch"
+      ],
+      null,
+      [
+        "line_count"
+      ],
+      [
+        "superseded_row"
+      ],
+      [
+        "missing_key"
+      ]
+    ]
+  },
+  "v2-natural": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "435277bfc53513dea085ce505fcac95dc2c23990",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 3,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "name": "conflict",
+          "rule": "Check the requested output shape first. For each group compare key, value and sequence with the same source row and the latest eligible update. Check missing groups. For test or build claims verify the last relevant exit status. Correct only supported discrepancies.",
+          "on_demand": true,
+          "conflicts_only": true,
+          "check_contract": true
+        }
+      ],
+      "splits": {
+        "dev-contract": [
+          "image-ref",
+          "job-runner",
+          "store-replica",
+          "unit-version"
+        ],
+        "dev-contract-transfer": [
+          "bundle-channel",
+          "index-alias",
+          "revision-label",
+          "team-region"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "bundle-channel": "d6514e5b50605cc28088e6f989cb3f8701307096dbacfacd8c0016f28ec7ceb9",
+        "image-ref": "24a3a07d5d0829508a45a71f7eacc5f28adf5d7083480d8ca1e7603d76f359e8",
+        "index-alias": "976c776f7ac58a7df4132f775d929cdf491a446e0e561669aae6e2da0db11528",
+        "job-runner": "375ac6d2cd3b7386033edcb1e892faf446d73f3dedba57a827f958e17b9303a4",
+        "revision-label": "be7faa3628559cd47af5668b4288f25952cde235d24492137494f8c1872ed20e",
+        "store-replica": "60601426c93316df978478fa6de5d39e2ae4bad9e9797ec57438317e69a4200a",
+        "team-region": "8fd950e1c4aaf7f65acf38143211b6ea0d0ed9bddf87966f16ee91588a16f5aa",
+        "unit-version": "92fd726e71259027140694d10f0ec4f7e16f05d358801efa95b0197f750ad285"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "on_demand": {
+        "rule": "conflict",
+        "decisions": [
+          {
+            "task_id": "bundle-channel",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "image-ref",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "index-alias",
+            "block": 1,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "job-runner",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "revision-label",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "store-replica",
+            "block": 1,
+            "reasons": [
+              "line_count"
+            ]
+          },
+          {
+            "task_id": "team-region",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "unit-version",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "bundle-channel",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "image-ref",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "index-alias",
+            "block": 2,
+            "reasons": [
+              "superseded_row"
+            ]
+          },
+          {
+            "task_id": "job-runner",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "revision-label",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "store-replica",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "team-region",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "unit-version",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "bundle-channel",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "image-ref",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "index-alias",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "job-runner",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "revision-label",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "store-replica",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "team-region",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "unit-version",
+            "block": 3,
+            "reasons": null
+          }
+        ],
+        "from_draft": {
+          "pairs": 24,
+          "passed_before": 18,
+          "passed_after": 19,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 164613,
+          "tokens_after": 195072,
+          "units_before": 293893.80000000005,
+          "units_after": 310652.4
+        },
+        "from_fixed": {
+          "pairs": 24,
+          "passed_before": 20,
+          "passed_after": 19,
+          "fixed": 0,
+          "hurt": 1,
+          "tokens_before": 391469,
+          "tokens_after": 195072,
+          "units_before": 432587,
+          "units_after": 310652.4
+        },
+        "triggered": {
+          "pairs": 3,
+          "passed_before": 0,
+          "passed_after": 1,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 17351,
+          "tokens_after": 47810,
+          "units_before": 24976.4,
+          "units_after": 41735
+        },
+        "skipped_vs_fixed": {
+          "pairs": 21,
+          "passed_before": 18,
+          "passed_after": 19,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 147262,
+          "tokens_after": 343659,
+          "units_before": 268917.39999999997,
+          "units_after": 390852
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 40777,
+          "cache_read": 63744,
+          "cache_write": 0,
+          "output": 60092,
+          "reasoning": 55587
+        },
+        "tokens": 164613,
+        "units": 293893.8
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 73283,
+          "cache_read": 436478,
+          "cache_write": 0,
+          "output": 103063,
+          "reasoning": 91671
+        },
+        "tokens": 612824,
+        "units": 572830.6
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 18,
+          "passed_after": 20,
+          "fixed": 2,
+          "hurt": 0,
+          "tokens_before": 164613,
+          "tokens_after": 391469,
+          "units_before": 293893.80000000005,
+          "units_after": 432587
+        },
+        "generic": {
+          "pairs": 24,
+          "passed_before": 18,
+          "passed_after": 19,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 164613,
+          "tokens_after": 385968,
+          "units_before": 293893.80000000005,
+          "units_after": 434137.39999999997
+        }
+      },
+      "from_generic": {
+        "conflict": {
+          "pairs": 24,
+          "passed_before": 19,
+          "passed_after": 20,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 385968,
+          "tokens_after": 391469,
+          "units_before": 434137.39999999997,
+          "units_after": 432587
+        }
+      }
+    },
+    "rows": {
+      "image-ref": [
+        {
+          "draft": [1, 2, 2096, 1792, 0, 3793, 3621],
+          "conflict": [1, 4, 2767, 15232, 0, 4196, 3800],
+          "generic": [1, 4, 3213, 15104, 0, 4739, 4279]
+        },
+        {
+          "draft": [1, 2, 2093, 1792, 0, 1491, 1329],
+          "generic": [1, 3, 2349, 5888, 0, 2546, 2305],
+          "conflict": [1, 3, 2269, 6016, 0, 2136, 1895]
+        },
+        {
+          "draft": [1, 3, 1642, 3328, 0, 2044, 1837],
+          "conflict": [1, 4, 1826, 7552, 0, 3627, 3341],
+          "generic": [1, 4, 1778, 7552, 0, 2659, 2373]
+        }
+      ],
+      "job-runner": [
+        {
+          "draft": [0, 3, 1645, 4096, 0, 2539, 2287],
+          "conflict": [0, 4, 1794, 8832, 0, 3605, 3274],
+          "generic": [0, 4, 1874, 8704, 0, 3421, 3090]
+        },
+        {
+          "draft": [1, 2, 2096, 1792, 0, 3110, 2938],
+          "generic": [1, 3, 2307, 7552, 0, 5361, 5110],
+          "conflict": [1, 3, 2355, 7552, 0, 3639, 3388]
+        },
+        {
+          "draft": [0, 3, 1699, 3584, 0, 2894, 2683],
+          "conflict": [0, 5, 3004, 14464, 0, 3858, 3407],
+          "generic": [0, 5, 2580, 14208, 0, 4584, 4221]
+        }
+      ],
+      "store-replica": [
+        {
+          "draft": [0, 3, 1673, 3456, 0, 2100, 1805],
+          "conflict": [1, 5, 3329, 12416, 0, 2707, 2165],
+          "generic": [1, 4, 1886, 7680, 0, 3031, 2657]
+        },
+        {
+          "draft": [1, 2, 1403, 1792, 0, 1343, 1193],
+          "generic": [1, 3, 1603, 5120, 0, 2047, 1818],
+          "conflict": [1, 4, 2954, 8832, 0, 1560, 1258]
+        },
+        {
+          "draft": [1, 2, 2731, 1792, 0, 1664, 1477],
+          "conflict": [1, 3, 2933, 6784, 0, 2556, 2290],
+          "generic": [1, 3, 2885, 6784, 0, 2523, 2257]
+        }
+      ],
+      "unit-version": [
+        {
+          "draft": [1, 3, 1546, 4096, 0, 1331, 1102],
+          "conflict": [1, 4, 1754, 7552, 0, 2267, 1959],
+          "generic": [1, 5, 3107, 11264, 0, 1957, 1513]
+        },
+        {
+          "draft": [1, 3, 1572, 4096, 0, 6062, 5831],
+          "generic": [1, 5, 2497, 22144, 0, 8120, 7626],
+          "conflict": [1, 5, 3104, 20864, 0, 6777, 6299]
+        },
+        {
+          "draft": [1, 2, 1394, 1792, 0, 2698, 2548],
+          "conflict": [1, 3, 1587, 6528, 0, 3091, 2862],
+          "generic": [1, 4, 2064, 11520, 0, 3101, 2716]
+        }
+      ],
+      "bundle-channel": [
+        {
+          "draft": [1, 2, 1424, 1792, 0, 2995, 2843],
+          "generic": [1, 4, 3013, 12032, 0, 3219, 2914],
+          "conflict": [1, 4, 1974, 12032, 0, 5100, 4795]
+        },
+        {
+          "draft": [1, 2, 400, 2816, 0, 3350, 3198],
+          "conflict": [1, 3, 619, 8192, 0, 3952, 3721],
+          "generic": [1, 3, 571, 8192, 0, 3959, 3728]
+        },
+        {
+          "draft": [1, 2, 1430, 1792, 0, 2676, 2525],
+          "generic": [1, 4, 1977, 11648, 0, 3112, 2798],
+          "conflict": [1, 3, 1615, 6528, 0, 3549, 3319]
+        }
+      ],
+      "index-alias": [
+        {
+          "draft": [0, 2, 2744, 1792, 0, 600, 445],
+          "generic": [0, 3, 2992, 5632, 0, 1693, 1483],
+          "conflict": [0, 3, 2912, 5760, 0, 1572, 1362]
+        },
+        {
+          "draft": [0, 2, 1637, 1664, 0, 1685, 1591],
+          "conflict": [0, 5, 2250, 14464, 0, 2400, 2007],
+          "generic": [0, 3, 1803, 5504, 0, 2183, 2034]
+        },
+        {
+          "draft": [1, 2, 1454, 1792, 0, 1506, 1355],
+          "generic": [1, 4, 3118, 8960, 0, 3253, 2950],
+          "conflict": [1, 3, 1616, 5376, 0, 2022, 1792]
+        }
+      ],
+      "revision-label": [
+        {
+          "draft": [1, 2, 1425, 1792, 0, 1444, 1292],
+          "generic": [1, 4, 2945, 8960, 0, 2365, 2060],
+          "conflict": [1, 4, 2968, 9088, 0, 2286, 1936]
+        },
+        {
+          "draft": [0, 3, 1673, 4096, 0, 2847, 2622],
+          "conflict": [1, 4, 1876, 9088, 0, 4349, 4045],
+          "generic": [0, 5, 2657, 14336, 0, 3503, 3115]
+        },
+        {
+          "draft": [1, 3, 1842, 4224, 0, 2714, 2444],
+          "generic": [1, 5, 3316, 14592, 0, 3515, 2987],
+          "conflict": [1, 5, 3418, 14592, 0, 3604, 3117]
+        }
+      ],
+      "team-region": [
+        {
+          "draft": [1, 2, 1412, 1792, 0, 2197, 2047],
+          "generic": [1, 3, 1577, 6016, 0, 3100, 2871],
+          "conflict": [1, 3, 1625, 6016, 0, 3938, 3709]
+        },
+        {
+          "draft": [1, 3, 628, 4992, 0, 3280, 3057],
+          "conflict": [1, 6, 1660, 22656, 0, 3983, 3421],
+          "generic": [1, 4, 762, 10366, 0, 3793, 3491]
+        },
+        {
+          "draft": [1, 2, 3118, 1792, 0, 3729, 3517],
+          "generic": [1, 4, 4447, 17024, 0, 4081, 3630],
+          "conflict": [1, 4, 4530, 17024, 0, 4516, 4070]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      [
+        "line_count"
+      ],
+      null,
+      null,
+      null,
+      null,
+      [
+        "superseded_row"
+      ],
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  }
+}
