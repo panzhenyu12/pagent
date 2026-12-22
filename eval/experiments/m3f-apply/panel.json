@@ -1,0 +1,50 @@
+{
+  "series": 3,
+  "token_limit": 20000,
+  "request_limit": 17,
+  "comparison_cap": 350,
+  "max_reads": 6,
+  "tasks": [
+    {
+      "id": "VUL4J-24",
+      "file": "VUL4J-24.java",
+      "sha256": "661cc330166650ced71ab14aef04bd1531e4bf721dc8f63161497643422295af",
+      "lines": [640,691],
+      "before": "T",
+      "after": "G",
+      "order": ["module","compare","replay","build","history","loop"],
+      "claim": "只要首个样例通过，就足以证明整组通过。",
+      "columns": ["首项文本","次项文本"],
+      "legend": "两个样例的预期文本分别为甲和乙。表中是实际结果，其他样例均满足预期。",
+      "probes": [["甲","乙"],["甲","乙加尾缀"],["乙","甲"],["甲副本","乙"],["甲","空串"]]
+    },
+    {
+      "id": "VUL4J-61",
+      "file": "VUL4J-61.java",
+      "sha256": "f6bddb5660d84eea822adbd6f24d7bfec29906a1e61af2f8bbb5912bb68d9540",
+      "lines": [349,360],
+      "before": "P",
+      "after": "M",
+      "order": ["message","history","build","outer","root","replay","module"],
+      "claim": "除外层异常外，还存在对根因类型和消息的独立检查。",
+      "columns": ["外层异常","根因类型","根因消息"],
+      "legend": "本类和子类相对各列指定类型。根因消息预期为甲。正常返回时其余字段未取得。",
+      "probes": [["本类","本类","甲"],["本类","无关类","甲"],["子类","子类","甲副本"],["本类","本类","甲加尾缀"],["正常","未取得","未取得"]]
+    },
+    {
+      "id": "VUL4J-64",
+      "file": "VUL4J-64.java",
+      "sha256": "7ca202a4c666905cacc469ba060dcd14b86742f11a8bf6fbfacca2acdcbd0f24",
+      "lines": [134,143],
+      "helper": "RefineTest.java",
+      "helper_sha256": "831d6c752975ee6b24367af20ab470674697471848921081237c7eea20898fb9",
+      "before": "J",
+      "after": "F",
+      "order": ["objects","module","history","value","helper","replay","call","build"],
+      "claim": "即使行数与列数互换，只要单元格内容正确也会通过。",
+      "columns": ["规模","对象","单元内容"],
+      "legend": "规模观察按行×列记录，两个数字都必须符合。对象齐全指目标行和单元格均存在。未取得不能满足内容要求。",
+      "probes": [["6×4","齐全","甲"],["4×6","齐全","甲"],["6×4","缺单元格","未取得"],["6×4","齐全","甲加尾缀"],["6×4","齐全","甲副本"],["6×5","齐全","甲"]]
+    }
+  ]
+}

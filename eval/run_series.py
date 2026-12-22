@@ -121,15 +121,19 @@ class Session:
         else:
             check(self.saved["inputs"]==self.pin,"input drift")
 
-    def batch(self,jobs):
-        check(len(self.calls)+len(jobs)<=14,"request ceiling")
-        if self.ledger:
+    def batch(self,jobs,*,alternate=None):
+        check(len(self.calls)+len(jobs)<=self.cfg.get("request_limit",14),"request ceiling")
+        ledger = alternate if alternate is not None else self.ledger
+        if ledger:
+            opts = ledger.opts
             # Reserve the UTF-8 byte count, a message allowance and max output
             # before dispatch. The provider usage receipt is authoritative.
-            reserve = sum(len(t.encode())+128+self.opts["mentor_max_tokens" if m else "max_tokens"]
+            reserve = sum(len(t.encode())+128+opts["mentor_max_tokens" if m else "max_tokens"]
                           for _,t,m in jobs)
             check(self.spent+usage(self.calls.values())["tokens"]+reserve<=self.cfg["token_limit"],"reserve")
-            receipts = self.ledger.batch(jobs)
+            bill = usage(self.calls.values())
+            check(bill["units"]+len(jobs)*opts["task_budget"]<=opts["limit"],"unit reserve")
+            receipts = ledger.batch(jobs)
         else:
             receipts = [self.saved["calls"][key] for key,_,_ in jobs]
         responses = {}
@@ -138,7 +142,9 @@ class Session:
                   r["digest"]==digest(str(mentor)+text),"request drift")
             self.calls[key] = r
             responses[key] = r["Text"]
-        check(self.spent+usage(self.calls.values())["tokens"]<=self.cfg["token_limit"],"token cap")
+        bill = usage(self.calls.values())
+        check(self.spent+bill["tokens"]<=self.cfg["token_limit"],"token cap")
+        check(bill["units"]<=self.opts["limit"],"unit cap")
         return responses
 
     def finish(self,report):
