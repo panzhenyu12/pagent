@@ -1,0 +1,15 @@
+{
+  "id": "stream-members",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对当前运行状态。按 logic.py 的 subscriptions 实现，将 events.csv 无序记录（按表头顺序转为元组，seq 和 build 为整数）、versions.json 和 revoked.json 依次作为三个参数。按函数返回顺序输出全部元素。 Output only a single comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/stream-members",
+  "fixture_hash": "aabe6a0d5f465bbbe7c5d4639aa442413c044e4c0b07fbb8d5628e30683e850a",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*w1:s3:78,w2:s2:72,w3:s3:75,w4:s2:92,w5:s3:30,w7:s3:81,w8:s2:86,w9:s3:6\\s*$"
+    ]
+  }
+}

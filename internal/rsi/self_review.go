@@ -35,9 +35,10 @@ func stableRead(def tool.ToolDef, root string, replay *draftReplay) tool.ToolDef
 }
 
 type reviewRule struct {
-	Name     string `json:"name"`
-	Rule     string `json:"rule"`
-	OnDemand bool   `json:"on_demand,omitempty"`
+	Name     string   `json:"name"`
+	Rule     string   `json:"rule"`
+	OnDemand bool     `json:"on_demand,omitempty"`
+	Combine  []string `json:"combine,omitempty"`
 }
 
 func reviewRules(raw []byte) ([]reviewRule, error) {
@@ -49,8 +50,33 @@ func reviewRules(raw []byte) ([]reviewRule, error) {
 		return nil, fmt.Errorf("first review must be generic, followed by at least one check")
 	}
 	seen := map[string]bool{}
+	atoms := map[string]string{}
+	combinations := map[string]bool{}
 	routed := false
 	for i, r := range rules {
+		if len(r.Combine) > 0 {
+			if i == 0 || len(r.Combine) < 2 || r.Rule != "" {
+				return nil, fmt.Errorf("a combination must reference at least two earlier checks and supply no text")
+			}
+			var parts []string
+			for j, id := range r.Combine {
+				if atoms[id] == "" || slices.Contains(r.Combine[:j], id) {
+					return nil, fmt.Errorf("invalid or repeated component %q", id)
+				}
+				parts = append(parts, atoms[id])
+			}
+			ids := slices.Clone(r.Combine)
+			slices.Sort(ids)
+			key := strings.Join(ids, "/")
+			if combinations[key] {
+				return nil, fmt.Errorf("duplicate combination %s", key)
+			}
+			combinations[key] = true
+			r.Rule = strings.Join(parts, " ")
+			rules[i] = r
+		} else if i > 0 {
+			atoms[r.Name] = r.Rule
+		}
 		if r.OnDemand {
 			if routed || i == 0 {
 				return nil, fmt.Errorf("choose a single non-generic check for on-demand comparison")
@@ -259,7 +285,10 @@ type SelfReviewResult struct {
 	FromGeneric map[string]ReviewPair `json:"from_generic"`
 }
 
-func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, splits []string, output, source, probes string, log io.Writer) (*SelfReviewResult, error) {
+func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, splits []string, output, source, probes string, allProbes bool, log io.Writer) (*SelfReviewResult, error) {
+	if allProbes && probes == "" {
+		return nil, fmt.Errorf("-probe-all requires -probes")
+	}
 	if o.K <= 0 || len(splits) == 0 || output == "" {
 		return nil, fmt.Errorf("expected k, splits and output")
 	}
@@ -324,7 +353,9 @@ func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, spl
 				selected = append(selected, r)
 			}
 		}
-		if len(selected) != 1 {
+		if allProbes {
+			selected = rules
+		} else if len(selected) != 1 {
 			return nil, fmt.Errorf("probes need one routed check")
 		}
 		dir, err := os.MkdirTemp("", "pagent-synthetic-")

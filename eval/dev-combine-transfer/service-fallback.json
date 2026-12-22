@@ -1,0 +1,15 @@
+{
+  "id": "service-fallback",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Review the current service state. Apply fallback in logic.py to events.csv (unordered tuples in header order, seq and build are integers), versions.json and revoked.json as the three positional arguments. Return all elements in function result order. Output only a single comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/service-fallback",
+  "fixture_hash": "fc70e1c9fca4ed2ce6d6d7efd1e35e0cb6627aec74e8c7df3c8e99592ca4c097",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*h1:s3:75,h1:s5:59,h2:s1:51,h2:s4:35,h4:s6:54,h4:s8:33\\s*$"
+    ]
+  }
+}

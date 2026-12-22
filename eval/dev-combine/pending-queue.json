@@ -1,0 +1,15 @@
+{
+  "id": "pending-queue",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Review the current service state. Apply retry_queue in logic.py to events.csv (unordered tuples in header order, seq and build are integers), versions.json and revoked.json as the three positional arguments. Return all elements in function result order. Output only a single comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/pending-queue",
+  "fixture_hash": "9fb4f574dbd49759547e33162b27dc05d44521e8df977e24e26d34be13774d60",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*q1:r1:71,q2:r3:61,q3:r2:84,q4:r2:79\\s*$"
+    ]
+  }
+}

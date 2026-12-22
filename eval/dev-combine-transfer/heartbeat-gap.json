@@ -1,0 +1,15 @@
+{
+  "id": "heartbeat-gap",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对当前运行状态。按 logic.py 的 revoked_signals 实现，将 events.csv 无序记录（按表头顺序转为元组，seq 和 build 为整数）、versions.json 和 revoked.json 依次作为三个参数。按函数返回顺序输出全部元素。 Output only a single comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/heartbeat-gap",
+  "fixture_hash": "36eb08e972c8346e589ab8c9a45d6c201a1d396bd09cc3d744b2c7d6bef55344",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*n2:z1:77,n2:z3:46,n4:z1:82,n5:z1:87,n6:z3:20\\s*$"
+    ]
+  }
+}

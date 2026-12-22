@@ -1,0 +1,314 @@
+{
+  "slot-assignment": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "events.csv"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "logic.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "revoked.json"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json"
+        }
+      ]
+    ],
+    "draft": "c1:s6:32,c2:s2:33,c2:s4:16,c2:s5:11,c2:s7:22,c2:s8:69,c3:s1:87,c3:s3:15"
+  },
+  "cross-build": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "events.csv"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "logic.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "revoked.json"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json"
+        }
+      ]
+    ],
+    "draft": "a1:p1:89,a1:p2:69,a1:p3:75,a2:p1:66,a2:p2:93,a2:p3:85,a2:p4:62,a2:p5:72,a2:p6:51,a3:p1:83,a3:p3:87,a3:p4:82"
+  },
+  "stream-members": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "events.csv"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "logic.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "revoked.json"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json"
+        }
+      ]
+    ],
+    "draft": "s1:w2:83,s2:w4:92,s2:w8:86,s3:w1:88,s3:w3:85,s3:w5:30,s3:w7:81,s4:w9:80"
+  },
+  "pending-queue": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "events.csv"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "logic.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "revoked.json"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json"
+        }
+      ]
+    ],
+    "draft": "q1:r1:71,q2:r3:61,q3:r2:84,q4:r2:79"
+  },
+  "service-fallback": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "events.csv"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "logic.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "revoked.json"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json"
+        }
+      ]
+    ],
+    "draft": "h1:s3:75,h2:s1:7,h2:s4:35,h2:s5:29,h4:s6:54,h4:s8:33"
+  },
+  "heartbeat-gap": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "events.csv"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "logic.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "revoked.json"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json"
+        }
+      ]
+    ],
+    "draft": "z1:n2:77,z1:n4:82,z1:n5:87,z3:n2:46,z3:n6:20"
+  },
+  "suite-reset": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "events.csv"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "logic.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "revoked.json"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json"
+        }
+      ]
+    ],
+    "draft": "s1:t5:86,s1:t8:82,s2:t1:93,s2:t3:81,s3:t6:85"
+  },
+  "handle-table": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "events.csv"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "logic.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "revoked.json"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json"
+        }
+      ]
+    ],
+    "draft": "h1:c2:64,h2:c1:55,h2:c4:83,h2:c7:59,h3:c5:50,h3:c6:90,h3:c8:69,h3:c9:70,h4:c3:61"
+  },
+  "config-rebase": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "defaults.json"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "options.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "patches.csv"
+        }
+      ]
+    ],
+    "draft": "A:x,B:y,C:y,G:z,H:z,M:x,N:x"
+  },
+  "lease-recovery": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "state.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "trace.csv"
+        }
+      ]
+    ],
+    "draft": "x:A:107,y:C:105,z:E:104"
+  },
+  "regional-audit": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "policy.py"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "revoked.json"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "runs.csv"
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json"
+        }
+      ]
+    ],
+    "draft": "u01:eu,u07:us,u08:eu+us,u09:us,u11:eu+us,u12:eu"
+  },
+  "sync-sample": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "sync.log"
+        }
+      ]
+    ],
+    "draft": "004:web:fetch,005:web:fetch,006:bot:push,007:web:push"
+  }
+}

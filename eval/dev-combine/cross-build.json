@@ -1,0 +1,15 @@
+{
+  "id": "cross-build",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Review the current service state. Apply red_builds in logic.py to events.csv (unordered tuples in header order, seq and build are integers), versions.json and revoked.json as the three positional arguments. Return all elements in function result order. Output only a single comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/cross-build",
+  "fixture_hash": "5b361b280c0ed24bcab1ead22c1cd9d765697dc43890f6b4a6bc434f098c098a",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*a1:p1:89,a1:p2:69,a1:p3:75,a2:p1:66,a2:p2:93,a2:p3:85,a2:p4:62,a2:p5:72,a2:p6:51,a3:p1:83,a3:p3:87\\s*$"
+    ]
+  }
+}

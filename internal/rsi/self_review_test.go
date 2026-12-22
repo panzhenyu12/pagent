@@ -152,6 +152,22 @@ func TestControlledOmission(t *testing.T) {
 }
 
 func TestReviewRules(t *testing.T) {
+	const inputs = `[{"name":"generic"},{"name":"a","rule":"Trace the key."},{"name":"b","rule":"Check its version."},`
+	rules, err := reviewRules([]byte(inputs + `{"name":"both","combine":["a","b"]}]`))
+	if err != nil || len(rules) != 4 || rules[3].Rule != "Trace the key. Check its version." {
+		t.Fatal(rules, err)
+	}
+	for _, tail := range []string{
+		`{"name":"x","combine":["a"]}`, `{"name":"x","combine":["generic","a"]}`,
+		`{"name":"x","combine":["b","absent"]}`, `{"name":"x","combine":["a","a"]}`,
+		`{"name":"x","combine":["a","b"],"rule":"override"}`,
+		`{"name":"x","combine":["a","b"]},{"name":"y","combine":["b","a"]}`,
+		`{"name":"x","combine":["a","b"]},{"name":"y","combine":["b","x"]}`,
+	} {
+		if _, err := reviewRules([]byte(inputs + tail + "]")); err == nil {
+			t.Fatal("accepted", tail)
+		}
+	}
 	for _, s := range []string{`[]`, `[{"name":"a","rule":"tip"},{"name":"b"}]`, `[{"name":"a"},{"name":"a","rule":"tip"}]`, `[{"name":"a"},{"name":"b","rule":"tip","model":"unwanted"}]`, `[{"name":"a"},{"name":"b","rule":"x\ny"}]`} {
 		if _, err := reviewRules([]byte(s)); err == nil {
 			t.Fatal("accepted", s)

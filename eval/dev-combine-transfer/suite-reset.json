@@ -1,0 +1,15 @@
+{
+  "id": "suite-reset",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Review the current service state. Apply tests in logic.py to events.csv (unordered tuples in header order, seq and build are integers), versions.json and revoked.json as the three positional arguments. Return all elements in function result order. Output only a single comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/suite-reset",
+  "fixture_hash": "7c67a2f2564b095bbab2aec372af24cea89b9cf59655ca13e3f65c286153923f",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*t1:s2:93,t3:s2:81,t5:s1:86,t6:s3:85,t7:s1:45,t8:s1:82\\s*$"
+    ]
+  }
+}

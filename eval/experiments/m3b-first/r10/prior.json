@@ -1,0 +1,6 @@
+{
+  "config-rebase": "A:x,B:y,C:y,G:z,H:z,M:x,N:x",
+  "lease-recovery": "x:A:107,y:C:105,z:E:104",
+  "regional-audit": "u01:eu,u07:us,u08:eu+us,u09:us,u11:eu+us,u12:eu",
+  "sync-sample": "004:web:fetch,005:web:fetch,006:bot:push,007:web:push"
+}

@@ -1,0 +1,10 @@
+[
+  {"name":"generic","rule":""},
+  {"name":"fields","rule":"Trace one row from header to arguments, state key, value and output positions. Check each output column's source domain and re-key misplaced entries."},
+  {"name":"state","rule":"Replay each key in event order. Apply version, revocation and skip rules where the code does. Verify each decisive transition and check for missing or extra keys."},
+  {"name":"evidence","rule":"Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results."},
+  {"name":"fields-state","combine":["fields","state"]},
+  {"name":"fields-evidence","combine":["fields","evidence"]},
+  {"name":"state-evidence","combine":["state","evidence"]},
+  {"name":"fields-state-evidence","combine":["fields","state","evidence"]}
+]

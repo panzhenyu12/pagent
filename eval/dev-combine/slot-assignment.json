@@ -1,0 +1,15 @@
+{
+  "id": "slot-assignment",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Review the current service state. Apply assignments in logic.py to events.csv (unordered tuples in header order, seq and build are integers), versions.json and revoked.json as the three positional arguments. Return all elements in function result order. Output only a single comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/slot-assignment",
+  "fixture_hash": "f12dc07be1b1f9b2cc1e8e2f9ef4d701b5db43665083ec10c5830a0395577b25",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*s1:c3:87,s2:c2:33,s3:c3:15,s4:c2:16,s5:c2:11,s6:c1:32,s7:c2:22,s8:c2:69\\s*$"
+    ]
+  }
+}

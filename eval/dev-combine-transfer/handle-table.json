@@ -1,0 +1,15 @@
+{
+  "id": "handle-table",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Review the current service state. Apply handles in logic.py to events.csv (unordered tuples in header order, seq and build are integers), versions.json and revoked.json as the three positional arguments. Return all elements in function result order. Output only a single comma-separated line without spaces or explanations.",
+  "fixture_dir": "../fixtures/handle-table",
+  "fixture_hash": "4a26cdc2d7d45f47910e1a5195e832bcd518c54e75808494b6b0d2ab3a58fff5",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*h1:c2:64,h2:c1:55,h2:c4:83,h2:c7:59,h3:c5:50,h3:c6:90,h3:c8:69,h3:c9:70,h4:c3:61\\s*$"
+    ]
+  }
+}
