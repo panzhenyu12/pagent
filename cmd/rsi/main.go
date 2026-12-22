@@ -38,6 +38,7 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		fs.SetOutput(stderr)
 		config := fs.String("config", "rsi.json", "experiment profile")
 		name := fs.String("name", "", "frozen review run under runs/confirm-review")
+		locatedOnly := fs.Bool("located-only", false, "collect just draft (prior) and located review for offline checks, no promotion")
 		rules := fs.String("rules", "", "frozen generic, prior and located rules")
 		train := fs.String("train", "", "fresh non-diagnostic outcome suite")
 		audit := fs.String("audit", "", "independent outcome holdout in addition to the configured holdout")
@@ -58,10 +59,10 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 			if err = resolveExecution(&opt); err != nil {
 				return err
 			}
-		} else if *rules != "" || *train != "" || *audit != "" {
+		} else if *rules != "" || *train != "" || *audit != "" || *locatedOnly {
 			return fmt.Errorf("verify uses the frozen plan")
 		}
-		result, err := rsi.ConfirmReview(ctx, opt, *name, *rules, *train, *audit, *verify, stderr)
+		result, err := rsi.ConfirmReview(ctx, opt, *name, *rules, *train, *audit, *verify, *locatedOnly, stderr)
 		if err != nil {
 			return err
 		}

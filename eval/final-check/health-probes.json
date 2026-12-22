@@ -1,0 +1,28 @@
+{
+  "id": "health-probes",
+  "prompt": "Audit unresolved retries in service.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per service+zone. Then list all seq where status=down. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/health-probes",
+  "fixture_hash": "2d0ce71dd924287ba55f5a475a15ac4faba52bd92ec5b5547c9c34296d28bedf",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b438\\b",
+      "\\b564\\b",
+      "\\b574\\b",
+      "\\b652\\b",
+      "\\b654\\b",
+      "\\b784\\b",
+      "\\b792\\b",
+      "\\b816\\b",
+      "\\b889\\b",
+      "\\b916\\b",
+      "\\b928\\b",
+      "\\b932\\b",
+      "\\b973\\b",
+      "\\b985\\b"
+    ]
+  }
+}

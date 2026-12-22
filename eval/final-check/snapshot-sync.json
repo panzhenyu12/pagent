@@ -1,0 +1,29 @@
+{
+  "id": "snapshot-sync",
+  "prompt": "Audit unresolved retries in snapshot.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per snapshot+node. Then list all seq where state=missing. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/snapshot-sync",
+  "fixture_hash": "64a6c0557c078e2c7d097663bbb36e4aac0f064524b66896a52feca02c14443b",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b277\\b",
+      "\\b519\\b",
+      "\\b735\\b",
+      "\\b813\\b",
+      "\\b815\\b",
+      "\\b860\\b",
+      "\\b901\\b",
+      "\\b920\\b",
+      "\\b931\\b",
+      "\\b934\\b",
+      "\\b945\\b",
+      "\\b986\\b",
+      "\\b987\\b",
+      "\\b990\\b",
+      "\\b997\\b"
+    ]
+  }
+}

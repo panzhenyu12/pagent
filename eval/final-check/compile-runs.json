@@ -1,0 +1,28 @@
+{
+  "id": "compile-runs",
+  "prompt": "复核 package.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 target+package 的最大 seq，再列出全部 result=failed 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/compile-runs",
+  "fixture_hash": "3e6911e1adfde5fc5d668555bb4ef6163a436812887a8ca1e414b4b0eb6858d0",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b561\\b",
+      "\\b574\\b",
+      "\\b638\\b",
+      "\\b682\\b",
+      "\\b723\\b",
+      "\\b742\\b",
+      "\\b802\\b",
+      "\\b806\\b",
+      "\\b835\\b",
+      "\\b838\\b",
+      "\\b887\\b",
+      "\\b916\\b",
+      "\\b938\\b",
+      "\\b956\\b"
+    ]
+  }
+}

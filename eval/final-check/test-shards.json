@@ -1,0 +1,28 @@
+{
+  "id": "test-shards",
+  "prompt": "Audit unresolved retries in test.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per test+shard. Then list all seq where outcome=error. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/test-shards",
+  "fixture_hash": "a874d9696e799e2ff441f24cbfbd5689531ea8e22dd0ee764d5e933e99437be2",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b646\\b",
+      "\\b669\\b",
+      "\\b715\\b",
+      "\\b733\\b",
+      "\\b737\\b",
+      "\\b744\\b",
+      "\\b766\\b",
+      "\\b844\\b",
+      "\\b888\\b",
+      "\\b892\\b",
+      "\\b905\\b",
+      "\\b931\\b",
+      "\\b986\\b",
+      "\\b995\\b"
+    ]
+  }
+}

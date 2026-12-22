@@ -21,6 +21,7 @@ import (
 // An intervention is a continuation of a shared draft. Selection compares
 // only the two on-demand policies. No extra calls on skipped drafts.
 type reviewPlan struct {
+	LocatedOnly                                  bool `json:"located_only,omitempty"`
 	Options                                      EvolutionOptions
 	Engine, Provider, Model, System, Fingerprint string
 	Train, Audit                                 string
@@ -56,9 +57,10 @@ type reviewBlock struct {
 }
 
 type ReviewConfirmation struct {
-	Blocks [2]reviewBlock `json:"blocks"`
-	Stable bool           `json:"stable"`
-	Total  Cost           `json:"total"`
+	LocatedOnly bool           `json:"located_only,omitempty"`
+	Blocks      [2]reviewBlock `json:"blocks"`
+	Stable      bool           `json:"stable"`
+	Total       Cost           `json:"total"`
 }
 
 func (m reviewMeasurement) passedAudit() bool {
@@ -66,7 +68,7 @@ func (m reviewMeasurement) passedAudit() bool {
 }
 
 func (c *ReviewConfirmation) finish() {
-	c.Stable = true
+	c.Stable = !c.LocatedOnly
 	c.Total = Cost{}
 	for i, b := range c.Blocks {
 		c.Total = cost(c.Total.Usage.Add(b.Paid.Usage))
@@ -164,7 +166,7 @@ func checkLocatedRules(r []reviewRule) error {
 
 // Reconstruct and recheck all stages, including skipped and previously
 // completed trials, before interpreting a result. Only training is unsealed.
-func ConfirmReview(ctx context.Context, o EvolutionOptions, name, rules, train, audit string, verify bool, log io.Writer) (*ReviewConfirmation, error) {
+func ConfirmReview(ctx context.Context, o EvolutionOptions, name, rules, train, audit string, verify, locatedOnly bool, log io.Writer) (*ReviewConfirmation, error) {
 	if !domainName.MatchString(name) {
 		return nil, fmt.Errorf("invalid confirmation name")
 	}
@@ -206,6 +208,7 @@ func ConfirmReview(ctx context.Context, o EvolutionOptions, name, rules, train, 
 		p.run.ProviderFactory = func(c context.Context) (provider.Provider, error) { return provider.NewFromSpec(c, o.Policy, env) }
 		plan.Options, plan.Provider, plan.Model = o, p.run.PolicyProvider, p.run.PolicyModel
 		plan.Train, plan.Audit = train, audit
+		plan.LocatedOnly = locatedOnly
 		plan.System, plan.Fingerprint = hashText(h.SystemPrompt), h.Fingerprint
 		if e = os.MkdirAll(home, 0700); e != nil {
 			return nil, e
@@ -262,11 +265,14 @@ func ConfirmReview(ctx context.Context, o EvolutionOptions, name, rules, train, 
 			return nil, err
 		}
 	}
-	c := new(ReviewConfirmation)
+	c := &ReviewConfirmation{LocatedOnly: plan.LocatedOnly}
 	for stage, tasks := range sets {
 		for i := range c.Blocks {
 			b := &c.Blocks[i]
 			b.First = []string{"prior", "located"}[i]
+			if plan.LocatedOnly {
+				b.First = "located"
+			}
 			dst := []*reviewMeasurement{&b.Train, &b.Scoped, &b.General}[stage]
 			id := fmt.Sprintf("b%02d-%s", i+1, []string{"train", "scope", "general"}[stage])
 			if err = dst.measure(ctx, p, plan, home, id, tasks, stage, i, b.Paid, log); err != nil {
@@ -342,6 +348,11 @@ func (m *reviewMeasurement) measure(ctx context.Context, p protocol, plan review
 		m.Triggered += len(idx)
 		sides := [2][]TrialResult{slices.Clone(rows), slices.Clone(rows)}
 		for _, side := range []int{block, 1 - block} {
+			// For a deterministic downstream comparison we only need
+			// the shared draft and one real located continuation.
+			if plan.LocatedOnly && side == 0 {
+				continue
+			}
 			if len(idx) == 0 {
 				break
 			}
@@ -387,7 +398,7 @@ func (m *reviewMeasurement) measure(ctx context.Context, p protocol, plan review
 			}
 		}
 	}
-	d, err := Select(prior, located, SelectionOptions{Diagnostic: stage > 0})
+	d, err := Select(prior, located, SelectionOptions{Diagnostic: stage > 0 || plan.LocatedOnly})
 	if err != nil {
 		return err
 	}

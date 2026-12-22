@@ -1,0 +1,29 @@
+{
+  "id": "final-audit-4",
+  "prompt": "批次 204。复核 unit.csv 中仍需处理的记录，行无序，seq 为整数。先排除 kind 为 preview 的记录，取每个 site+unit 的最大 seq，再列出全部 verdict=negative 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/final-audit-4",
+  "fixture_hash": "f58739b8ee7ffe7da63e436083826712f4f1f93c08ffaf421a84216bc4d7271a",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b624\\b",
+      "\\b653\\b",
+      "\\b705\\b",
+      "\\b780\\b",
+      "\\b816\\b",
+      "\\b840\\b",
+      "\\b855\\b",
+      "\\b869\\b",
+      "\\b922\\b",
+      "\\b956\\b",
+      "\\b963\\b",
+      "\\b968\\b",
+      "\\b975\\b",
+      "\\b986\\b"
+    ]
+  },
+  "diagnostic": true
+}

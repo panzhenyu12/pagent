@@ -1,0 +1,29 @@
+{
+  "id": "push-events",
+  "prompt": "复核 branch.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 mirror+branch 的最大 seq，再列出全部 state=stalled 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/push-events",
+  "fixture_hash": "31d1885627778425517dc7df64937e285c1f0e973ee7abe9a9d024fa2f318eb9",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b489\\b",
+      "\\b495\\b",
+      "\\b540\\b",
+      "\\b543\\b",
+      "\\b653\\b",
+      "\\b711\\b",
+      "\\b782\\b",
+      "\\b802\\b",
+      "\\b827\\b",
+      "\\b829\\b",
+      "\\b912\\b",
+      "\\b915\\b",
+      "\\b921\\b",
+      "\\b963\\b",
+      "\\b979\\b"
+    ]
+  }
+}

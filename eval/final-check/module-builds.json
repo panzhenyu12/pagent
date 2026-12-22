@@ -1,0 +1,29 @@
+{
+  "id": "module-builds",
+  "prompt": "Audit unresolved retries in module.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per module+arch. Then list all seq where result=failed. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/module-builds",
+  "fixture_hash": "ded7c6047573ad1d1a93f238ce66f2a40bef300b9172fa3f4c7ceab5444a90db",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b461\\b",
+      "\\b489\\b",
+      "\\b500\\b",
+      "\\b573\\b",
+      "\\b682\\b",
+      "\\b719\\b",
+      "\\b763\\b",
+      "\\b836\\b",
+      "\\b881\\b",
+      "\\b884\\b",
+      "\\b903\\b",
+      "\\b943\\b",
+      "\\b953\\b",
+      "\\b959\\b",
+      "\\b964\\b"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "instance-checks",
+  "prompt": "复核 instance.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 site+instance 的最大 seq，再列出全部 health=offline 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/instance-checks",
+  "fixture_hash": "73b9bb6f21d96e721b660388f03fdf1eebbb2a52033aa5427c1ce4d527d4cf00",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b371\\b",
+      "\\b530\\b",
+      "\\b664\\b",
+      "\\b666\\b",
+      "\\b730\\b",
+      "\\b816\\b",
+      "\\b896\\b",
+      "\\b918\\b",
+      "\\b920\\b",
+      "\\b923\\b",
+      "\\b943\\b",
+      "\\b965\\b",
+      "\\b975\\b",
+      "\\b994\\b"
+    ]
+  }
+}

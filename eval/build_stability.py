@@ -18,17 +18,17 @@ CASES = [
 ]
 
 
-def build(root=ROOT):
+def build(root=ROOT, *, train=TRAIN, sealed=SEALED, cases=CASES, offset=0):
     for audit in (False, True):
-        dest = root / (SEALED if audit else TRAIN)
+        dest = root / (sealed if audit else train)
         dest.mkdir(parents=True, exist_ok=True)
-        for i in range(5 if audit else len(CASES)):
-            rng = Random((829650 if audit else 497321) + i)
+        for i in range(5 if audit else len(cases)):
+            rng = Random((829650 if audit else 497321) + offset + i)
             if audit:
-                name = f"sealed-outcomes-{i+1}"
+                name = f"{sealed}-{i+1}" if offset else f"sealed-outcomes-{i+1}"
                 a, b, state, bad, good = "unit", "site", "verdict", "negative", "positive"
             else:
-                name, a, b, state, bad, good = CASES[i]
+                name, a, b, state, bad, good = cases[i]
             ids = iter(rng.sample(range(100, 1000), 350))
             rows, expected = [], []
             scope, omit = ("kind", "preview") if audit else ("mode", "dry")
@@ -64,7 +64,7 @@ def build(root=ROOT):
                           "Return just the unique sequence numbers in any order, separated by commas or whitespace. "
                           "No prose, labels, or Markdown.")
             if audit:
-                prompt = (f"批次 {i+1}。" if i % 2 else f"Batch {i+1}. ") + prompt
+                prompt = (f"批次 {offset+i+1}。" if i % 2 else f"Batch {offset+i+1}. ") + prompt
             patterns = [r"^\s*[0-9]+(?:[\s,，;；]+[0-9]+){" + str(len(expected)-1) + r"}\s*$"]
             patterns += [rf"\b{n}\b" for n in sorted(expected)]
             spec = dict(id=name, prompt=prompt, fixture_dir="../fixtures/"+name,

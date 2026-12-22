@@ -1,0 +1,29 @@
+{
+  "id": "queue-delivery",
+  "prompt": "复核 queue.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 worker+queue 的最大 seq，再列出全部 status=blocked 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/queue-delivery",
+  "fixture_hash": "648d04a4e9cf1994043bf6cc923f0b41d6b7a5d677ac9b07e492a6360f1f4ced",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b317\\b",
+      "\\b667\\b",
+      "\\b678\\b",
+      "\\b679\\b",
+      "\\b685\\b",
+      "\\b690\\b",
+      "\\b703\\b",
+      "\\b768\\b",
+      "\\b781\\b",
+      "\\b815\\b",
+      "\\b837\\b",
+      "\\b909\\b",
+      "\\b931\\b",
+      "\\b945\\b",
+      "\\b985\\b"
+    ]
+  }
+}
