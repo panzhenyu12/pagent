@@ -26,6 +26,7 @@ import (
 
 func main() {
 	var (
+		verifyCSV    = flag.Bool("verify-outcomes", false, "check unordered CSV results locally and fill bounded page gaps (requires on-demand review)")
 		journal      = flag.String("experience", "", "trusted local journal with a confirmed active conflict check")
 		selfReview   = flag.Bool("self-review", false, "review the draft once with read-only tools before showing the answer (uses model)")
 		onDemand     = flag.Bool("review-on-demand", false, "review once only when this turn lacks evidence (uses model if triggered)")
@@ -79,6 +80,16 @@ func main() {
 			conflictGate = "filtered"
 		}
 		*onDemand = true
+	}
+	if *verifyCSV {
+		if !*onDemand || (*journal != "" && (conflictGate != "outcome-pages" || !strings.Contains(*reviewRule, agent.OutcomeEvidence))) {
+			fmt.Fprintln(os.Stderr, "-verify-outcomes requires -review-on-demand or an active located experience")
+			os.Exit(2)
+		}
+		conflictGate = "outcome-pages"
+		if !strings.Contains(*reviewRule, agent.OutcomeEvidence) {
+			*reviewRule = strings.TrimSpace(*reviewRule + " " + agent.OutcomeEvidence)
+		}
 	}
 	if *selfReview && *onDemand {
 		fmt.Fprintln(os.Stderr, "choose either -self-review or -review-on-demand")
@@ -295,6 +306,7 @@ func main() {
 		onDelta = nil
 	}
 	sess, err := agent.NewSession(agent.SessionConfig{
+		VerifyOutcomes:   *verifyCSV,
 		SelfReviewPrompt: reviewPrompt,
 		ReviewOnDemand:   *onDemand,
 		ConflictGate:     conflictGate,

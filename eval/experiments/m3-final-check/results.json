@@ -1,0 +1,1152 @@
+{
+  "engine": "9056dcc31337a2358885d47758c13bd776b21e44",
+  "model": "deepseek-flash",
+  "provider": "openai_responses",
+  "suites": [
+    "2612595235706404a927914c0026f9ff0daa1804c8a5fc28582fe698443dadfd",
+    "3eed64702235ebf610d0badbc59719b04fe6795da4de22de3b320d73c00b8671",
+    "d45618ea25b733c1405cf534728939a1cfff34796f78d9b17990503bb5d96611"
+  ],
+  "config": {
+    "thinking": "high",
+    "k": 3,
+    "max_steps": 10,
+    "max_repeat": 4,
+    "max_tokens": 8192,
+    "task_budget": 90000,
+    "limit": 6500000,
+    "concurrency": 3
+  },
+  "line-proof": {
+    "training_only": true,
+    "collected": {
+      "usage": {
+        "uncached_input": 282073,
+        "cache_read": 1307387,
+        "cache_write": 0,
+        "output": 454321,
+        "reasoning": 422053
+      },
+      "tokens": 2043781,
+      "units": 2360834.4
+    },
+    "stages": {
+      "b01-train": {
+        "draft": {
+          "pairs": 24,
+          "passed": 13,
+          "model_steps": 75,
+          "guard_stops": 0,
+          "content": {
+            "errors": 11,
+            "repaired": 0,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 69976,
+              "cache_read": 119296,
+              "cache_write": 0,
+              "output": 88303,
+              "reasoning": 82176
+            },
+            "tokens": 277575,
+            "units": 447047.2
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "located": {
+          "pairs": 24,
+          "passed": 21,
+          "model_steps": 87,
+          "guard_stops": 0,
+          "content": {
+            "errors": 11,
+            "repaired": 8,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 72735,
+              "cache_read": 206592,
+              "cache_write": 0,
+              "output": 101547,
+              "reasoning": 94693
+            },
+            "tokens": 380874,
+            "units": 520241.4
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "after": {
+          "pairs": 24,
+          "passed": 23,
+          "model_steps": 87,
+          "guard_stops": 0,
+          "content": {
+            "errors": 11,
+            "repaired": 10,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 72735,
+              "cache_read": 206592,
+              "cache_write": 0,
+              "output": 101547,
+              "reasoning": 94693
+            },
+            "tokens": 380874,
+            "units": 520241.4
+          },
+          "verified": 21,
+          "changes": 2,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "filled": {
+          "pairs": 24,
+          "passed": 24,
+          "model_steps": 87,
+          "guard_stops": 0,
+          "content": {
+            "errors": 11,
+            "repaired": 11,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 72735,
+              "cache_read": 206592,
+              "cache_write": 0,
+              "output": 101547,
+              "reasoning": 94693
+            },
+            "tokens": 380874,
+            "units": 520241.4
+          },
+          "verified": 24,
+          "changes": 3,
+          "refills": 3,
+          "reads": 3,
+          "requested_lines": 70
+        },
+        "reserved": {
+          "pairs": 24,
+          "passed": 24,
+          "model_steps": 87,
+          "guard_stops": 0,
+          "content": {
+            "errors": 11,
+            "repaired": 11,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 72735,
+              "cache_read": 206592,
+              "cache_write": 0,
+              "output": 101547,
+              "reasoning": 94693
+            },
+            "tokens": 380874,
+            "units": 520241.4
+          },
+          "verified": 24,
+          "changes": 3,
+          "refills": 3,
+          "reads": 3,
+          "requested_lines": 70
+        },
+        "skipped_reviews": 0,
+        "gain_vs_located": 3,
+        "hurt_vs_located": 0
+      },
+      "b02-train": {
+        "draft": {
+          "pairs": 24,
+          "passed": 11,
+          "model_steps": 81,
+          "guard_stops": 0,
+          "content": {
+            "errors": 13,
+            "repaired": 0,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 63517,
+              "cache_read": 151163,
+              "cache_write": 0,
+              "output": 102653,
+              "reasoning": 96499
+            },
+            "tokens": 317333,
+            "units": 504361.6
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "located": {
+          "pairs": 24,
+          "passed": 18,
+          "model_steps": 97,
+          "guard_stops": 1,
+          "content": {
+            "errors": 13,
+            "repaired": 7,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 74872,
+              "cache_read": 272251,
+              "cache_write": 0,
+              "output": 127014,
+              "reasoning": 119806
+            },
+            "tokens": 474137,
+            "units": 637378.2
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "after": {
+          "pairs": 24,
+          "passed": 22,
+          "model_steps": 97,
+          "guard_stops": 1,
+          "content": {
+            "errors": 13,
+            "repaired": 11,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 74872,
+              "cache_read": 272251,
+              "cache_write": 0,
+              "output": 127014,
+              "reasoning": 119806
+            },
+            "tokens": 474137,
+            "units": 637378.2
+          },
+          "verified": 20,
+          "changes": 4,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "filled": {
+          "pairs": 24,
+          "passed": 24,
+          "model_steps": 97,
+          "guard_stops": 1,
+          "content": {
+            "errors": 13,
+            "repaired": 13,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 74872,
+              "cache_read": 272251,
+              "cache_write": 0,
+              "output": 127014,
+              "reasoning": 119806
+            },
+            "tokens": 474137,
+            "units": 637378.2
+          },
+          "verified": 23,
+          "changes": 6,
+          "refills": 3,
+          "reads": 5,
+          "requested_lines": 113
+        },
+        "reserved": {
+          "pairs": 24,
+          "passed": 24,
+          "model_steps": 94,
+          "guard_stops": 0,
+          "content": {
+            "errors": 13,
+            "repaired": 13,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 67865,
+              "cache_read": 241659,
+              "cache_write": 0,
+              "output": 120329,
+              "reasoning": 113421
+            },
+            "tokens": 429853,
+            "units": 597512.8
+          },
+          "verified": 24,
+          "changes": 7,
+          "refills": 3,
+          "reads": 5,
+          "requested_lines": 113
+        },
+        "skipped_reviews": 1,
+        "gain_vs_located": 6,
+        "hurt_vs_located": 0
+      }
+    }
+  },
+  "final-check": {
+    "training_only": false,
+    "collected": {
+      "usage": {
+        "uncached_input": 224601,
+        "cache_read": 669440,
+        "cache_write": 0,
+        "output": 357104,
+        "reasoning": 332346
+      },
+      "tokens": 1251145,
+      "units": 1786905
+    },
+    "stages": {
+      "b01-general": {
+        "draft": {
+          "pairs": 15,
+          "passed": 11,
+          "model_steps": 24,
+          "guard_stops": 0,
+          "cost": {
+            "usage": {
+              "uncached_input": 4725,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 7714,
+              "reasoning": 6912
+            },
+            "tokens": 30103,
+            "units": 39113.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "located": {
+          "pairs": 15,
+          "passed": 11,
+          "model_steps": 24,
+          "guard_stops": 0,
+          "cost": {
+            "usage": {
+              "uncached_input": 4725,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 7714,
+              "reasoning": 6912
+            },
+            "tokens": 30103,
+            "units": 39113.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "after": {
+          "pairs": 15,
+          "passed": 11,
+          "model_steps": 24,
+          "guard_stops": 0,
+          "cost": {
+            "usage": {
+              "uncached_input": 4725,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 7714,
+              "reasoning": 6912
+            },
+            "tokens": 30103,
+            "units": 39113.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "filled": {
+          "pairs": 15,
+          "passed": 11,
+          "model_steps": 24,
+          "guard_stops": 0,
+          "cost": {
+            "usage": {
+              "uncached_input": 4725,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 7714,
+              "reasoning": 6912
+            },
+            "tokens": 30103,
+            "units": 39113.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "reserved": {
+          "pairs": 15,
+          "passed": 11,
+          "model_steps": 24,
+          "guard_stops": 0,
+          "cost": {
+            "usage": {
+              "uncached_input": 4725,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 7714,
+              "reasoning": 6912
+            },
+            "tokens": 30103,
+            "units": 39113.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "skipped_reviews": 0,
+        "gain_vs_located": 0,
+        "hurt_vs_located": 0
+      },
+      "b01-scope": {
+        "draft": {
+          "pairs": 15,
+          "passed": 10,
+          "model_steps": 54,
+          "guard_stops": 0,
+          "content": {
+            "errors": 5,
+            "repaired": 0,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 40930,
+              "cache_read": 81664,
+              "cache_write": 0,
+              "output": 54104,
+              "reasoning": 49959
+            },
+            "tokens": 176698,
+            "units": 273678.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "located": {
+          "pairs": 15,
+          "passed": 13,
+          "model_steps": 57,
+          "guard_stops": 0,
+          "content": {
+            "errors": 5,
+            "repaired": 3,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 41607,
+              "cache_read": 105472,
+              "cache_write": 0,
+              "output": 61127,
+              "reasoning": 56874
+            },
+            "tokens": 208206,
+            "units": 307209.4
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "after": {
+          "pairs": 15,
+          "passed": 13,
+          "model_steps": 57,
+          "guard_stops": 0,
+          "content": {
+            "errors": 5,
+            "repaired": 3,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 41607,
+              "cache_read": 105472,
+              "cache_write": 0,
+              "output": 61127,
+              "reasoning": 56874
+            },
+            "tokens": 208206,
+            "units": 307209.4
+          },
+          "verified": 9,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "filled": {
+          "pairs": 15,
+          "passed": 15,
+          "model_steps": 57,
+          "guard_stops": 0,
+          "content": {
+            "errors": 5,
+            "repaired": 5,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 41607,
+              "cache_read": 105472,
+              "cache_write": 0,
+              "output": 61127,
+              "reasoning": 56874
+            },
+            "tokens": 208206,
+            "units": 307209.4
+          },
+          "verified": 15,
+          "changes": 2,
+          "refills": 6,
+          "reads": 8,
+          "requested_lines": 157
+        },
+        "reserved": {
+          "pairs": 15,
+          "passed": 15,
+          "model_steps": 57,
+          "guard_stops": 0,
+          "content": {
+            "errors": 5,
+            "repaired": 5,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 41607,
+              "cache_read": 105472,
+              "cache_write": 0,
+              "output": 61127,
+              "reasoning": 56874
+            },
+            "tokens": 208206,
+            "units": 307209.4
+          },
+          "verified": 15,
+          "changes": 2,
+          "refills": 6,
+          "reads": 8,
+          "requested_lines": 157
+        },
+        "skipped_reviews": 0,
+        "gain_vs_located": 2,
+        "hurt_vs_located": 0
+      },
+      "b01-train": {
+        "draft": {
+          "pairs": 24,
+          "passed": 16,
+          "model_steps": 75,
+          "guard_stops": 0,
+          "content": {
+            "errors": 8,
+            "repaired": 0,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 65869,
+              "cache_read": 99456,
+              "cache_write": 0,
+              "output": 95395,
+              "reasoning": 89502
+            },
+            "tokens": 260720,
+            "units": 467340.2
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "located": {
+          "pairs": 24,
+          "passed": 21,
+          "model_steps": 83,
+          "guard_stops": 0,
+          "content": {
+            "errors": 8,
+            "repaired": 5,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 68206,
+              "cache_read": 153600,
+              "cache_write": 0,
+              "output": 102673,
+              "reasoning": 96356
+            },
+            "tokens": 324479,
+            "units": 509618
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "after": {
+          "pairs": 24,
+          "passed": 23,
+          "model_steps": 83,
+          "guard_stops": 0,
+          "content": {
+            "errors": 8,
+            "repaired": 7,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 68206,
+              "cache_read": 153600,
+              "cache_write": 0,
+              "output": 102673,
+              "reasoning": 96356
+            },
+            "tokens": 324479,
+            "units": 509618
+          },
+          "verified": 22,
+          "changes": 2,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "filled": {
+          "pairs": 24,
+          "passed": 24,
+          "model_steps": 83,
+          "guard_stops": 0,
+          "content": {
+            "errors": 8,
+            "repaired": 8,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 68206,
+              "cache_read": 153600,
+              "cache_write": 0,
+              "output": 102673,
+              "reasoning": 96356
+            },
+            "tokens": 324479,
+            "units": 509618
+          },
+          "verified": 24,
+          "changes": 3,
+          "refills": 2,
+          "reads": 2,
+          "requested_lines": 3
+        },
+        "reserved": {
+          "pairs": 24,
+          "passed": 24,
+          "model_steps": 83,
+          "guard_stops": 0,
+          "content": {
+            "errors": 8,
+            "repaired": 8,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 68206,
+              "cache_read": 153600,
+              "cache_write": 0,
+              "output": 102673,
+              "reasoning": 96356
+            },
+            "tokens": 324479,
+            "units": 509618
+          },
+          "verified": 24,
+          "changes": 3,
+          "refills": 2,
+          "reads": 2,
+          "requested_lines": 3
+        },
+        "skipped_reviews": 0,
+        "gain_vs_located": 3,
+        "hurt_vs_located": 0
+      },
+      "b02-general": {
+        "draft": {
+          "pairs": 15,
+          "passed": 13,
+          "model_steps": 24,
+          "guard_stops": 0,
+          "cost": {
+            "usage": {
+              "uncached_input": 4701,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 6703,
+              "reasoning": 5909
+            },
+            "tokens": 29068,
+            "units": 35045.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "located": {
+          "pairs": 15,
+          "passed": 13,
+          "model_steps": 24,
+          "guard_stops": 0,
+          "cost": {
+            "usage": {
+              "uncached_input": 4701,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 6703,
+              "reasoning": 5909
+            },
+            "tokens": 29068,
+            "units": 35045.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "after": {
+          "pairs": 15,
+          "passed": 13,
+          "model_steps": 24,
+          "guard_stops": 0,
+          "cost": {
+            "usage": {
+              "uncached_input": 4701,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 6703,
+              "reasoning": 5909
+            },
+            "tokens": 29068,
+            "units": 35045.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "filled": {
+          "pairs": 15,
+          "passed": 13,
+          "model_steps": 24,
+          "guard_stops": 0,
+          "cost": {
+            "usage": {
+              "uncached_input": 4701,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 6703,
+              "reasoning": 5909
+            },
+            "tokens": 29068,
+            "units": 35045.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "reserved": {
+          "pairs": 15,
+          "passed": 13,
+          "model_steps": 24,
+          "guard_stops": 0,
+          "cost": {
+            "usage": {
+              "uncached_input": 4701,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 6703,
+              "reasoning": 5909
+            },
+            "tokens": 29068,
+            "units": 35045.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "skipped_reviews": 0,
+        "gain_vs_located": 0,
+        "hurt_vs_located": 0
+      },
+      "b02-scope": {
+        "draft": {
+          "pairs": 15,
+          "passed": 10,
+          "model_steps": 61,
+          "guard_stops": 0,
+          "content": {
+            "errors": 5,
+            "repaired": 0,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 40721,
+              "cache_read": 103552,
+              "cache_write": 0,
+              "output": 59590,
+              "reasoning": 54748
+            },
+            "tokens": 203863,
+            "units": 299791.4
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "located": {
+          "pairs": 15,
+          "passed": 12,
+          "model_steps": 65,
+          "guard_stops": 0,
+          "content": {
+            "errors": 5,
+            "repaired": 2,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 42946,
+              "cache_read": 145536,
+              "cache_write": 0,
+              "output": 62051,
+              "reasoning": 56844
+            },
+            "tokens": 250533,
+            "units": 320257.2
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "after": {
+          "pairs": 15,
+          "passed": 12,
+          "model_steps": 65,
+          "guard_stops": 0,
+          "content": {
+            "errors": 5,
+            "repaired": 2,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 42946,
+              "cache_read": 145536,
+              "cache_write": 0,
+              "output": 62051,
+              "reasoning": 56844
+            },
+            "tokens": 250533,
+            "units": 320257.2
+          },
+          "verified": 10,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "filled": {
+          "pairs": 15,
+          "passed": 15,
+          "model_steps": 65,
+          "guard_stops": 0,
+          "content": {
+            "errors": 5,
+            "repaired": 5,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 42946,
+              "cache_read": 145536,
+              "cache_write": 0,
+              "output": 62051,
+              "reasoning": 56844
+            },
+            "tokens": 250533,
+            "units": 320257.2
+          },
+          "verified": 15,
+          "changes": 3,
+          "refills": 5,
+          "reads": 8,
+          "requested_lines": 129
+        },
+        "reserved": {
+          "pairs": 15,
+          "passed": 15,
+          "model_steps": 65,
+          "guard_stops": 0,
+          "content": {
+            "errors": 5,
+            "repaired": 5,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 42946,
+              "cache_read": 145536,
+              "cache_write": 0,
+              "output": 62051,
+              "reasoning": 56844
+            },
+            "tokens": 250533,
+            "units": 320257.2
+          },
+          "verified": 15,
+          "changes": 3,
+          "refills": 5,
+          "reads": 8,
+          "requested_lines": 129
+        },
+        "skipped_reviews": 0,
+        "gain_vs_located": 3,
+        "hurt_vs_located": 0
+      },
+      "b02-train": {
+        "draft": {
+          "pairs": 24,
+          "passed": 16,
+          "model_steps": 83,
+          "guard_stops": 0,
+          "content": {
+            "errors": 8,
+            "repaired": 0,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 60170,
+              "cache_read": 163456,
+              "cache_write": 0,
+              "output": 103576,
+              "reasoning": 96952
+            },
+            "tokens": 327202,
+            "units": 507165.2
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "located": {
+          "pairs": 24,
+          "passed": 21,
+          "model_steps": 93,
+          "guard_stops": 0,
+          "content": {
+            "errors": 8,
+            "repaired": 5,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 62416,
+              "cache_read": 229504,
+              "cache_write": 0,
+              "output": 116836,
+              "reasoning": 109451
+            },
+            "tokens": 408756,
+            "units": 575660.8
+          },
+          "verified": 0,
+          "changes": 0,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "after": {
+          "pairs": 24,
+          "passed": 23,
+          "model_steps": 93,
+          "guard_stops": 0,
+          "content": {
+            "errors": 8,
+            "repaired": 7,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 62416,
+              "cache_read": 229504,
+              "cache_write": 0,
+              "output": 116836,
+              "reasoning": 109451
+            },
+            "tokens": 408756,
+            "units": 575660.8
+          },
+          "verified": 18,
+          "changes": 2,
+          "refills": 0,
+          "reads": 0,
+          "requested_lines": 0
+        },
+        "filled": {
+          "pairs": 24,
+          "passed": 24,
+          "model_steps": 93,
+          "guard_stops": 0,
+          "content": {
+            "errors": 8,
+            "repaired": 8,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 62416,
+              "cache_read": 229504,
+              "cache_write": 0,
+              "output": 116836,
+              "reasoning": 109451
+            },
+            "tokens": 408756,
+            "units": 575660.8
+          },
+          "verified": 24,
+          "changes": 3,
+          "refills": 6,
+          "reads": 9,
+          "requested_lines": 199
+        },
+        "reserved": {
+          "pairs": 24,
+          "passed": 24,
+          "model_steps": 93,
+          "guard_stops": 0,
+          "content": {
+            "errors": 8,
+            "repaired": 8,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "cost": {
+            "usage": {
+              "uncached_input": 62416,
+              "cache_read": 229504,
+              "cache_write": 0,
+              "output": 116836,
+              "reasoning": 109451
+            },
+            "tokens": 408756,
+            "units": 575660.8
+          },
+          "verified": 24,
+          "changes": 3,
+          "refills": 6,
+          "reads": 9,
+          "requested_lines": 199
+        },
+        "skipped_reviews": 0,
+        "gain_vs_located": 3,
+        "hurt_vs_located": 0
+      }
+    }
+  }
+}

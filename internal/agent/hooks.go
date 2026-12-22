@@ -117,6 +117,12 @@ func (s *Session) setupHooks(cfg SessionConfig) error {
 	if cfg.ConflictGate != "" && (cfg.ConflictGate != "rows" && cfg.ConflictGate != "contract" && cfg.ConflictGate != "filtered" && cfg.ConflictGate != "outcomes" && cfg.ConflictGate != "outcome-pages" || !cfg.ReviewOnDemand || note == "") {
 		return fmt.Errorf("conflict review requires on-demand guidance")
 	}
+	if cfg.VerifyOutcomes {
+		if cfg.ConflictGate != "outcome-pages" || !strings.Contains(note, OutcomeEvidence) || cfg.OnDelta != nil {
+			return fmt.Errorf("outcome verification requires a non-streamed on-demand located review")
+		}
+		s.verifyOutcomes = true
+	}
 	s.conflictGate = cfg.ConflictGate
 	if cfg.ReviewOnDemand {
 		s.reviewOnDemand = true

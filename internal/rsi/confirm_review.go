@@ -167,6 +167,10 @@ func checkLocatedRules(r []reviewRule) error {
 // Reconstruct and recheck all stages, including skipped and previously
 // completed trials, before interpreting a result. Only training is unsealed.
 func ConfirmReview(ctx context.Context, o EvolutionOptions, name, rules, train, audit string, verify, locatedOnly bool, log io.Writer) (*ReviewConfirmation, error) {
+	return confirmReview(ctx, o, name, rules, train, audit, verify, locatedOnly, log, nil)
+}
+
+func confirmReview(ctx context.Context, o EvolutionOptions, name, rules, train, audit string, verify, locatedOnly bool, log io.Writer, report *FinalReport) (*ReviewConfirmation, error) {
 	if !domainName.MatchString(name) {
 		return nil, fmt.Errorf("invalid confirmation name")
 	}
@@ -275,7 +279,12 @@ func ConfirmReview(ctx context.Context, o EvolutionOptions, name, rules, train, 
 			}
 			dst := []*reviewMeasurement{&b.Train, &b.Scoped, &b.General}[stage]
 			id := fmt.Sprintf("b%02d-%s", i+1, []string{"train", "scope", "general"}[stage])
-			if err = dst.measure(ctx, p, plan, home, id, tasks, stage, i, b.Paid, log); err != nil {
+			var final *finalStage
+			if report != nil && (stage == 0 || !report.TrainingOnly) {
+				final = &finalStage{}
+				report.Stages[id] = final
+			}
+			if err = dst.measure(ctx, p, plan, home, id, tasks, stage, i, b.Paid, log, final); err != nil {
 				if stage > 0 {
 					return nil, fmt.Errorf("incomplete sealed stage %s; inspect local execution status", id)
 				}
@@ -293,7 +302,7 @@ func ConfirmReview(ctx context.Context, o EvolutionOptions, name, rules, train, 
 	return c, r.receipt(filepath.Join(home, "result.json"), c)
 }
 
-func (m *reviewMeasurement) measure(ctx context.Context, p protocol, plan reviewPlan, home, id string, tasks []TaskSpec, stage, block int, paid Cost, log io.Writer) error {
+func (m *reviewMeasurement) measure(ctx context.Context, p protocol, plan reviewPlan, home, id string, tasks []TaskSpec, stage, block int, paid Cost, log io.Writer, final *finalStage) error {
 	var draft, prior, located []TrialResult
 	var exposures [2]PairResult
 	arm := pairArm{SystemSHA256: plan.System, Fingerprint: plan.Fingerprint}
@@ -387,6 +396,11 @@ func (m *reviewMeasurement) measure(ctx context.Context, p protocol, plan review
 		for j, x := range rows {
 			a, b := sides[0][j], sides[1][j]
 			x.TrialIdx, a.TrialIdx, b.TrialIdx = k, k, k
+			if final != nil {
+				if err := final.add(ctx, tasks[j], x, b, plan.Options.MaxSteps, stage); err != nil {
+					return err
+				}
+			}
 			draft = append(draft, x)
 			prior = append(prior, a)
 			located = append(located, b)

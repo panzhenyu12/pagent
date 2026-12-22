@@ -33,6 +33,22 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		return fmt.Errorf("missing subcommand")
 	}
 	switch args[0] {
+	case "check-final":
+		fs := flag.NewFlagSet("check-final", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		name := fs.String("name", "", "frozen confirm-review run")
+		train := fs.Bool("training-only", false, "omit both held-out suites from the postcheck")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 || *name == "" {
+			return fmt.Errorf("expected check-final -name RUN")
+		}
+		result, err := rsi.CheckFinal(ctx, *name, *train)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(result)
 	case "confirm-review":
 		fs := flag.NewFlagSet("confirm-review", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -152,7 +168,8 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|check-final|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "  check-final  Audit deterministic repairs and page costs offline")
 	fmt.Fprintln(w, "  confirm-review  Retest paired on-demand reviews and audit both blocks (uses model)")
 	fmt.Fprintln(w, "  confirm     Retest a frozen prompt twice and audit eligible blocks (uses model)")
 	fmt.Fprintln(w, "  experience  Local journal: observe, draft, export, verify, enable, disable, rollback, show")

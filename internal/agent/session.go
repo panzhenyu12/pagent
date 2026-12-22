@@ -39,6 +39,7 @@ type TurnEvent struct {
 
 // SessionConfig 配置外层多轮会话所需的全部依赖与策略。
 type SessionConfig struct {
+	VerifyOutcomes    bool   // Opt-in local postcheck for on-demand outcome reviews.
 	SelfReviewPrompt  string // Optional one-shot, read-only BeforeComplete review.
 	ConflictGate      string // Restrict on-demand review to direct contradictions.
 	ReviewOnDemand    bool   // Gate this review on the current turn's evidence.
@@ -81,6 +82,7 @@ type SessionConfig struct {
 // 该写者 goroutine 内部可直接读取字段；但 history、totalUsage、provider 的每次写入都必须持有 mu 写锁，
 // 以便 TUI 渲染线程等外部读者通过 History() / TotalUsage() / Provider() 在回合进行中安全并发读取。
 type Session struct {
+	verifyOutcomes   bool
 	reviewOnDemand   bool
 	conflictGate     string
 	selfReview       bool

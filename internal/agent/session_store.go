@@ -67,6 +67,7 @@ const (
 	SubtypeContinuation   OriginSubtype = "continuation" // max_tokens 截断后的自动续写指令
 	SubtypeGuardStop      OriginSubtype = "guard_stop"   // 旧版本写入的熔断收尾通知；已不再产生，回放时丢弃
 	SubtypeCompaction     OriginSubtype = "compaction"   // 压缩摘要
+	SubtypeOutcomeCheck   OriginSubtype = "outcome_check"
 	SubtypeBeforeModel    OriginSubtype = "before_model"
 	SubtypeBeforeComplete OriginSubtype = "before_complete" // 预留给 L2 BeforeComplete 钩子
 )
@@ -131,15 +132,16 @@ type SessionEvent struct {
 
 // TurnTrace 是一次 RunTurn 的终态摘要，使日志在没有内存状态的情况下也能重建完整轨迹。
 type TurnTrace struct {
-	Seq            uint64 `json:"seq"`
-	Answer         string `json:"answer"`
-	Steps          int    `json:"steps"`
-	StoppedByGuard bool   `json:"stopped_by_guard,omitempty"`
-	StopReason     string `json:"stop_reason,omitempty"`
-	Truncated      bool   `json:"truncated,omitempty"`
-	Compacted      bool   `json:"compacted,omitempty"`
-	DurationMs     int64  `json:"duration_ms"`
-	Continuations  int    `json:"continuations,omitempty"`
+	OutcomeCheck   *OutcomeCheck `json:"outcome_check,omitempty"`
+	Seq            uint64        `json:"seq"`
+	Answer         string        `json:"answer"`
+	Steps          int           `json:"steps"`
+	StoppedByGuard bool          `json:"stopped_by_guard,omitempty"`
+	StopReason     string        `json:"stop_reason,omitempty"`
+	Truncated      bool          `json:"truncated,omitempty"`
+	Compacted      bool          `json:"compacted,omitempty"`
+	DurationMs     int64         `json:"duration_ms"`
+	Continuations  int           `json:"continuations,omitempty"`
 	// Error 记录 RunTurn 以错误结束时的问题描述（成功时为空）。
 	Error string `json:"error,omitempty"`
 }

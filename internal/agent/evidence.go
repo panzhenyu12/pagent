@@ -81,8 +81,10 @@ func ReviewTriggers(gate string, prompt, draft string, messages []provider.Messa
 }
 
 func reviewTriggers(gate, prompt, draft string, messages []provider.Message, hint *string) []string {
-	var conflict conflictEvidence
-	pagesByID := map[string]*outcomePages{}
+	return scanReview(gate, prompt, draft, messages, hint, &conflictEvidence{}, map[string]*outcomePages{})
+}
+
+func scanReview(gate, prompt, draft string, messages []provider.Message, hint *string, conflict *conflictEvidence, pagesByID map[string]*outcomePages) []string {
 	limited := limitedRequest.MatchString(prompt)
 	full := !limited && completeRequest.MatchString(prompt)
 	seen := map[string]*pages{}

@@ -20,6 +20,12 @@ var (
 
 // Only emit fixed reasons and optional source coordinates, never cell values.
 func (v *conflictEvidence) outcomeConflict(prompt, answer string, hint *string) string {
+	return v.checkOutcome(prompt, answer, hint, nil)
+}
+
+// A final check can collect the supported IDs only after establishing
+// complete unambiguous coverage. Routing never requests these values.
+func (v *conflictEvidence) checkOutcome(prompt, answer string, hint *string, supported map[int]bool) string {
 	if v.ambiguous || v.body == "" || limitedRequest.MatchString(prompt) || !outcomeList.MatchString(answer) {
 		return ""
 	}
@@ -66,6 +72,21 @@ func (v *conflictEvidence) outcomeConflict(prompt, answer string, hint *string) 
 		if keep(row) {
 			k := key{row[a], row[b]}
 			latest[k] = max(n, latest[k])
+		}
+	}
+	if supported != nil {
+		if v.searchOnly || v.total != len(rows) || len(rows) != len(v.lines) || v.total < 2 {
+			return ""
+		}
+		for n, row := range bySeq {
+			if strconv.Itoa(n) != row[seq] {
+				return ""
+			}
+		}
+		for _, n := range latest {
+			if bySeq[n][flag] == m[4] {
+				supported[n] = true
+			}
 		}
 	}
 	if hint != nil && len(rows) == len(v.lines) && !v.searchOnly {

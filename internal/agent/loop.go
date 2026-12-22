@@ -13,6 +13,7 @@ import (
 
 // TurnResult 是单次 RunTurn 交还给外层循环的最终结构化结果。
 type TurnResult struct {
+	OutcomeCheck   *OutcomeCheck // local verification counters for an opt-in review
 	Answer         string
 	Steps          int
 	StoppedByGuard bool
@@ -104,7 +105,20 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 				fmt.Errorf("provider %s failed at step %d: %w", s.provider.Name(), stepNo, err))
 		}
 
-		if err := s.appendMessage(provider.NewAssistantMessage(resp)); err != nil {
+		var tag messageTag
+		if s.verifyOutcomes && len(resp.ToolCalls) == 0 && resp.StopReason != provider.StopMaxTokens && answerPrefix.Len() == 0 {
+			current := s.History()[turnOffset:]
+			check := s.finalOutcome(ctx, userMessage.Content, resp.Text, current, bounces > 0, guard.cfg.MaxSteps-stepNo)
+			if check.Verified || check.Calls > 0 {
+				result.OutcomeCheck = &check
+			}
+			if check.Changed {
+				// Never chain a provider response ID for a locally edited answer.
+				resp.Text, resp.ProviderMeta = check.Answer, nil
+				tag = messageTag{origin: OriginHook, originSubtype: SubtypeOutcomeCheck}
+			}
+		}
+		if err := s.appendTaggedMessage(provider.NewAssistantMessage(resp), tag); err != nil {
 			return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations, err)
 		}
 
@@ -136,7 +150,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		// 模型不再请求工具调用，正常收口返回
 		if len(resp.ToolCalls) == 0 {
 			answer := answerPrefix.String() + resp.Text
-			if stop, _ := guard.ShouldStop(); !stop && !truncated && (!s.reviewOnDemand ||
+			if stop, _ := guard.ShouldStop(); !stop && !truncated && tag.originSubtype != SubtypeOutcomeCheck && (!s.reviewOnDemand ||
 				(bounces == 0 && len(ReviewTriggers(s.conflictGate, userMessage.Content, answer, s.History()[turnOffset:])) > 0)) {
 				note := s.reviewAnswer(ctx, stepNo, bounces, answer)
 				if s.selfReview && strings.Contains(note, OutcomeEvidence) {
@@ -181,6 +195,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			})
 			s.endTurnTrace(turnID, TurnTrace{
 				Answer:        result.Answer,
+				OutcomeCheck:  result.OutcomeCheck,
 				Steps:         stats.Steps,
 				Truncated:     truncated,
 				Compacted:     result.Compacted,
