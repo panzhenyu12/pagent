@@ -19,6 +19,12 @@
     "head_bytes": 3072,
     "tail_bytes": 2048
   },
+  "learning": {
+    "mode": "context",
+    "auto": true,
+    "min_tools": 6,
+    "max_output_tokens": 8192
+  },
   "compaction": {
     "max_context_tokens": 0,
     "trigger_ratio": 0.75,

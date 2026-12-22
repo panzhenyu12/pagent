@@ -18,7 +18,7 @@
   - **`ExecuteParallel`**：无锁预分配并发、工具存在性检查、`json.Valid` 校验、独立超时与 `defer recover()` 防 panic，严守 N-for-N `CallID` 强配对铁律。
   - **`OutputGuard` + `ArtifactStore`**：行数 + 字节数双阈值判定、UTF-8 Rune 边界安全头尾截断、不透明 `artifact_id` 落盘与 `read_artifact` 按行精读。
   - **JSONL 持久化 + 安全压缩**：崩溃安全追加写，`findSafeSplitIndex` 严格对齐 `RoleUser` 边界绝不劈开工具配对。
-- **Skill 渐进式披露（`internal/skill`）**：启动期仅扫 `skills/*/SKILL.md` 的 YAML frontmatter 元数据并按名称排序拼入 SystemPrompt；命中任务时由模型按需用 `read_file` 读取完整 SOP，零额外工具。
+- **Skill 渐进式披露（`internal/skill`）**：启动期仅扫 `skills/*/SKILL.md` 的 YAML frontmatter 元数据并按名称排序拼入 SystemPrompt；命中任务时由模型按需用 `read_skill` 读取完整步骤。
 - **MCP 协议桥接（`internal/mcp`）**：纯标准库 JSON-RPC 2.0 客户端，支持 `stdio` 子进程与 `Streamable HTTP`（含 SSE 响应与 `Mcp-Session-Id`），按 Server/Tool 排好序注册进 `ToolRegistry`（自动享受 `OutputGuard`、`ExecuteParallel`、`LoopGuard` 与 `allowed_tools` 白名单），自带 `cmd/demo-mcp-server` 开箱即测。
 
 ---
@@ -81,6 +81,12 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 `-pi-dir` 单独读取本地 Modao Pi 会话，按错误事件、涉及的会话和用户轮次汇总，并按固定的工具类别报告结果总数和错误分布。它不输出会话文本或原始工具名，也不并入 pagent 的统计。一次用户请求可能经历多次失败再恢复。
 
+#### 从当前会话学习
+
+排障完成后输入 `/learn`，也可以用 `/learn 重点记下如何排除重复投递` 指明方向。默认复用当前会话前缀，`/learn --independent` 保留独立整理模式。两种方式都沿用会话的模型和思考配置。
+
+交互终端默认会在多步调查、工具报错后恢复或压缩前有证据时自动发起复盘，会产生额外模型费用。输入 `/learn --review` 审阅现有提案，确认后才会写入个人 Skill。`/learn --dismiss` 取消或丢弃提案。用 `pagent -auto-learn=false` 只保留手动学习。详见 [M3g 会话学习](docs/M3g.md)。
+
 #### 可选的自我纠错
 
 用 `pagent -review-on-demand` 在本轮仍有证据缺口时复核一次。它检查搜索截断后未覆盖的范围、验证请求中未读的资料，以及没有相应命令结果支持的测试或构建成功声明。分段读齐或明确只要前几条时可以跳过范围检查。证据齐全仍可能推算出错。该功能默认关闭，开启后会等最终答复再展示正文。
@@ -99,7 +105,7 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M3b 自动演化](docs/M3b.md) 用 `rsi run` 在独立工作树中完成分析、提案、审查、修订、评测和有条件的本地快进。首轮专项集从 12/18 提高至 14/18，加权用量下降 14.62%，通过降本筛选。运行 `python3 -B eval/replay_m3b.py` 可离线复算。启动新一轮会调用真实模型。
 
-[经验学习路线](docs/RSI_DESIGN.md) 优先验证历史经验是否帮助模型完成下一个开发任务。M3e–i 分别评估经验价值、提炼、检索、更新和长期使用，M4 重验跨模型迁移。
+[经验学习路线](docs/RSI_DESIGN.md) 优先验证历史经验是否帮助模型完成下一个开发任务。M3g 打通日常会话学习，M3h 处理经验冲突与版本，M3i 跟踪实际使用效果，M4 检查跨项目和跨模型迁移。
 
 [M3d 连续自主进化](docs/M3d.md) 在真实 Go 测试上连续运行 20 轮，2 次晋级。冻结经验在跨包留出上通过 31/40，通用复核 33/40，历史补丁影响预测均为 9/10。未达到稳定收益门槛，保留默认配置。
 

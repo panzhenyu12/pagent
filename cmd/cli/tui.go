@@ -96,6 +96,7 @@ type (
 		err error
 	}
 	tuiLearnDone struct {
+		mode  learn.Mode
 		prop  *learn.Proposal
 		usage provider.NormalizedUsage
 		err   error
@@ -150,6 +151,7 @@ type chatBlock struct {
 }
 
 type tuiConfig struct {
+	learner         *learningController
 	rootCtx         context.Context
 	sess            *agent.Session
 	reg             *tool.Registry
@@ -336,6 +338,9 @@ var (
 )
 
 func newTUIModel(cfg tuiConfig) tuiModel {
+	if cfg.learner == nil {
+		cfg.learner = &learningController{sess: cfg.sess, catalog: cfg.skillCatalog}
+	}
 	ti := textinput.New()
 	ti.Placeholder = "Ask pagent anything... (Enter send · /help commands · Ctrl+T toggle thinking)"
 	ti.Focus()
@@ -377,7 +382,7 @@ func newTUIModel(cfg tuiConfig) tuiModel {
 	if n := len(cfg.sess.History()); n > 0 {
 		welcome += fmt.Sprintf("\n↺ Resumed %d canonical message(s) from %s.", n, cfg.sessionPath)
 	}
-	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /search [on|off] · /thinking [off|auto|low|medium|high] · /skills · /learn [notes] · /tools · /approvals · /usage · /sessions · /history · /compact · /clear · /reset · /help · /exit"
+	welcome += "\nCommands: /model <spec> · /mode <ask|auto|yolo|readonly> · /search [on|off] · /thinking [off|auto|low|medium|high] · /skills · " + learnHelp + " · /tools · /approvals · /usage · /sessions · /history · /compact · /clear · /reset · /help · /exit"
 	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: welcome})
 	return m
 }
@@ -607,6 +612,18 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.glamourizeBlocks(glamourFrom)
 		m.syncViewport(true)
+		if msg.err == nil {
+			if job := m.cfg.learner.automatic(m.cfg.rootCtx, &msg.res); job != nil {
+				return m, func() tea.Msg { return job() }
+			}
+		}
+		return m, nil
+
+	case autoResult:
+		if text := m.cfg.learner.receive(msg); text != "" {
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: text})
+			m.syncViewport(m.viewport.AtBottom())
+		}
 		return m, nil
 
 	case tuiCompactDone:
@@ -637,7 +654,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tuiLearnDone:
 		m.turnCancel = nil
-		m.cfg.sess.RecordUsage(msg.usage)
+		if msg.mode != "" {
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: learnUsage(learnResult{usage: msg.usage, mode: msg.mode})})
+		}
 		if msg.err != nil {
 			m.state = stateIdle
 			m.statusText = ""
@@ -1002,6 +1021,9 @@ func (m *tuiModel) startCompact() tea.Cmd {
 		res, err := sess.Compact(compactCtx)
 		return tuiCompactDone{res: res, err: err}
 	}
+	if job := m.cfg.learner.automatic(m.cfg.rootCtx, nil); job != nil {
+		return tea.Batch(runCmd, tickElapsedCmd(), func() tea.Msg { return job() })
+	}
 	return tea.Batch(runCmd, tickElapsedCmd())
 }
 
@@ -1013,18 +1035,24 @@ func (m *tuiModel) startLearn(guidance string) tea.Cmd {
 
 	learnCtx, cancel := context.WithCancel(m.cfg.rootCtx)
 	m.turnCancel = cancel
-	sess := m.cfg.sess
-	var existing []skill.Skill
-	if m.cfg.skillCatalog != nil {
-		existing = m.cfg.skillCatalog.List()
-	} else {
-		existing = append([]skill.Skill(nil), m.cfg.skills...)
+	job, err := m.cfg.learner.manual(learnCtx, guidance)
+	if job == nil {
+		cancel()
+		m.turnCancel = nil
+		m.state = stateIdle
+		m.statusText = ""
+		text := "Learning dismissed."
+		if err != nil {
+			text = err.Error()
+		}
+		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: text})
+		m.syncViewport(true)
+		return nil
 	}
-
 	runCmd := func() tea.Msg {
 		defer cancel()
-		prop, usage, err := learn.Propose(learnCtx, sess.Provider(), sess.History(), existing, guidance)
-		return tuiLearnDone{prop: prop, usage: usage, err: err}
+		r := job()
+		return tuiLearnDone{prop: r.prop, usage: r.usage, err: r.err, mode: r.mode}
 	}
 	return tea.Batch(runCmd, tickElapsedCmd())
 }
@@ -1089,12 +1117,11 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 
 	if refreshed, rerr := discoverAllSkills(m.cfg.rootDir, m.cfg.skillsFlag, m.cfg.learnSkillsDir); rerr == nil {
 		m.cfg.skills = refreshed
-		if m.cfg.skillCatalog != nil {
-			m.cfg.skillCatalog.Replace(refreshed)
-		}
-		if m.cfg.basePrompt != "" {
-			m.cfg.sess.SetSystemPrompt(m.cfg.basePrompt + skill.FormatPromptSection(refreshed))
-		}
+		refreshSkills(m.cfg.sess, m.cfg.skillCatalog, m.cfg.basePrompt, refreshed, prop)
+	} else {
+		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Skill saved but index refresh failed", text: rerr.Error(), isError: true})
+		m.syncViewport(true)
+		return m, nil
 	}
 
 	savedMsg := fmt.Sprintf("✓ Saved skill %q -> %s (hot-reloaded into this session & future sessions).", prop.SkillName, res.SkillPath)
@@ -1146,6 +1173,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 		m.activeIdx = -1
 		m.activeKind = ""
 	case "/reset":
+		m.cfg.learner.clear()
 		m.cfg.sess.Reset()
 		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: "✓ Conversation history and session approval allowlist cleared."})
 	case "/help":
@@ -1157,7 +1185,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 				"  /mode <mode>       Switch approval mode: ask | auto | yolo (accept all) | readonly (plan)",
 				"  /search [on|off]   Toggle provider-native web search (responses / claude only)",
 				"  /skills            Show discovered progressive-disclosure skills",
-				"  /learn [notes]     Distill reusable SKILL.md into personal ~/.config/pagent/skills",
+				learnHelp,
 				"  /tools             Show registered local + MCP tools with risk level in Prefix-Cache order",
 				"  /approvals [clear] Inspect or revoke AllowSession approval rules",
 				"  /usage             Show step, turn and session cache hits & token usage",
@@ -1270,6 +1298,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 			break
 		}
 		if switched {
+			m.cfg.learner.clear()
 			m.blocks = nil
 			m.activeIdx, m.turnBlockStart, m.historyPos = -1, -1, -1
 			m.activeKind = ""

@@ -16,6 +16,7 @@ type TurnResult struct {
 	OutcomeCheck   *OutcomeCheck // local verification counters for an opt-in review
 	Answer         string
 	Steps          int
+	DeniedCalls    int // Exclude permission denials from learning signals.
 	StoppedByGuard bool
 	StopReason     string
 	Usage          provider.NormalizedUsage
@@ -79,6 +80,9 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	}
 
 	// 首次写入失败发生在 LoopGuard 创建之前，步数与续写次数都是 0。
+	if err := s.appendSkillUpdates(); err != nil {
+		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
+	}
 	turnOffset := len(s.history)
 	if err := s.appendTaggedMessage(userMessage, messageTag{origin: OriginUser}); err != nil {
 		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
@@ -287,6 +291,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			})
 		}
 		if len(denied) > 0 {
+			result.DeniedCalls += len(denied)
 			s.emit(TurnEvent{
 				Kind:    "tool_denied",
 				Step:    stepNo,

@@ -35,6 +35,8 @@ func main() {
 		providerSpec = flag.String("provider", "", "initial provider spec (default from harness): responses[:model] | chat[:model] | claude[:model] | gemini[:model]")
 		rootDir      = flag.String("root", ".", "workspace root directory exposed to tools")
 		skillsDirs   = flag.String("skills", "skills", "comma-separated directories to discover */SKILL.md (empty to disable)")
+		learnMode    = flag.String("learn-mode", "", "learning mode: context | independent (default from harness)")
+		autoLearn    = flag.Bool("auto-learn", false, "suggest learning after evidence in interactive sessions (default from harness)")
 		learnDir     = flag.String("learn-dir", "", "personal directory for /learn skills (default ~/.config/pagent/skills; outside git repos)")
 		mcpConfig    = flag.String("mcp", "", "optional path to mcp.json for bridging external stdio/HTTP MCP servers")
 		autoSession  = flag.Bool("auto-session", false, "save local plaintext session traces (default on for interactive terminals, off for -p and pipes)")
@@ -369,6 +371,23 @@ func main() {
 	}
 	defer sess.Close()
 
+	lc := hcfg.Learning
+	if explicitFlags["learn-mode"] {
+		if *learnMode != "context" && *learnMode != "independent" {
+			ui.PrintError(fmt.Errorf("invalid -learn-mode"))
+			os.Exit(2)
+		}
+		lc.Mode = *learnMode
+	}
+	if explicitFlags["auto-learn"] {
+		lc.Auto = autoLearn
+	}
+	if !isInteractiveTTY {
+		lc.Auto = nil
+	}
+	learner := &learningController{cfg: lc, sess: sess, catalog: skillCatalog}
+	defer learner.clear()
+
 	// 1) 非交互单次模式（-p）：保留原一次性流式命令体验
 	if strings.TrimSpace(*oneShot) != "" {
 		ui.BeginTurn()
@@ -391,6 +410,7 @@ func main() {
 			sess:            sess,
 			reg:             reg,
 			skills:          discoveredSkills,
+			learner:         learner,
 			skillCatalog:    skillCatalog,
 			basePrompt:      h.SystemPrompt,
 			harnessSource:   h.Source,
@@ -431,7 +451,7 @@ func main() {
 		}
 
 		if strings.HasPrefix(line, "/") {
-			if handleCommand(ctx, line, scanner, sess, picker, reg, skillCatalog, h.SystemPrompt, *rootDir, *skillsDirs, learnSkillsDir, learnedCasesDir, envCfg, ui) {
+			if handleCommand(ctx, line, scanner, sess, picker, reg, learner, skillCatalog, h.SystemPrompt, *rootDir, *skillsDirs, learnSkillsDir, learnedCasesDir, envCfg, ui) {
 				break
 			}
 			continue
@@ -447,6 +467,9 @@ func main() {
 			ui.PrintFallbackAnswer(res.Answer)
 		}
 		ui.PrintTurnFooter(sess.Provider(), res)
+		if job := learner.automatic(ctx, &res); job != nil {
+			ui.PrintInfo(learner.receive(job()))
+		}
 	}
 }
 
@@ -485,6 +508,7 @@ func handleCommand(
 	sess *agent.Session,
 	picker *sessionPicker,
 	reg *tool.Registry,
+	learner *learningController,
 	skillCatalog *skill.Catalog,
 	basePrompt, rootDir, skillsFlag, learnSkillsDir, learnedCasesDir string,
 	envCfg provider.EnvConfig,
@@ -498,14 +522,17 @@ func handleCommand(
 		ui.PrintInfo("bye!")
 		return true
 	case "/sessions":
-		msg, _, err := picker.command(sess, fields[1:])
+		msg, switched, err := picker.command(sess, fields[1:])
+		if switched {
+			learner.clear()
+		}
 		if err != nil {
 			ui.PrintError(err)
 		} else {
 			ui.PrintInfo(msg)
 		}
 	case "/help":
-		ui.PrintInfo("Commands: /model <spec> | /mode <ask|auto|yolo|readonly> | /search [on|off] | /thinking [level] | /skills | /learn [notes] | /tools | /approvals [clear] | /usage | /sessions [number|id] | /history | /compact | /reset | /exit")
+		ui.PrintInfo("Commands: /model <spec> | /mode <ask|auto|yolo|readonly> | /search [on|off] | /thinking [level] | /skills | " + learnHelp + " | /tools | /approvals [clear] | /usage | /sessions [number|id] | /history | /compact | /reset | /exit")
 	case "/thinking":
 		if len(fields) > 1 {
 			sess.SetThinkingLevel(parseThinkingLevel(fields[1]))
@@ -546,9 +573,20 @@ func handleCommand(
 		ui.PrintSkills(skillCatalog.List())
 	case "/learn":
 		guidance := strings.TrimSpace(strings.TrimPrefix(line, fields[0]))
-		ui.PrintInfo("distilling reusable skill (/learn)...")
-		prop, usage, err := learn.Propose(ctx, sess.Provider(), sess.History(), skillCatalog.List(), guidance)
-		sess.RecordUsage(usage)
+		job, err := learner.manual(ctx, guidance)
+		if err != nil {
+			ui.PrintError(err)
+			return false
+		}
+		if job == nil {
+			ui.PrintInfo("Learning dismissed.")
+			return false
+		}
+		r := job()
+		if r.mode != "" {
+			ui.PrintInfo(learnUsage(r))
+		}
+		prop, err := r.prop, r.err
 		if err != nil {
 			ui.PrintError(fmt.Errorf("learn failed: %w", err))
 			return false
@@ -575,8 +613,9 @@ func handleCommand(
 			return false
 		}
 		if refreshed, rerr := discoverAllSkills(rootDir, skillsFlag, learnSkillsDir); rerr == nil {
-			skillCatalog.Replace(refreshed)
-			sess.SetSystemPrompt(basePrompt + skill.FormatPromptSection(refreshed))
+			refreshSkills(sess, skillCatalog, basePrompt, refreshed, prop)
+		} else {
+			ui.PrintError(fmt.Errorf("skill saved but index refresh failed: %w", rerr))
 		}
 		msg := fmt.Sprintf("saved skill %q -> %s", prop.SkillName, res.SkillPath)
 		if res.CasePath != "" {
@@ -604,6 +643,9 @@ func handleCommand(
 	case "/history":
 		ui.PrintHistory(sess.History())
 	case "/compact":
+		if job := learner.automatic(ctx, nil); job != nil {
+			ui.PrintInfo(learner.receive(job()))
+		}
 		res, err := sess.Compact(ctx)
 		if err != nil {
 			ui.PrintError(fmt.Errorf("compact failed: %w", err))
@@ -616,6 +658,7 @@ func handleCommand(
 		ui.PrintSuccess(fmt.Sprintf("compacted %d message(s) -> active history now %d message(s)",
 			res.DroppedCount, len(sess.History())))
 	case "/reset":
+		learner.clear()
 		sess.Reset()
 		ui.PrintSuccess("in-memory history cleared")
 	default:

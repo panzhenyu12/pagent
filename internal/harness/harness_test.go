@@ -387,3 +387,22 @@ func validConfigJSON(schemaVersion, maxSteps int, budget float64, maxRepeat int)
 		schemaVersion, maxSteps, budget, maxRepeat,
 	)
 }
+
+func TestLearningOverrides(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "config.json", `{"schema_version":1,"learning":{"auto":false,"mode":"independent","min_tools":3}}`)
+	h, err := harness.LoadDir(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := h.Config.Learning
+	if l.Auto == nil || *l.Auto || l.Mode != "independent" || *l.MinTools != 3 || l.MaxOutputTokens == nil || *l.MaxOutputTokens <= 0 {
+		t.Fatal(l)
+	}
+	for _, bad := range []string{`"mode":"unknown"`, `"min_tools":0`, `"max_output_tokens":-1`} {
+		writeFile(t, dir, "config.json", `{"schema_version":1,"learning":{`+bad+`}}`)
+		if _, err = harness.LoadDir(dir, true); err == nil {
+			t.Fatal("invalid learning config accepted", bad)
+		}
+	}
+}

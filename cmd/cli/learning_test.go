@@ -1,0 +1,174 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/harness"
+	"github.com/panzhenyu12/pagent/internal/learn"
+	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/skill"
+	"github.com/panzhenyu12/pagent/internal/tool"
+)
+
+type learningProvider struct {
+	stubProvider
+	requests []provider.TurnRequest
+}
+
+func (p *learningProvider) Complete(ctx context.Context, req provider.TurnRequest) (provider.TurnResponse, error) {
+	p.requests = append(p.requests, req)
+	if strings.Contains(req.Messages[len(req.Messages)-1].Content, "<learn_meta>") || strings.Contains(req.SystemPrompt, "<learn_meta>") {
+		return provider.TurnResponse{Text: `{"action":"create","skill_name":"job-trace","description":"Track a retry","markdown_body":"Use the stable ID."}`, Usage: provider.NormalizedUsage{CacheRead: 800, UncachedInput: 200, Output: 60}}, nil
+	}
+	if req.Messages[len(req.Messages)-1].Role == provider.RoleUser {
+		return provider.TurnResponse{StopReason: provider.StopToolUse, ToolCalls: []provider.ToolCall{{Name: "logs", ID: "lookup", Arguments: json.RawMessage(`{}`)}}}, nil
+	}
+	return provider.TurnResponse{Text: "matched", StopReason: provider.StopEndTurn}, nil
+}
+
+func newLearningFixture(t *testing.T) (*learningController, *learningProvider, agent.TurnResult) {
+	t.Helper()
+	p := &learningProvider{stubProvider: stubProvider{"mock", "runtime-model"}}
+	reg := tool.NewRegistry()
+	if err := reg.Register(tool.ToolDef{Name: "logs", InputSchema: json.RawMessage(`{"type":"object"}`), RiskLevel: tool.RiskReadOnly, Handler: func(context.Context, json.RawMessage) (string, error) { return "tool evidence", nil }}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := agent.NewSession(agent.SessionConfig{SystemPrompt: "steady prefix", Provider: p, Registry: reg, ThinkingLevel: provider.ThinkingMedium, MaxOutputTokens: 7062})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	on, threshold, limit := true, 1, 5000
+	c := &learningController{sess: s, catalog: skill.NewCatalog(nil), cfg: harness.LearningConfig{Auto: &on, MinTools: &threshold, MaxOutputTokens: &limit}}
+	turn, err := s.RunTurn(t.Context(), "find the missing retry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, p, turn
+}
+
+func TestM3gBackgroundProposalAndReview(t *testing.T) {
+	c, p, turn := newLearningFixture(t)
+	root := t.TempDir()
+	m := newTUIModel(tuiConfig{rootCtx: t.Context(), sess: c.sess, learner: c, rootDir: root, learnSkillsDir: filepath.Join(root, "personal"), learnedCasesDir: filepath.Join(root, "cases"), skillCatalog: c.catalog, basePrompt: "steady prefix"})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 110, Height: 30})
+	history := c.sess.History()
+	updated, cmd := updated.Update(tuiTurnDone{res: turn})
+	if cmd == nil || updated.(tuiModel).state != stateIdle || c.automatic(t.Context(), &turn) != nil {
+		t.Fatal("blocking or duplicate auto learning")
+	}
+	updated, _ = updated.Update(cmd())
+	if c.ready == nil || updated.(tuiModel).pendingLearn != nil || len(p.requests) != 3 {
+		t.Fatal("expected one nonmodal candidate")
+	}
+	if len(c.catalog.List()) != 0 {
+		t.Fatal("saved before confirmation")
+	}
+	req := p.requests[2]
+	if req.ThinkingLevel != provider.ThinkingMedium || req.MaxTokens != 5000 || req.SystemPrompt != p.requests[1].SystemPrompt || !reflect.DeepEqual(req.Tools, p.requests[1].Tools) || req.DisableToolUse != p.requests[1].DisableToolUse || !reflect.DeepEqual(req.Messages[:len(history)], history) || !reflect.DeepEqual(c.sess.History(), history) {
+		t.Fatal("branch drift")
+	}
+	m = updated.(tuiModel)
+	m.input.SetValue("/learn --review")
+	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("no review")
+	}
+	cmds := cmd().(tea.BatchMsg)
+	updated, _ = updated.Update(cmds[0]())
+	if updated.(tuiModel).state != stateLearnConfirm {
+		t.Fatal("missing approval")
+	}
+	updated, _ = updated.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	if _, err := os.Stat(filepath.Join(root, "personal/job-trace/SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.catalog.Get("job-trace"); !ok || len(p.requests) != 3 || c.sess.TotalUsage().Output != 60 {
+		t.Fatal("proposal replay was billed or not installed")
+	}
+	if c.sess.SystemPrompt() != "steady prefix" || !reflect.DeepEqual(c.sess.History(), history) {
+		t.Fatal("existing prefix changed")
+	}
+	if _, err := c.sess.RunTurn(t.Context(), "next task"); err != nil {
+		t.Fatal(err)
+	}
+	first := p.requests[3]
+	if first.SystemPrompt != "steady prefix" || !strings.Contains(first.Messages[len(history)].Content, "job-trace") || first.Messages[len(history)+1].Content != "next task" {
+		t.Fatal("missing index delta")
+	}
+	c.sess.Reset()
+	if !strings.Contains(c.sess.SystemPrompt(), "job-trace") {
+		t.Fatal("fresh index missing")
+	}
+}
+
+func TestLearningModeAndAutomaticGuards(t *testing.T) {
+	c, p, turn := newLearningFixture(t)
+	for _, bad := range []agent.TurnResult{{Answer: "partial", Truncated: true}, {Answer: "stop", StoppedByGuard: true}, {}, {Answer: "denied", DeniedCalls: 1}, {Answer: "blocked", Stats: agent.GuardStats{BlockedCalls: 1}}} {
+		if c.automatic(t.Context(), &bad) != nil {
+			t.Fatal("unexpected trigger")
+		}
+	}
+	job := c.automatic(t.Context(), &turn)
+	if job == nil {
+		t.Fatal("expected job")
+	}
+	c.clear()
+	if text := c.receive(job()); text != "" || c.ready != nil || len(p.requests) != 2 {
+		t.Fatal("stale job survived")
+	}
+	*c.cfg.Auto = false
+	if c.automatic(t.Context(), &turn) != nil {
+		t.Fatal("auto off")
+	}
+	if _, err := c.manual(t.Context(), "--review"); err == nil {
+		t.Fatal("empty review")
+	}
+	c.sess.SetThinkingLevel(provider.ThinkingLow)
+	for _, mode := range []learn.Mode{learn.Independent, learn.Context} {
+		run, err := c.manual(t.Context(), "--"+string(mode)+" learn this")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := run()
+		req := p.requests[len(p.requests)-1]
+		if r.err != nil || r.mode != mode || req.ThinkingLevel != provider.ThinkingLow || (mode == learn.Context) != (len(req.Tools) > 0) || !strings.Contains(learnUsage(r), "80.0%") {
+			t.Fatal("runtime configuration or cache display", r)
+		}
+	}
+}
+
+func TestAutomaticSnapshotSurvivesModelChange(t *testing.T) {
+	c, original, turn := newLearningFixture(t)
+	job := c.automatic(t.Context(), &turn)
+	next := &learningProvider{stubProvider: stubProvider{"mock", "next-model"}}
+	if err := c.sess.SwitchProvider(next); err != nil {
+		t.Fatal(err)
+	}
+	c.sess.SetThinkingLevel(provider.ThinkingHigh)
+	done := make(chan autoResult, 1)
+	go func() { done <- job() }()
+	if _, err := c.sess.RunTurn(t.Context(), "follow-up"); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if c.receive(r) == "" || len(original.requests) != 3 || original.requests[2].ThinkingLevel != provider.ThinkingMedium || len(next.requests) != 2 || next.requests[0].ThinkingLevel != provider.ThinkingHigh || c.sess.TotalUsage().CacheRead != 800 {
+		t.Fatal("background job followed a later turn or lost usage")
+	}
+	review, err := c.manual(t.Context(), "")
+	if err != nil || review().prop != r.prop {
+		t.Fatal("bare /learn should reopen automatic suggestion", err)
+	}
+	manual, err := c.manual(t.Context(), "--context")
+	if err != nil || manual().err != nil || len(next.requests) != 3 || next.requests[2].ThinkingLevel != provider.ThinkingHigh {
+		t.Fatal("new branch did not use current settings", err)
+	}
+}

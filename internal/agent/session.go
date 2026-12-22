@@ -94,6 +94,8 @@ type Session struct {
 	origins           []Origin
 	mu                sync.RWMutex
 	id                string
+	nextSkillPrompt   string
+	skillUpdates      []string
 	systemPrompt      string
 	provider          provider.Provider
 	registry          *tool.Registry
@@ -275,6 +277,8 @@ func (s *Session) SystemPrompt() string {
 // SetSystemPrompt 线程安全地更新后续回合使用的 SystemPrompt（用于 /learn 热刷新技能索引）。
 func (s *Session) SetSystemPrompt(prompt string) {
 	s.mu.Lock()
+	s.nextSkillPrompt = ""
+	s.skillUpdates = nil
 	s.systemPrompt = prompt
 	s.mu.Unlock()
 }
@@ -309,6 +313,7 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 	}
 
 	s.mu.Lock()
+	s.refreshPrefixLocked()
 	s.history = res.NewHistory
 	s.origins = compactedOrigins(s.origins, res.DroppedCount, len(res.NewHistory))
 	s.mu.Unlock()
@@ -413,6 +418,7 @@ func (s *Session) ResetApprovals() {
 // Reset 清空当前活跃对话历史与会话级审批白名单，并向 JSONL 追加 EventReset（重启不会诈尸）。
 func (s *Session) Reset() {
 	s.mu.Lock()
+	s.refreshPrefixLocked()
 	s.history = nil
 	s.origins = nil
 	s.turnSteps = nil
@@ -506,15 +512,25 @@ func (s *Session) appendTurnTrace(tt TurnTrace) {
 }
 
 func (s *Session) recordUsage(u provider.NormalizedUsage) error {
+	s.mu.RLock()
+	p, store := s.provider, s.store
+	s.mu.RUnlock()
+	return s.recordUsageFor(p, store, u)
+}
+
+// Background work may complete after a provider or session switch.
+func (s *Session) recordUsageFor(p provider.Provider, store *SessionStore, u provider.NormalizedUsage) error {
 	s.mu.Lock()
-	s.totalUsage = s.totalUsage.Add(u)
+	if store == s.store {
+		s.totalUsage = s.totalUsage.Add(u)
+	}
 	s.mu.Unlock()
-	if s.store != nil && u.TotalTokens() > 0 {
+	if store != nil && u.TotalTokens() > 0 {
 		uCopy := u
-		if err := s.store.Append(SessionEvent{
+		if err := store.Append(SessionEvent{
 			Type:               EventUsage,
-			Provider:           s.provider.Name(),
-			Model:              s.provider.Model(),
+			Provider:           p.Name(),
+			Model:              p.Model(),
 			Usage:              &uCopy,
 			HarnessFingerprint: s.harnessFP,
 		}); err != nil {

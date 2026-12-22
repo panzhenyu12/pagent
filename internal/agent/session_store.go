@@ -69,6 +69,7 @@ const (
 	SubtypeCompaction     OriginSubtype = "compaction"   // 压缩摘要
 	SubtypeDevCheck       OriginSubtype = "dev_check"
 	SubtypeOutcomeCheck   OriginSubtype = "outcome_check"
+	SubtypeSkillUpdate    OriginSubtype = "skill_update"
 	SubtypeBeforeModel    OriginSubtype = "before_model"
 	SubtypeBeforeComplete OriginSubtype = "before_complete" // 预留给 L2 BeforeComplete 钩子
 )

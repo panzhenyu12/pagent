@@ -156,6 +156,7 @@ func (s *Session) ResumeDaily(id string) error {
 	}
 	prev := s.store
 	s.mu.Lock()
+	s.refreshPrefixLocked()
 	s.store, s.id, s.history, s.totalUsage = next, id, history, usage
 	s.origins = origins
 	s.turnSteps = steps

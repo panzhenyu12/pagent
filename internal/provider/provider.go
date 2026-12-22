@@ -236,7 +236,7 @@ type JSONSchemaSpec struct {
 // ThinkingLevel 控制模型扩展思考（Extended Thinking / Reasoning）的开启档位。
 // 各 provider 映射规则：
 //   - Anthropic      : off → 不加 ThinkingConfig；其余 → ThinkingConfig{Type:"enabled", BudgetTokens: N}
-//   - OpenAI Responses: off → Reasoning{Effort:""}；low/auto → "low"；medium → "medium"；high → "high"
+//   - OpenAI Responses: low/medium/high → 对应 effort；auto 由服务端决定，具体档位按接口能力映射
 //   - Gemini          : off → ThinkingConfig{ThinkingBudget:-1}；low→512；medium→8192；high→24576；auto→0（模型自决）
 //   - OpenAI Chat     : DeepSeek Flash 使用 thinking 和 reasoning_effort，其他模型不变
 type ThinkingLevel string

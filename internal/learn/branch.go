@@ -1,0 +1,109 @@
+package learn
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/skill"
+)
+
+type Mode string
+
+const (
+	Context     Mode = "context"
+	Independent Mode = "independent"
+)
+
+// Distill never runs the agent loop. The original messages are immutable, even
+// for a repair or a targeted merge. Only the final instruction may change.
+func Distill(ctx context.Context, p provider.Provider, base provider.TurnRequest, existing []skill.Skill, guidance string, mode Mode) (*Proposal, provider.NormalizedUsage, error) {
+	var usage provider.NormalizedUsage
+	guidance = strings.TrimSpace(guidance)
+	if p == nil {
+		return nil, usage, fmt.Errorf("learn: provider must not be nil")
+	}
+	if mode != Context && mode != Independent {
+		return nil, usage, fmt.Errorf("invalid learn mode %q", mode)
+	}
+	history := base.Messages
+	if len(history) == 0 && guidance == "" {
+		return nil, usage, fmt.Errorf("nothing to learn yet: run a conversation first, or pass notes via '/learn <topic/notes>'")
+	}
+	if mode == Independent {
+		base.SystemPrompt = learnSystemPrompt
+		base.Messages = nil
+		base.Tools = nil
+	}
+	// Changing tool_choice can change the rendered prefix even with the
+	// same schemas. Context mode keeps the ordinary declaration. The only
+	// operation below is Complete: never dispatch a tool, even on a bad reply.
+	base.DisableToolUse = base.DisableToolUse || mode == Independent
+	base.WebSearch = false
+	base.OnDelta = nil
+	base.JSONSchema = nil
+
+	propose := func(text string) (*Proposal, error) {
+		for attempt := 0; ; attempt++ {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			req := base
+			req.Messages = append(base.Messages[:len(base.Messages):len(base.Messages)], provider.NewUserMessage(text))
+			resp, err := p.Complete(ctx, req)
+			usage = usage.Add(resp.Usage)
+			if err != nil {
+				return nil, fmt.Errorf("learn model call failed: %w", err)
+			}
+			if len(resp.ToolCalls) > 0 || resp.StopReason == provider.StopToolUse {
+				return nil, fmt.Errorf("learn: unexpected tool call")
+			}
+			if resp.StopReason == provider.StopMaxTokens {
+				return nil, fmt.Errorf("learn: proposal truncated at output limit")
+			}
+			prop, err := parseProposalResponse(resp.Text)
+			if err == nil {
+				return prop, nil
+			}
+			if attempt != 0 {
+				return nil, fmt.Errorf("parse learn proposal: %w", err)
+			}
+			text += "\n\n## Format Repair Reminder\nReturn only the three tagged blocks <learn_meta>, <learn_markdown> and <learn_case>. Use raw Markdown, not JSON-escaped Markdown."
+		}
+	}
+	prompt, loaded := buildLearnPrompt(history, existing, guidance, nil, mode)
+	prop, err := propose(prompt)
+	if err != nil {
+		return nil, usage, err
+	}
+	target := strings.ToLower(strings.TrimSpace(prop.SkillName))
+	_, included := loaded[target]
+	if !strings.EqualFold(strings.TrimSpace(prop.Action), "skip") && target != "" && !included {
+		if _, ok := findSkillByName(existing, target); ok {
+			prompt, loaded = buildLearnPrompt(history, existing, guidance, map[string]bool{target: true}, mode)
+			if _, ok := loaded[target]; !ok {
+				return nil, usage, fmt.Errorf("learn: cannot load complete merge target %q", target)
+			}
+			prop, err = propose(prompt + fmt.Sprintf("\nMerge into %q preserving still valid knowledge, or skip.", target))
+			if err != nil {
+				return nil, usage, err
+			}
+			if !strings.EqualFold(strings.TrimSpace(prop.Action), "skip") && !strings.EqualFold(strings.TrimSpace(prop.SkillName), target) {
+				return nil, usage, fmt.Errorf("learn: merge target changed")
+			}
+		}
+	}
+	if err := validateAndAnnotate(prop, existing); err != nil {
+		return nil, usage, err
+	}
+	if prop.Action == "merge" {
+		targetSkill, ok := findSkillByName(existing, prop.SkillName)
+		if !ok {
+			return nil, usage, fmt.Errorf("learn: unknown merge target %q", prop.SkillName)
+		}
+		prop.sourcePath = targetSkill.AbsPath
+		prop.sourceHash = loaded[prop.SkillName]
+	}
+	return prop, usage, nil
+}

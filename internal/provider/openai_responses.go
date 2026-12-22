@@ -112,21 +112,6 @@ func (p *OpenAIResponsesProvider) Complete(ctx context.Context, req TurnRequest)
 }
 
 func (p *OpenAIResponsesProvider) completeStreaming(ctx context.Context, params responses.ResponseNewParams, req TurnRequest) (TurnResponse, error) {
-	// 启用思考摘要流式返回，并按 ThinkingLevel 设置 Effort（若下游模型不支持，自动降级重试）
-	reasoningParam := shared.ReasoningParam{Summary: shared.ReasoningSummaryAuto}
-	switch req.ThinkingLevel {
-	case ThinkingLow:
-		reasoningParam.Effort = shared.ReasoningEffortLow
-	case ThinkingMedium:
-		reasoningParam.Effort = shared.ReasoningEffortMedium
-	case ThinkingHigh:
-		reasoningParam.Effort = shared.ReasoningEffortHigh
-	case ThinkingOff:
-		reasoningParam = shared.ReasoningParam{} // 关闭 reasoning summary
-	}
-	if p.model != "deepseek-flash" {
-		params.Reasoning = reasoningParam
-	}
 	resp, err := p.runResponsesStream(ctx, params, req)
 	if err != nil && !param.IsOmitted(params.PreviousResponseID) && strings.Contains(err.Error(), "previous_response_id") {
 		p.enableChaining.Store(false)
@@ -135,7 +120,6 @@ func (p *OpenAIResponsesProvider) completeStreaming(ctx context.Context, params 
 		if buildErr != nil {
 			return TurnResponse{}, fmt.Errorf("openai_responses build fallback params: %w", buildErr)
 		}
-		params.Reasoning = shared.ReasoningParam{Summary: shared.ReasoningSummaryAuto}
 		resp, err = p.runResponsesStream(ctx, params, req)
 	}
 	if err != nil && p.model != "deepseek-flash" && (strings.Contains(err.Error(), "reasoning") || strings.Contains(err.Error(), "summary")) {
@@ -336,6 +320,16 @@ func buildOpenAIResponsesParams(model string, enableChaining bool, req TurnReque
 			params.Reasoning.Effort = shared.ReasoningEffortLow
 		case ThinkingMedium, ThinkingHigh:
 			params.Reasoning.Effort = shared.ReasoningEffortHigh
+		}
+	} else {
+		// Learning and other non-streaming calls use the same configured
+		// effort as a normal turn, including when replaying a rejected chain.
+		switch req.ThinkingLevel {
+		case ThinkingLow, ThinkingMedium, ThinkingHigh:
+			params.Reasoning.Effort = shared.ReasoningEffort(req.ThinkingLevel)
+		}
+		if req.OnDelta != nil && req.ThinkingLevel != ThinkingOff {
+			params.Reasoning.Summary = shared.ReasoningSummaryAuto
 		}
 	}
 	if req.Temperature != nil {

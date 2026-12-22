@@ -51,8 +51,18 @@ type Config struct {
 	// Output guard
 	OutputGuard OutputGuardConfig `json:"output_guard,omitempty"`
 
+	Learning LearningConfig `json:"learning,omitempty"`
+
 	// Compaction
 	Compaction CompactionConfig `json:"compaction,omitempty"`
+}
+
+// LearningConfig controls proposal generation. It never grants permission to save.
+type LearningConfig struct {
+	Mode            string `json:"mode,omitempty"`
+	Auto            *bool  `json:"auto,omitempty"`
+	MinTools        *int   `json:"min_tools,omitempty"`
+	MaxOutputTokens *int   `json:"max_output_tokens,omitempty"`
 }
 
 // GuardConfig maps to agent.LoopGuardConfig.
@@ -253,6 +263,18 @@ func mergeConfig(base, over Config) Config {
 	if over.ToolTimeoutSecs != nil {
 		out.ToolTimeoutSecs = over.ToolTimeoutSecs
 	}
+	if over.Learning.Mode != "" {
+		out.Learning.Mode = over.Learning.Mode
+	}
+	if over.Learning.Auto != nil {
+		out.Learning.Auto = over.Learning.Auto
+	}
+	if over.Learning.MinTools != nil {
+		out.Learning.MinTools = over.Learning.MinTools
+	}
+	if over.Learning.MaxOutputTokens != nil {
+		out.Learning.MaxOutputTokens = over.Learning.MaxOutputTokens
+	}
 	if over.Guard.MaxSteps != nil {
 		out.Guard.MaxSteps = over.Guard.MaxSteps
 	}
@@ -351,6 +373,15 @@ func validateConfig(cfg Config) error {
 		// OK
 	default:
 		return fmt.Errorf("invalid thinking %q (must be off|auto|low|medium|high)", cfg.Thinking)
+	}
+	if m := cfg.Learning.Mode; m != "" && m != "context" && m != "independent" {
+		return fmt.Errorf("learning.mode must be context or independent")
+	}
+	if n := cfg.Learning.MinTools; n != nil && *n < 1 {
+		return fmt.Errorf("learning.min_tools must be positive")
+	}
+	if n := cfg.Learning.MaxOutputTokens; n != nil && (*n < 1 || *n > MaxOutputTokens) {
+		return fmt.Errorf("learning.max_output_tokens out of range")
 	}
 	if cfg.Compaction.MaxContextTokens != nil && *cfg.Compaction.MaxContextTokens < 0 {
 		return fmt.Errorf("compaction.max_context_tokens must be >= 0")

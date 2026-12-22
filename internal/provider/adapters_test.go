@@ -662,3 +662,25 @@ func TestFlashResponsesGatewaySelection(t *testing.T) {
 		t.Fatal("default route changed", err)
 	}
 }
+
+func TestResponsesThinkingMatchesNonStreamingBranch(t *testing.T) {
+	for _, level := range []ThinkingLevel{ThinkingLow, ThinkingMedium, ThinkingHigh, ThinkingAuto, ThinkingOff} {
+		req := TurnRequest{Messages: []Message{NewUserMessage("test")}, ThinkingLevel: level}
+		plain, err := buildOpenAIResponsesParams("other", false, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.OnDelta = func(StreamDelta) {}
+		stream, err := buildOpenAIResponsesParams("other", false, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := string(level)
+		if level == ThinkingAuto || level == ThinkingOff {
+			want = ""
+		}
+		if string(plain.Reasoning.Effort) != want || stream.Reasoning.Effort != plain.Reasoning.Effort || plain.Reasoning.Summary != "" || (stream.Reasoning.Summary != "") != (level != ThinkingOff) {
+			t.Fatalf("unexpected reasoning settings for %v: %+v %+v", level, plain.Reasoning, stream.Reasoning)
+		}
+	}
+}
