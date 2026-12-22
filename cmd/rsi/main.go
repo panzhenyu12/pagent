@@ -33,6 +33,8 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		return fmt.Errorf("missing subcommand")
 	}
 	switch args[0] {
+	case "vibe-solve":
+		return runVibe(ctx, args[1:], os.Stdin, stdout)
 	case "stream-batch":
 		return runStreamBatch(ctx, args[1:], os.Stdin, stdout)
 	case "dev-check":
@@ -199,7 +201,8 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|stream-batch|dev-check|check-final|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|vibe-solve|stream-batch|dev-check|check-final|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "  vibe-solve     Run one benchmark turn with a JSON command bridge to the evaluator")
 	fmt.Fprintln(w, "  stream-batch   Run a bounded text-only batch for the continuous evaluation driver")
 	fmt.Fprintln(w, "  dev-check   Compare development drafts and repairs on isolated Go tasks")
 	fmt.Fprintln(w, "  check-final  Audit deterministic repairs and page costs offline")
