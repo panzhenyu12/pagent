@@ -137,7 +137,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		if len(resp.ToolCalls) == 0 {
 			answer := answerPrefix.String() + resp.Text
 			if stop, _ := guard.ShouldStop(); !stop && !truncated && (!s.reviewOnDemand ||
-				(bounces == 0 && len(ReviewTriggers(s.conflictsOnly, userMessage.Content, answer, s.History()[turnOffset:])) > 0)) {
+				(bounces == 0 && len(ReviewTriggers(s.conflictGate, userMessage.Content, answer, s.History()[turnOffset:])) > 0)) {
 				if note := s.reviewAnswer(ctx, stepNo, bounces, answer); note != "" {
 					if err := s.appendTaggedMessage(provider.NewUserMessage(note), messageTag{origin: OriginHook, originSubtype: SubtypeBeforeComplete}); err != nil {
 						return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, err)

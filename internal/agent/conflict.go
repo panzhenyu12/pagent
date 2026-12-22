@@ -21,7 +21,7 @@ var (
 type conflictEvidence struct {
 	failedTest, failedBuild bool
 	file, body              string
-	ambiguous               bool
+	ambiguous, searchOnly   bool
 }
 
 func (v *conflictEvidence) observe(name, file, command string, r provider.ToolResult) {
@@ -70,7 +70,32 @@ func (v *conflictEvidence) observe(name, file, command string, r provider.ToolRe
 	}
 }
 
-func (v *conflictEvidence) reasons(prompt, draft string) []string {
+// Only whole-file searches with contiguous, numbered lines supply rows.
+// Unlike read_file, this format has no total. Never infer an absent seq.
+func (v *conflictEvidence) search(file, pattern, text string) {
+	if file == "" || !strings.HasSuffix(file, ".csv") || (pattern != "." && pattern != ".*") || len(text) > 256<<10 {
+		return
+	}
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	for i, line := range lines {
+		row, ok := strings.CutPrefix(line, strconv.Itoa(i+1)+":")
+		if !ok {
+			return
+		}
+		lines[i] = row
+	}
+	body := strings.Join(lines, "\n")
+	if v.file != "" && (v.file != file || v.body != body) {
+		v.ambiguous = true
+	}
+	v.file, v.body = file, body
+	v.searchOnly = true
+}
+
+var singleLine = regexp.MustCompile(`(?i)\b(?:one|single) (?:comma-separated )?line only\b|只输出一行`)
+var integerSeq = regexp.MustCompile(`(?i)\binteger seq\b|seq 为整数`)
+
+func (v *conflictEvidence) reasons(prompt, draft string, contract bool) []string {
 	var out []string
 	claim := explicitPass.MatchString(strings.TrimSpace(draft))
 	if claim && v.failedTest && testClaim.MatchString(draft) {
@@ -79,8 +104,24 @@ func (v *conflictEvidence) reasons(prompt, draft string) []string {
 	if claim && v.failedBuild && buildClaim.MatchString(draft) {
 		out = append(out, "build_failed")
 	}
+	if contract {
+		draft = strings.TrimSpace(draft)
+		if singleLine.MatchString(prompt) && strings.ContainsAny(draft, "\r\n") {
+			return append(out, "line_count")
+		}
+		if integerSeq.MatchString(prompt) && len(outputColumns.FindAllString(prompt, 2)) == 1 && !strings.ContainsAny(draft, "\r\n") {
+			for item := range strings.SplitSeq(draft, ",") {
+				f := strings.Split(item, ":")
+				if len(f) == 3 {
+					if _, err := strconv.Atoi(strings.TrimSpace(f[2])); err != nil {
+						return append(out, "sequence_type")
+					}
+				}
+			}
+		}
+	}
 	if !v.ambiguous && v.body != "" {
-		if reason := rowConflict(prompt, draft, v.file, v.body); reason != "" {
+		if reason := v.rowConflict(prompt, draft, contract); reason != "" {
 			out = append(out, reason)
 		}
 	}
@@ -89,7 +130,8 @@ func (v *conflictEvidence) reasons(prompt, draft string) []string {
 
 // Only compare explicit source coordinates. Do not infer keys from examples,
 // run source code or count missing rows as proof of a contradiction.
-func rowConflict(prompt, draft, file, body string) string {
+func (v *conflictEvidence) rowConflict(prompt, draft string, contract bool) string {
+	file, body := v.file, v.body
 	schema := outputColumns.FindAllStringSubmatch(prompt, 2)
 	if len(schema) != 1 || strings.ContainsAny(draft, "\r\n") {
 		return ""
@@ -135,6 +177,7 @@ func rowConflict(prompt, draft, file, body string) string {
 			last[r[key]] = max(last[r[key]], n)
 		}
 	}
+	seen := map[string]bool{}
 	reason := ""
 	for item := range strings.SplitSeq(strings.TrimSpace(draft), ",") {
 		fields := strings.Split(strings.TrimSpace(item), ":")
@@ -146,11 +189,20 @@ func rowConflict(prompt, draft, file, body string) string {
 			return ""
 		}
 		r := bySeq[n]
+		if r == nil && v.searchOnly {
+			return ""
+		}
+		if r != nil && key >= 0 {
+			seen[r[key]] = true
+		}
 		if r == nil || fields[0] != r[a] || fields[1] != r[b] {
 			reason = "row_mismatch"
 		} else if key >= 0 && last[r[key]] > n && reason == "" {
 			reason = "superseded_row"
 		}
+	}
+	if contract && reason == "" && key >= 0 && len(seen) < len(last) && completeRequest.MatchString(prompt) && !limitedRequest.MatchString(prompt) {
+		return "missing_key"
 	}
 	return reason
 }

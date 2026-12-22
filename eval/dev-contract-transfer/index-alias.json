@@ -1,0 +1,15 @@
+{
+  "id": "index-alias",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 index.csv 里的当前分配。记录无序，seq 为整数。全部行参与，取每个 index 的最大 seq 所在行。输出全部结果，格式 alias:index:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/index-alias",
+  "fixture_hash": "3d7cf5582aa2a322dacc727848716de5b720dd0cfaa3a8cdb72f4b83de33adf7",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:k03:902,v0:k07:997,v0:k12:817,v1:k02:534,v1:k06:861,v1:k08:544,v1:k10:982,v2:k00:967,v4:k04:881,v4:k05:888,v7:k09:829,v7:k11:943,v8:k01:951\\s*$"
+    ]
+  }
+}

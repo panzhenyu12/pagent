@@ -96,6 +96,7 @@ type featurePattern struct {
 	words []string
 }
 type protocol struct {
+	auditOnly  bool // Only read completed batches. Never run, repair, or overwrite a receipt.
 	run        RunConfig
 	patterns   []featurePattern
 	key        string

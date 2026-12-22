@@ -284,11 +284,12 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 		res.PolicyModel = p.Model()
 	}
 	var reviewPrompt string
-	var onDemand, conflictsOnly bool
+	var onDemand bool
+	var conflictGate string
 	if replay := cfg.reviews[j.task.ID]; replay != nil {
 		reviewPrompt = replay.note
 		onDemand = replay.onDemand
-		conflictsOnly = replay.conflictsOnly
+		conflictGate = replay.conflictGate
 		replay.Provider = p
 		p = replay
 	}
@@ -349,7 +350,7 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 	sess, err := agent.NewSession(agent.SessionConfig{
 		SelfReviewPrompt: reviewPrompt,
 		ReviewOnDemand:   onDemand,
-		ConflictsOnly:    conflictsOnly,
+		ConflictGate:     conflictGate,
 		MaxContinuations: continuations, ToolTimeout: timeout,
 		ID:                 trialName,
 		SystemPrompt:       sys,

@@ -1,0 +1,15 @@
+{
+  "id": "job-runner",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit the current deployment from job.csv (unordered, integer seq, exclude hold rows before grouping). Select the latest seq per job. Return every selected row in format runner:job:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/job-runner",
+  "fixture_hash": "a211d3273f92b3a99ae1fd3b3e3484673f3ae3545232c04d78bc36a2c7807a15",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:k01:966,v0:k08:981,v1:k06:882,v1:k10:885,v1:k11:999,v1:k12:877,v3:k04:863,v4:k09:976,v5:k02:916,v7:k00:727,v7:k03:471,v7:k05:661,v7:k07:602\\s*$"
+    ]
+  }
+}

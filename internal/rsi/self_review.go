@@ -39,9 +39,19 @@ type reviewRule struct {
 	Rule          string   `json:"rule"`
 	OnDemand      bool     `json:"on_demand,omitempty"`
 	ConflictsOnly bool     `json:"conflicts_only,omitempty"`
+	CheckContract bool     `json:"check_contract,omitempty"`
 	Combine       []string `json:"combine,omitempty"`
 }
 
+func (r reviewRule) gate() string {
+	if r.CheckContract {
+		return "contract"
+	}
+	if r.ConflictsOnly {
+		return "rows"
+	}
+	return ""
+}
 func reviewRules(raw []byte) ([]reviewRule, error) {
 	var rules []reviewRule
 	if err := strictJSON(raw, &rules); err != nil {
@@ -78,6 +88,9 @@ func reviewRules(raw []byte) ([]reviewRule, error) {
 		} else if i > 0 {
 			atoms[r.Name] = r.Rule
 		}
+		if r.CheckContract && !r.ConflictsOnly {
+			return nil, fmt.Errorf("check_contract requires conflicts_only")
+		}
 		if r.ConflictsOnly && !r.OnDemand {
 			return nil, fmt.Errorf("conflicts_only requires on_demand")
 		}
@@ -106,14 +119,14 @@ func reviewRules(raw []byte) ([]reviewRule, error) {
 // Replaying historical usage preserves the original guard and step limits.
 type draftReplay struct {
 	provider.Provider
-	probe         *reviewProbe
-	note          string
-	messages      []provider.Message
-	steps         []agent.StepTrace
-	started       bool
-	expected      []provider.ToolResult
-	onDemand      bool
-	conflictsOnly bool
+	probe        *reviewProbe
+	note         string
+	messages     []provider.Message
+	steps        []agent.StepTrace
+	started      bool
+	expected     []provider.ToolResult
+	onDemand     bool
+	conflictGate string
 }
 
 // Ripgrep visits files concurrently. Recover the sampled order only if the
@@ -404,6 +417,9 @@ func reviewBatch(ctx context.Context, p protocol, cfg RunConfig, out, stage stri
 	cfg.OutDir = filepath.Join(out, stage)
 	path := filepath.Join(cfg.OutDir, "trials.jsonl")
 	_, existing := os.Lstat(path)
+	if p.auditOnly && existing != nil {
+		return nil, existing
+	}
 	if os.IsNotExist(existing) {
 		var err error
 		if err = ctx.Err(); err != nil {
@@ -497,7 +513,9 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 					// Triggered continuations also exercise the live CLI gate. On
 					// skipped drafts, only the fixed counterfactual needs a call.
 					replay.onDemand = r.OnDemand && len(decisions[i].Reasons) > 0
-					replay.conflictsOnly = replay.onDemand && r.ConflictsOnly
+					if replay.onDemand {
+						replay.conflictGate = r.gate()
+					}
 					cfg.reviews[d.TaskID] = replay
 				}
 			}
@@ -513,7 +531,7 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 				draft = batch
 				for _, rule := range rules {
 					if rule.OnDemand {
-						decisions, err = decideRoutes(draft, block, omitted, rule.ConflictsOnly)
+						decisions, err = decideRoutes(draft, block, omitted, rule.gate())
 						if err != nil {
 							return nil, err
 						}
@@ -521,6 +539,9 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 				}
 			}
 			for i, row := range batch {
+				if p.auditOnly && (row.Truncated || row.StoppedByGuard || row.Compacted || strings.TrimSpace(row.Answer) == "") {
+					return nil, fmt.Errorf("incomplete validation trial")
+				}
 				if err = exposure.checkExposure(row, arm, cfg.Tasks[i]); err != nil {
 					return nil, fmt.Errorf("%s: %w", name, err)
 				}
@@ -564,5 +585,8 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 		}
 	}
 	result.Tools = exposure.ToolsSHA256
+	if p.auditOnly {
+		return result, nil
+	}
 	return result, save(filepath.Join(out, "result.json"), result)
 }

@@ -1,0 +1,15 @@
+{
+  "id": "team-region",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 team.csv 里的当前分配。记录无序，seq 为整数。全部行参与，取每个 team 的最大 seq 所在行。输出全部结果，格式 region:team:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/team-region",
+  "fixture_hash": "d545dff5eaaffb464be6f4eaae0e465e73ea9d190a14a861ef372660feef972a",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:k01:818,v1:k00:944,v1:k07:970,v1:k11:692,v2:k06:723,v3:k02:975,v3:k09:528,v3:k10:959,v4:k03:897,v5:k08:582,v7:k04:998,v7:k12:928,v8:k05:929\\s*$"
+    ]
+  }
+}

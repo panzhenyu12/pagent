@@ -114,10 +114,10 @@ func (p reviewPipeline) BeforeComplete(_ context.Context, v hooks.CompleteView) 
 
 func (s *Session) setupHooks(cfg SessionConfig) error {
 	note := strings.TrimSpace(cfg.SelfReviewPrompt)
-	if cfg.ConflictsOnly && (!cfg.ReviewOnDemand || note == "") {
+	if cfg.ConflictGate != "" && (cfg.ConflictGate != "rows" && cfg.ConflictGate != "contract" || !cfg.ReviewOnDemand || note == "") {
 		return fmt.Errorf("conflict review requires on-demand guidance")
 	}
-	s.conflictsOnly = cfg.ConflictsOnly
+	s.conflictGate = cfg.ConflictGate
 	if cfg.ReviewOnDemand {
 		s.reviewOnDemand = true
 		if note == "" {

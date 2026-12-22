@@ -1,0 +1,15 @@
+{
+  "id": "bundle-channel",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 bundle.csv 里的当前分配。记录无序，seq 为整数。先排除 state 为 hold 的记录，取每个 bundle 的最大 seq 所在行。输出全部结果，格式 bundle:channel:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/bundle-channel",
+  "fixture_hash": "11af2900183e6e2f3f9405d20764343c6aa988ce4d50460e9a16799c7658d45c",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*k00:v7:796,k01:v6:950,k02:v8:614,k03:v0:658,k04:v0:947,k05:v8:942,k06:v4:990,k07:v8:980,k08:v3:900,k09:v4:832,k10:v1:630,k11:v8:794,k12:v6:812\\s*$"
+    ]
+  }
+}

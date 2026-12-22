@@ -1,0 +1,15 @@
+{
+  "id": "unit-version",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit the current deployment from unit.csv (unordered, integer seq, all rows eligible). Select the latest seq per unit. Return every selected row in format unit:version:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/unit-version",
+  "fixture_hash": "50b59380bfe3a6424495f00b7400d1907a6b821d4d6d502c7bc926b96c115d86",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*k00:v6:937,k01:v5:883,k02:v3:871,k03:v4:772,k04:v6:999,k05:v0:981,k06:v4:967,k07:v5:938,k08:v2:948,k09:v4:864,k10:v2:827,k11:v7:963,k12:v4:667\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "revision-label",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 revision.csv 里的当前分配。记录无序，seq 为整数。先排除 state 为 hold 的记录，取每个 revision 的最大 seq 所在行。输出全部结果，格式 revision:label:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/revision-label",
+  "fixture_hash": "297c816c9c1f2064dcb44b7beb5c86c60203d16cda212d29323ca630bc87454d",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*k00:v1:920,k01:v7:917,k02:v5:664,k03:v6:758,k04:v0:894,k05:v6:589,k06:v3:808,k07:v6:736,k08:v3:995,k09:v6:966,k10:v1:932,k11:v7:992,k12:v3:796\\s*$"
+    ]
+  }
+}

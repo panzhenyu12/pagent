@@ -1,0 +1,15 @@
+{
+  "id": "image-ref",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit the current deployment from image.csv (unordered, integer seq, exclude hold rows before grouping). Select the latest seq per image. Return every selected row in format ref:image:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/image-ref",
+  "fixture_hash": "684865fde1de85a83e6899136de19a902d8a1d334532e078b831ec4c631190c6",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v1:k03:849,v1:k11:637,v2:k00:949,v2:k02:938,v2:k05:941,v3:k10:947,v4:k01:962,v4:k07:798,v5:k06:850,v6:k04:581,v6:k09:864,v7:k08:876,v7:k12:809\\s*$"
+    ]
+  }
+}

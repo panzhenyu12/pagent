@@ -1,0 +1,15 @@
+{
+  "id": "store-replica",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit the current deployment from store.csv (unordered, integer seq, all rows eligible). Select the latest seq per store. Return every selected row in format store:replica:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/store-replica",
+  "fixture_hash": "6ad5d54283c12ee2f25eebdd6e7cc3a59d5a516271e20df8509950be12f97e09",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*k00:v2:948,k01:v4:971,k02:v6:964,k03:v2:824,k04:v4:926,k05:v4:933,k06:v7:913,k07:v4:954,k08:v0:946,k09:v1:985,k10:v8:928,k11:v4:972,k12:v7:881\\s*$"
+    ]
+  }
+}

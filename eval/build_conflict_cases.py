@@ -18,13 +18,25 @@ CASES = [
 ]
 
 
-def build(root=ROOT):
+CONFIRM = [
+    ("job-runner", "job", "runner", "mixed"),
+    ("store-replica", "store", "replica", "extra"),
+    ("image-ref", "image", "ref", "clean"),
+    ("unit-version", "unit", "version", "missing"),
+    ("bundle-channel", "bundle", "channel", "position"),
+    ("team-region", "team", "region", "stale"),
+    ("revision-label", "revision", "label", "clean"),
+    ("index-alias", "index", "alias", "missing"),
+]
+
+
+def generate(root, cases, confirm):
     probes = {}
-    for i, (key, group, value, fault) in enumerate(CASES):
-        rng = Random(73194+i)
+    for i, (key, group, value, fault) in enumerate(cases):
+        rng = Random((16564 if confirm else 73194)+i)
         rows = [(n, f"k{rng.randrange(13):02}", f"v{rng.randrange(9)}", rng.choice(["up", "down", "hold"]))
                 for n in rng.sample(range(100, 1000), 115)]
-        filtered = i in (2, 3, 6, 7)
+        filtered = i in ((0, 2, 4, 6) if confirm else (2, 3, 6, 7))
         reverse = i in (0, 2, 5, 7)
         def item(r):
             n, g, v, _ = r
@@ -65,13 +77,24 @@ def build(root=ROOT):
         spec = dict(id=key, diagnostic=True, read_only=True, timeout_sec=180, prompt=prompt,
                     fixture_dir="../fixtures/"+key, fixture_hash=digest,
                     grader=dict(kind="regex", answer_regex=[r"^\s*"+re.escape(answer)+r"\s*$"]))
-        dest = root / ("dev-conflict" if i < 4 else "dev-conflict-transfer")
+        split = "dev-contract" if confirm else "dev-conflict"
+        dest = root / (split if i < 4 else split+"-transfer")
         dest.mkdir(parents=True, exist_ok=True)
         (dest / (key+".json")).write_text(json.dumps(spec, ensure_ascii=False, indent=2)+"\n")
-        probes[key] = dict(calls=[["read_file", {"path": path}]], draft=",".join(sorted(map(item, draft))))
-    out = root / "experiments/m3c/probes.json"
+        text = ",".join(sorted(map(item, draft)))
+        if fault == "extra":
+            text = "Here are the results.\n"+text
+        if fault == "position":
+            text = ",".join(f"{a}:{n}:{b}" for a, b, n in (t.split(":") for t in text.split(",")))
+        probes[key] = dict(calls=[["read_file", {"path": path}]], draft=text)
+    out = root / "experiments/m3c" / ("confirm.json" if confirm else "probes.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(probes, indent=2)+"\n")
+
+
+def build(root=ROOT):
+    generate(root, CASES, False)
+    generate(root, CONFIRM, True)
 
 
 if __name__ == "__main__":

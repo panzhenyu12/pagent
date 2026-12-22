@@ -1,0 +1,13 @@
+[
+  {
+    "name": "generic",
+    "rule": ""
+  },
+  {
+    "check_contract": true,
+    "conflicts_only": true,
+    "name": "conflict",
+    "on_demand": true,
+    "rule": "Check the requested output shape first. For each group compare key, value and sequence with the same source row and the latest eligible update. Check missing groups. For test or build claims verify the last relevant exit status. Correct only supported discrepancies."
+  }
+]

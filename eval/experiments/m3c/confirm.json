@@ -1,0 +1,90 @@
+{
+  "job-runner": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "job.csv"
+        }
+      ]
+    ],
+    "draft": "v0:k01:966,v0:k08:981,v1:k06:882,v1:k10:885,v1:k11:999,v1:k12:877,v3:k04:863,v4:k09:976,v5:k02:916,v7:k03:471,v7:k05:661,v7:k07:602,v8:k00:727"
+  },
+  "store-replica": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "store.csv"
+        }
+      ]
+    ],
+    "draft": "Here are the results.\nk00:v2:948,k01:v4:971,k02:v6:964,k03:v2:824,k04:v4:926,k05:v4:933,k06:v7:913,k07:v4:954,k08:v0:946,k09:v1:985,k10:v8:928,k11:v4:972,k12:v7:881"
+  },
+  "image-ref": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "image.csv"
+        }
+      ]
+    ],
+    "draft": "v1:k03:849,v1:k11:637,v2:k00:949,v2:k02:938,v2:k05:941,v3:k10:947,v4:k01:962,v4:k07:798,v5:k06:850,v6:k04:581,v6:k09:864,v7:k08:876,v7:k12:809"
+  },
+  "unit-version": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "unit.csv"
+        }
+      ]
+    ],
+    "draft": "k00:v6:937,k01:v5:883,k02:v3:871,k03:v4:772,k04:v6:999,k05:v0:981,k06:v4:967,k07:v5:938,k08:v2:948,k09:v4:864,k10:v2:827,k11:v7:963"
+  },
+  "bundle-channel": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "bundle.csv"
+        }
+      ]
+    ],
+    "draft": "k00:796:v7,k01:950:v6,k02:614:v8,k03:658:v0,k04:947:v0,k05:942:v8,k06:990:v4,k07:980:v8,k08:900:v3,k09:832:v4,k10:630:v1,k11:794:v8,k12:812:v6"
+  },
+  "team-region": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "team.csv"
+        }
+      ]
+    ],
+    "draft": "v0:k01:818,v1:k07:970,v1:k11:692,v2:k06:723,v3:k02:975,v3:k09:528,v3:k10:959,v4:k03:897,v5:k00:927,v5:k08:582,v7:k04:998,v7:k12:928,v8:k05:929"
+  },
+  "revision-label": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "revision.csv"
+        }
+      ]
+    ],
+    "draft": "k00:v1:920,k01:v7:917,k02:v5:664,k03:v6:758,k04:v0:894,k05:v6:589,k06:v3:808,k07:v6:736,k08:v3:995,k09:v6:966,k10:v1:932,k11:v7:992,k12:v3:796"
+  },
+  "index-alias": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "index.csv"
+        }
+      ]
+    ],
+    "draft": "v0:k03:902,v0:k07:997,v1:k02:534,v1:k06:861,v1:k08:544,v1:k10:982,v2:k00:967,v4:k04:881,v4:k05:888,v7:k09:829,v7:k11:943,v8:k01:951"
+  }
+}

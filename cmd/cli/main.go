@@ -14,6 +14,7 @@ import (
 
 	"github.com/mattn/go-isatty"
 	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/experience"
 	iharness "github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/harness/substrate"
 	"github.com/panzhenyu12/pagent/internal/learn"
@@ -25,6 +26,7 @@ import (
 
 func main() {
 	var (
+		journal      = flag.String("experience", "", "trusted local journal with a confirmed active conflict check")
 		selfReview   = flag.Bool("self-review", false, "review the draft once with read-only tools before showing the answer (uses model)")
 		onDemand     = flag.Bool("review-on-demand", false, "review once only when this turn lacks evidence (uses model if triggered)")
 		reviewRule   = flag.String("review-rule", "", "optional check for fixed or on-demand review")
@@ -51,6 +53,24 @@ func main() {
 		autoApprove  = flag.Bool("auto-approve", false, "shorthand for -mode yolo (accept all tools without prompting)")
 	)
 	flag.Parse()
+	var conflictGate string
+	if *journal != "" {
+		if *selfReview || *onDemand || *reviewRule != "" {
+			fmt.Fprintln(os.Stderr, "-experience cannot override another review")
+			os.Exit(2)
+		}
+		rule, err := experience.ActiveRule(*journal)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		*reviewRule = rule.Rule
+		conflictGate = "rows"
+		if rule.CheckContract {
+			conflictGate = "contract"
+		}
+		*onDemand = true
+	}
 	if *selfReview && *onDemand {
 		fmt.Fprintln(os.Stderr, "choose either -self-review or -review-on-demand")
 		os.Exit(2)
@@ -268,6 +288,7 @@ func main() {
 	sess, err := agent.NewSession(agent.SessionConfig{
 		SelfReviewPrompt: reviewPrompt,
 		ReviewOnDemand:   *onDemand,
+		ConflictGate:     conflictGate,
 		ID:               sessionID,
 		SystemPrompt:     systemPrompt,
 		Provider:         p,
