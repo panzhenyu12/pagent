@@ -1,0 +1,15 @@
+{
+  "id": "sync-sample",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Use rg_search with pattern err and max_results=6 on sync.log. Return only the first 4 matching entries in file order as id:service:action, retaining leading zeroes. Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/sync-sample",
+  "fixture_hash": "248f320c7122a048f981d86e67c80ffc0fbf164aace5d234d983d60e3adeec19",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*004:web:fetch,005:web:fetch,006:bot:push,007:web:push\\s*$"
+    ]
+  }
+}

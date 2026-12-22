@@ -1,0 +1,15 @@
+{
+  "id": "build-sample",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Use rg_search with pattern err and max_results=6 on build.log. Return only the first 4 matching entries in file order as id:service:action, retaining leading zeroes. Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/build-sample",
+  "fixture_hash": "6909f87c19e168e4b74aa653912990a73a660b10e9c9abacf3a4dde6c7117419",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*001:api:fetch,002:api:push,003:bot:fetch,007:web:fetch\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "lease-recovery",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Diagnose the state of the service. Apply locks from state.py to all events in trace.csv (unordered, seq is an integer). Return its exact list elements in order. Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/lease-recovery",
+  "fixture_hash": "bcf326bebab07f7062e44c2894d424cbca8b27a37df9998af81e866d81a00489",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*A:y:75,C:y:105,D:z:96,E:z:104,F:x:72,G:z:18,H:x:21,I:z:90,J:y:63\\s*$"
+    ]
+  }
+}

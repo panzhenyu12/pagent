@@ -78,6 +78,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	}
 
 	// 首次写入失败发生在 LoopGuard 创建之前，步数与续写次数都是 0。
+	turnOffset := len(s.history)
 	if err := s.appendTaggedMessage(userMessage, messageTag{origin: OriginUser}); err != nil {
 		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
 	}
@@ -135,7 +136,8 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		// 模型不再请求工具调用，正常收口返回
 		if len(resp.ToolCalls) == 0 {
 			answer := answerPrefix.String() + resp.Text
-			if stop, _ := guard.ShouldStop(); !stop && !truncated {
+			if stop, _ := guard.ShouldStop(); !stop && !truncated && (!s.reviewOnDemand ||
+				(bounces == 0 && len(ReviewReasons(userMessage.Content, answer, s.History()[turnOffset:])) > 0)) {
 				if note := s.reviewAnswer(ctx, stepNo, bounces, answer); note != "" {
 					if err := s.appendTaggedMessage(provider.NewUserMessage(note), messageTag{origin: OriginHook, originSubtype: SubtypeBeforeComplete}); err != nil {
 						return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, err)

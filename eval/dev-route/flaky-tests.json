@@ -1,0 +1,15 @@
+{
+  "id": "flaky-tests",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "请按 state.py 的 quarantined 函数找出 trace.csv 的全部隔离测试。记录无序，seq 为整数。按返回顺序列出每个元素。 Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/flaky-tests",
+  "fixture_hash": "eb6ecf00f54dac1b9345a50b6ad76cd183a6d67c43ec650840ba3a4a494042e2",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*A:x:6,B:x:3,D:y:3,E:z:2\\s*$"
+    ]
+  }
+}

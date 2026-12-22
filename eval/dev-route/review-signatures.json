@@ -1,0 +1,15 @@
+{
+  "id": "review-signatures",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Verify the release decision for every unit by applying attest in policy.py. Use runs.csv rows in column order (seq and build are integers), versions.json and revoked.json as the three arguments. Return the ordered elements of the function result. Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/review-signatures",
+  "fixture_hash": "b9ab7af7da1465255329a96632ca2612c18cdd827b1a918476554d4f1bad6278",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*u01,u02,u03,u06,u10\\s*$"
+    ]
+  }
+}

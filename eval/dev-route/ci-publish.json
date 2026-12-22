@@ -1,0 +1,15 @@
+{
+  "id": "ci-publish",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Verify the release decision for every unit by applying publish in policy.py. Use runs.csv rows in column order (seq and build are integers), versions.json and revoked.json as the three arguments. Return the ordered elements of the function result. Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/ci-publish",
+  "fixture_hash": "4a41b05968adb5f4f0fc0e8adba4b3036b4a6883cb8e4ec9669412e12b4fca6c",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*u06,u09,u10,u12\\s*$"
+    ]
+  }
+}

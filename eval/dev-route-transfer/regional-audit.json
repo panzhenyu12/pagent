@@ -1,0 +1,15 @@
+{
+  "id": "regional-audit",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Verify the release decision for every unit by applying gate in policy.py. Use runs.csv rows in column order (seq and build are integers), versions.json and revoked.json as the three arguments. Return the ordered elements of the function result. Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/regional-audit",
+  "fixture_hash": "4c0fc1056269f8e3fe2fcc528cbcb75d9564981423c7a3901d5ac58d7e9a4b9f",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*u01:eu,u03:eu,u07:us,u08:eu\\+us,u09:us,u11:eu\\+us\\s*$"
+    ]
+  }
+}

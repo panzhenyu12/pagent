@@ -114,6 +114,12 @@ func (p reviewPipeline) BeforeComplete(_ context.Context, v hooks.CompleteView) 
 
 func (s *Session) setupHooks(cfg SessionConfig) error {
 	note := strings.TrimSpace(cfg.SelfReviewPrompt)
+	if cfg.ReviewOnDemand {
+		s.reviewOnDemand = true
+		if note == "" {
+			note = ReviewPrompt(EvidenceRule)
+		}
+	}
 	if len(note) > 4096 {
 		return fmt.Errorf("self-review prompt exceeds BeforeComplete limit")
 	}

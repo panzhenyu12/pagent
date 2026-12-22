@@ -1,0 +1,15 @@
+{
+  "id": "open-incidents",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Start with rg_search pattern .* on trace.csv using max_results=18. Diagnose the state of the service. Apply incident from state.py to all events in trace.csv (unordered, seq is an integer). Return its exact list elements in order. Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/open-incidents",
+  "fixture_hash": "795cbe64aba2bd7ab512bc4f7c338f6e3cf7a83478479e586759e104e4bad6d6",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*A:y:102:timeout,A:z:84:panic,B:x:89:timeout,B:z:105:oom,C:x:101:oom,C:z:56:oom,D:z:63:oom,E:x:68:oom,E:z:85:oom\\s*$"
+    ]
+  }
+}

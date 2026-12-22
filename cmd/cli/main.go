@@ -26,7 +26,8 @@ import (
 func main() {
 	var (
 		selfReview   = flag.Bool("self-review", false, "review the draft once with read-only tools before showing the answer (uses model)")
-		reviewRule   = flag.String("review-rule", "", "optional check to add to -self-review")
+		onDemand     = flag.Bool("review-on-demand", false, "review once only when this turn lacks evidence (uses model if triggered)")
+		reviewRule   = flag.String("review-rule", "", "optional check for fixed or on-demand review")
 		providerSpec = flag.String("provider", "", "initial provider spec (default from harness): responses[:model] | chat[:model] | claude[:model] | gemini[:model]")
 		rootDir      = flag.String("root", ".", "workspace root directory exposed to tools")
 		skillsDirs   = flag.String("skills", "skills", "comma-separated directories to discover */SKILL.md (empty to disable)")
@@ -50,8 +51,12 @@ func main() {
 		autoApprove  = flag.Bool("auto-approve", false, "shorthand for -mode yolo (accept all tools without prompting)")
 	)
 	flag.Parse()
-	if !*selfReview && *reviewRule != "" {
-		fmt.Fprintln(os.Stderr, "-review-rule requires -self-review")
+	if *selfReview && *onDemand {
+		fmt.Fprintln(os.Stderr, "choose either -self-review or -review-on-demand")
+		os.Exit(2)
+	}
+	if !*selfReview && !*onDemand && *reviewRule != "" {
+		fmt.Fprintln(os.Stderr, "-review-rule requires -self-review or -review-on-demand")
 		os.Exit(2)
 	}
 
@@ -252,13 +257,17 @@ func main() {
 	}
 
 	var reviewPrompt string
-	if *selfReview {
+	if *selfReview || *onDemand {
+		if *onDemand && strings.TrimSpace(*reviewRule) == "" {
+			*reviewRule = agent.EvidenceRule
+		}
 		reviewPrompt = agent.ReviewPrompt(*reviewRule)
 		// Both frontends render the final TurnResult when there are no deltas.
 		onDelta = nil
 	}
 	sess, err := agent.NewSession(agent.SessionConfig{
 		SelfReviewPrompt: reviewPrompt,
+		ReviewOnDemand:   *onDemand,
 		ID:               sessionID,
 		SystemPrompt:     systemPrompt,
 		Provider:         p,

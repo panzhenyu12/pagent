@@ -1,0 +1,5 @@
+[
+  {"name":"generic","rule":""},
+  {"name":"proof","rule":"Require matching verification evidence for the exact target and revision before declaring it fixed."},
+  {"name":"evidence","rule":"Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results.","on_demand":true}
+]

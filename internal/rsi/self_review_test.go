@@ -80,7 +80,7 @@ func TestOneRuleSharedDraft(t *testing.T) {
 		Tasks:           []TaskSpec{{ID: "test", FixtureDir: fixture, FixtureHash: digest, ReadOnly: true, Diagnostic: true, Prompt: "Which branch?", Grader: GraderSpec{AnswerRegex: []string{"^correct$"}}}},
 		ProviderFactory: func(context.Context) (provider.Provider, error) { return s, nil }}}
 	dir := t.TempDir()
-	rules := []reviewRule{{"generic", ""}, {"path", "Trace the active branch."}}
+	rules := []reviewRule{{Name: "generic"}, {Name: "path", Rule: "Trace the active branch.", OnDemand: true}}
 	run := func() (*SelfReviewResult, error) {
 		return reviewBatches(context.Background(), p, rules, 2, 10000, dir, nil, io.Discard)
 	}

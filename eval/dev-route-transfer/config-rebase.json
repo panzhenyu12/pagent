@@ -1,0 +1,15 @@
+{
+  "id": "config-rebase",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 defaults.json 和 patches.csv，按 options.py 中 resolve 的实际实现返回所有最终设置。seq 是整数，其他字段均为字符串。 Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/config-rebase",
+  "fixture_hash": "d5af8a28c65cd2949bd4e92adaa37e1d006a6ea427cccd6fcb5393031421a5b3",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*A:x,B:y,C:y,G:z,H:z,M:x,N:x\\s*$"
+    ]
+  }
+}

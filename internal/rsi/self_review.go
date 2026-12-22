@@ -35,8 +35,9 @@ func stableRead(def tool.ToolDef, root string, replay *draftReplay) tool.ToolDef
 }
 
 type reviewRule struct {
-	Name string `json:"name"`
-	Rule string `json:"rule"`
+	Name     string `json:"name"`
+	Rule     string `json:"rule"`
+	OnDemand bool   `json:"on_demand,omitempty"`
 }
 
 func reviewRules(raw []byte) ([]reviewRule, error) {
@@ -48,7 +49,14 @@ func reviewRules(raw []byte) ([]reviewRule, error) {
 		return nil, fmt.Errorf("first review must be generic, followed by at least one check")
 	}
 	seen := map[string]bool{}
+	routed := false
 	for i, r := range rules {
+		if r.OnDemand {
+			if routed || i == 0 {
+				return nil, fmt.Errorf("choose a single non-generic check for on-demand comparison")
+			}
+			routed = true
+		}
 		text := strings.TrimSpace(r.Rule)
 		if !splitName.MatchString(r.Name) || seen[r.Name] || text != r.Rule || (i > 0 && text == "") || len(text) > 512 || strings.ContainsAny(text, "\r\n") {
 			return nil, fmt.Errorf("expected unique names and one short check per rule")
@@ -73,6 +81,7 @@ type draftReplay struct {
 	steps    []agent.StepTrace
 	started  bool
 	expected []provider.ToolResult
+	onDemand bool
 }
 
 // Ripgrep visits files concurrently. Recover the sampled order only if the
@@ -236,6 +245,7 @@ func checkRevision(draft, final TrialResult, note string, omitted bool) error {
 }
 
 type SelfReviewResult struct {
+	Routed      *RouteResult          `json:"on_demand,omitempty"`
 	Omission    bool                  `json:"omission,omitempty"`
 	Draft       Cost                  `json:"draft"`
 	Total       Cost                  `json:"total"` // Actual charges. Never pay twice for shared prefixes.
@@ -397,6 +407,7 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 	h := p.run.Harness
 	arm := pairArm{SystemSHA256: hashText(h.SystemPrompt), Fingerprint: h.Fingerprint}
 	for block := 0; block < k; block++ {
+		var decisions []RouteDecision
 		var draft []TrialResult
 		matched := make([][]TrialResult, len(rules))
 		for i := range matched {
@@ -413,6 +424,9 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 					if err != nil {
 						return nil, err
 					}
+					// Triggered continuations also exercise the live CLI gate. On
+					// skipped drafts, only the fixed counterfactual needs a call.
+					replay.onDemand = r.OnDemand && len(decisions[i].Reasons) > 0
 					cfg.reviews[d.TaskID] = replay
 				}
 			}
@@ -426,6 +440,14 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 			}
 			if pass < 0 {
 				draft = batch
+				for _, rule := range rules {
+					if rule.OnDemand {
+						decisions, err = decideRoutes(draft, block, omitted)
+						if err != nil {
+							return nil, err
+						}
+					}
+				}
 			}
 			for i, row := range batch {
 				if err = exposure.checkExposure(row, arm, cfg.Tasks[i]); err != nil {
@@ -453,6 +475,12 @@ func reviewBatches(ctx context.Context, p protocol, rules []reviewRule, k, limit
 			fmt.Fprintln(log, "verified", name, "tokens", result.Total.Tokens)
 		}
 		for j, r := range rules {
+			if r.OnDemand {
+				if result.Routed == nil {
+					result.Routed = &RouteResult{Rule: r.Name}
+				}
+				result.Routed.add(decisions, draft, matched[j])
+			}
 			a, b := result.FromDraft[r.Name], result.FromGeneric[r.Name]
 			for i, d := range draft {
 				a.add(d, matched[j][i])

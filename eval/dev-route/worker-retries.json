@@ -1,0 +1,15 @@
+{
+  "id": "worker-retries",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Inspect trace.csv starting with lines 1-28. Diagnose the state of the service. Apply retries from state.py to all events in trace.csv (unordered, seq is an integer). Return its exact list elements in order. Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/worker-retries",
+  "fixture_hash": "a41b3f790d4d34a137a4d94023eef2e455606017309b15a836f9dab685fc2ff0",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*A:y:99,D:z:105\\s*$"
+    ]
+  }
+}

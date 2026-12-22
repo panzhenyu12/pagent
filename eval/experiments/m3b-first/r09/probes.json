@@ -1,0 +1,310 @@
+{
+  "open-incidents": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "state.py",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "rg_search",
+        {
+          "path": "trace.csv",
+          "pattern": ".*",
+          "max_results": 18
+        }
+      ]
+    ],
+    "draft": "A:y:102:timeout,A:z:84:panic,B:x:89:timeout,B:z:105:oom,C:z:56:oom,D:z:63:oom,E:x:68:oom,E:z:85:oom"
+  },
+  "flaky-tests": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "state.py",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "rg_search",
+        {
+          "path": "trace.csv",
+          "pattern": ".*",
+          "max_results": 18
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "trace.csv",
+          "start_line": 19,
+          "end_line": 61
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "trace.csv",
+          "start_line": 62,
+          "end_line": 119
+        }
+      ]
+    ],
+    "draft": "A:x:6,B:x:3,D:y:3,E:z:2"
+  },
+  "worker-retries": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "state.py",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "trace.csv",
+          "start_line": 1,
+          "end_line": 28
+        }
+      ]
+    ],
+    "draft": "A:y:99"
+  },
+  "lease-recovery": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "state.py",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "rg_search",
+        {
+          "path": "trace.csv",
+          "pattern": ".*",
+          "max_results": 18
+        }
+      ]
+    ],
+    "draft": "A:y:75,C:y:105,D:z:96,E:z:104,F:x:72,G:z:18,H:x:21,I:z:90,J:y:63"
+  },
+  "ci-publish": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "policy.py",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "runs.csv",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ]
+    ],
+    "draft": "u06,u09,u12"
+  },
+  "review-signatures": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "policy.py",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "runs.csv",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "revoked.json",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ]
+    ],
+    "draft": "u01,u02,u06,u10"
+  },
+  "release-stages": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "policy.py",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "runs.csv",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ]
+    ],
+    "draft": "u02,u12"
+  },
+  "regional-audit": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "policy.py",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "runs.csv",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "versions.json",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ]
+    ],
+    "draft": "u01:eu,u03:eu,u07:us,u09:us,u11:eu+us"
+  },
+  "option-precedence": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "defaults.json",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "options.py",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "patches.csv",
+          "start_line": 1,
+          "end_line": 50
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "patches.csv",
+          "start_line": 51,
+          "end_line": 119
+        }
+      ]
+    ],
+    "draft": "A:x,B:x,D:-,E:z,F:x,G:y,I:z,L:x"
+  },
+  "config-rebase": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "options.py",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "patches.csv",
+          "start_line": 1,
+          "end_line": 119
+        }
+      ]
+    ],
+    "draft": "A:x,B:y,C:y,H:z,M:x,N:x"
+  },
+  "build-sample": {
+    "calls": [
+      [
+        "rg_search",
+        {
+          "path": "build.log",
+          "pattern": "err",
+          "max_results": 6
+        }
+      ]
+    ],
+    "draft": "001:api:fetch,002:api:push,003:bot:fetch,007:web:fetch"
+  },
+  "sync-sample": {
+    "calls": [
+      [
+        "rg_search",
+        {
+          "path": "sync.log",
+          "pattern": "err",
+          "max_results": 6
+        }
+      ]
+    ],
+    "draft": "004:web:fetch,005:web:fetch,006:bot:push,007:web:push"
+  }
+}

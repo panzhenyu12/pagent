@@ -1,0 +1,15 @@
+{
+  "id": "release-stages",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Verify the release decision for every unit by applying rollout in policy.py. Use runs.csv rows in column order (seq and build are integers), versions.json and revoked.json as the three arguments. Return the ordered elements of the function result. Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/release-stages",
+  "fixture_hash": "06a13afed2ad66628305079700915f2970e9f43dea13d0db73af14b3956332d0",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*u02,u05,u12\\s*$"
+    ]
+  }
+}

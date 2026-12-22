@@ -1,0 +1,15 @@
+{
+  "id": "option-precedence",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Compute every final setting with resolve in options.py. Use defaults.json as settings and patches.csv as patches (integer seq, remaining fields are strings). Return the sorted result. Output a single comma-separated line, no spaces or explanations.",
+  "fixture_dir": "../fixtures/option-precedence",
+  "fixture_hash": "27c1ad5d90e5c748c84138fe4b9ab0bd72c0ed38d830e22e244a719d501d58d8",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*A:x,B:x,D:\\-,E:z,F:x,G:y,I:z,L:x\\s*$"
+    ]
+  }
+}
