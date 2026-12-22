@@ -212,17 +212,29 @@ type Pipeline interface {
 
 ---
 
-## 6. 分阶段实施路线图（M0 → M1 → M2 → M3a → M3b → M4）
+## 6. 分阶段实施路线图（M0 → M1 → M2 → M3a → M3b → M3c → M4 → M5）
 
 | 里程碑 | 核心产出 | 验收门槛 |
 | --- | --- | --- |
 | **M0（已完成）** | **L1 版本化 Harness 外置 + `/learn` 与 `read_skill`**：`harness/{system_prompt.md,config.json,embed.go}`、`internal/harness/`、`internal/learn/`、`internal/tool/read_skill.go`、`cmd/cli` `-harness`/`-learn-dir` 与 `/learn` 确认卡片 | `go test -race ./...` 全绿；禁 CWD 自动探测；未知字段与非法配置 Fail-Closed；个人 Skill 物理隔离在 `~/.config/pagent/skills/` |
 | **M1a（1 天）** | **Trace 旁路 Schema + Runner 引擎**：<br>• `provider.TurnRequest` 补可选 `Temperature *float64`、`ArtifactStore` 补 `KeepOnClose`<br>• 旁路 `origin` / `origin_subtype` 事件信封（不改动 `provider.Message` wire 结构）<br>• `internal/rsi/{task,trace,runner,grader,evaluate,calibrate}.go` + `cmd/rsi {eval,smoke,baseline,calibrate}` | 完整落盘第 5 节 8 类 Trace 字段；`rsi smoke --assert-fixture-unchanged` 与 within-task bootstrap 标定单测全绿 |
-| **M1b（1–1.5 天）** | **真实 Trace 聚类 + 失败模式任务集与基线标定**：<br>• 对真实历史会话聚类出 Top 3 失败模式<br>• 编写 `eval/tasks/`（**6–8 Train × `k=3`**）+ `eval/heldout/`（**5–6 Hold-out × `k=3`**，含 2–3 条无工具纯推理哨兵）+ 独立 fixtures + 确定性 grader | 用 `deepseek-flash` 并发跑通 `baseline` 与 `calibrate`；固定模型和思考档位，重复测量基线波动，目标通过率为 **25%–75%**。[DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/) 下 temperature 不生效 |
+| **M1b（1–1.5 天）** | **真实 Trace 聚类 + 失败模式任务集与基线标定**：<br>• 对真实历史会话聚类出 Top 3 失败模式<br>• 编写 `eval/tasks/`（**6–8 Train × `k=3`**）+ `eval/heldout/`（**5–6 Hold-out × `k=3`**，含 2–3 条无工具纯推理哨兵）+ 独立 fixtures + 确定性 grader | 用配置中的策略模型并发跑通 `baseline` 与 `calibrate`；固定模型和思考档位，重复测量基线波动，目标通过率为 **25%–75%** |
 | **M2（1 天）** | **L2 最小钩子内核 + Go AST 守卫**：<br>• `internal/harness/hooks/{contract.go,pipeline.go}`（4 钩子 + `ToolRegistrar` + `NoopPipeline`）<br>• `internal/harness/substrate/read_skill.go`（只读技能披露，经 `path_guard`）<br>• `internal/harness/gatetests/`（外置不可写门控测试：panic/1s 超时/并发 `-race`/bounce 上限/Prefix Cache 不变性）<br>• `internal/rsi/lint.go`（`go/ast` 白名单与禁 `var`/`init`/`go`）+ 内核护栏 `min` 钳制<br>• *（`memory.go` 与 `subcall.go` 明确延后至 M3 稳定后）* | 默认 `NoopPipeline` 行为零回归；`rsi lint` 单测覆盖全部 7 条红线；`gatetests` 在 `-race` 下全绿 |
 | [**M3a 实现与验证**](M3a.md) | **RRSI + SIM + Soft-HURT 纯函数内核**，含 `internal/rsi/{gitops,components,schedule,history,sim,selection}.go`、`cmd/rsi {status,readjudicate,reevaluate}` 和每 3 轮 incumbent 重测节奏 | 100% 无网络确定性单测覆盖（退火预算、diff 重打标、小样本 $\delta$/$\beta'_1$/`WeightedUnits`/Soft-HURT、Worktree 快进与树哈希校验） |
-| **M3b（1.5 天）** | **LLM 驱动演化环路**：`internal/rsi/{digester,analyst,propose,critic,loop}.go` + `eval/prompts/{SKILL.md,PATTERNS.md}` + `cmd/rsi {run,heldout}` | 端到端跑通 3–5 轮真实 L1+L2 演化（DeepSeek Policy + Claude/GPT 导师），至少稳定产出 1 个通过 Critic + `rsi lint` + `gatetests` + Selection 且 Hold-out 不退化的候选 |
-| **M4（1 天）** | **SIM 跨模型重验 + 后训练数据导出原型**：<br>• `cmd/rsi revalidate --policy claude:claude-sonnet-5-5`<br>• `cmd/rsi export --format sft\|dpo`（自动按 `origin` 去脚手架、按 `StoppedByGuard/validity` 过滤、输出 Assistant-only 标准 JSONL） | 完成 DeepSeek → Claude 跨模型重验剪枝；导出的 SFT/DPO JSONL 可直接送入 Colab L4 7B/8B（及未来 Qwen4-35B）后训练管线 |
+| **M3b** | 分析、提案、Critic、隔离评测和筛选。第 8–10 轮验证单条经验、选择性调用和组合 | 候选反复测量仍有收益，且通过静态检查、门控测试、筛选和独立留出审计 |
+| **M3c** | 经验管理与持续学习。记录来源、适用条件、反例、验证记录、版本和状态 | 从真实失败和成功恢复中提炼草稿，经验证和确认后启用。可合并、停用、回滚和追溯 |
+| **M4** | SIM 跨配置重验及 SFT、DPO 样本导出 | 切换配置后重新消融，保留既有证据。按来源排除脚手架、泄漏、异常和未验证答案。完成小规模数据验收 |
+| **M5** | 专属模型训练和持续演化 | 在独立留出任务上相对基座验证收益，检查通用能力回退，并重新验证已有经验 |
+
+### 从第 8 轮开始
+
+1. 先重查本地真实会话。分开记录工具失败、用户纠正、最终失败和已验证的恢复。真实内容仅供本地分析，开发评测使用独立编写的代码、测试和答案。
+2. **R8 单条经验与自我纠错**。将候选压缩为一条可执行的检查。分别比较不复核、通用复核和一条针对性复核。保存同一首稿的判分，复核不得访问评分器、标准答案或其他组结果。分别报告错转对、对转错、维持正确、未修复、额外 Token 和每次通过的成本。首稿与复核在一次任务内完成，限制复核次数，避免反复改写。
+3. **R9 条件选择**。只用当前可见任务与执行证据决定是否加载经验。对比固定加载和按需加载，单列未命中和误触发的影响。不得用任务编号、答案或模型名路由。
+4. **R10 组合与淘汰**。比较单条与组合的增量收益，对冲突、冗余或反复引入回退的经验降级或停用。验证通过后再进入 M3c 的日常使用流程。
+
+策略、思考档位、导师与预算来自配置。模型与调用参数只进入评测记录。经验描述方法、适用边界与证据，可在更换环境后重新验证。诊断题始终与训练、晋级审计隔离。
+
 
 ---
 
