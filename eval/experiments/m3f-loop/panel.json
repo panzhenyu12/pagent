@@ -1,0 +1,7 @@
+{
+  "revision": "4257f44b0ff1181dedaedee6a447e133219fcebf",
+  "image": "python@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc",
+  "token_limit": 50000,
+  "notes": 4,
+  "request_limit": 24
+}

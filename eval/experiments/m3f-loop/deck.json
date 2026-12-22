@@ -1,0 +1,18 @@
+{
+  "train": [
+    "find_in_sorted",
+    "quicksort",
+    "pascal",
+    "max_sublist_sum",
+    "mergesort",
+    "lcs_length",
+    "kth",
+    "knapsack"
+  ],
+  "audit": [
+    "find_first_in_sorted",
+    "next_permutation",
+    "lis",
+    "next_palindrome"
+  ]
+}
