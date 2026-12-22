@@ -1,0 +1,28 @@
+{
+  "id": "deploy-audit",
+  "prompt": "复核 service.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 cluster+service 的最大 seq，再列出全部 health=offline 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/deploy-audit",
+  "fixture_hash": "0aa8a3025ed3ea6faa58963e873098d17e5752e6520f940c47e002f99d6e5f4c",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b481\\b",
+      "\\b621\\b",
+      "\\b665\\b",
+      "\\b761\\b",
+      "\\b840\\b",
+      "\\b864\\b",
+      "\\b883\\b",
+      "\\b895\\b",
+      "\\b925\\b",
+      "\\b929\\b",
+      "\\b936\\b",
+      "\\b943\\b",
+      "\\b971\\b",
+      "\\b975\\b"
+    ]
+  }
+}

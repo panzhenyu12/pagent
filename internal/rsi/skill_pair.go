@@ -119,9 +119,13 @@ func (r *PairResult) checkExposure(row TrialResult, arm pairArm, task TaskSpec) 
 			if r.ToolsSHA256 == "" {
 				r.ToolsSHA256 = s.ToolsSHA256
 			}
+			expected := []string{"rg_search", "read_file", "read_artifact"}
+			if task.ToolFree {
+				expected = nil
+			}
 			if e.HarnessFingerprint != arm.Fingerprint || s.SystemSHA256 != arm.SystemSHA256 ||
 				s.ToolsSHA256 == "" || s.ToolsSHA256 != r.ToolsSHA256 || s.WebSearch ||
-				!slices.Equal(s.Tools, []string{"rg_search", "read_file", "read_artifact"}) {
+				!slices.Equal(s.Tools, expected) {
 				return fmt.Errorf("system or tools drifted in %s", row.TaskID)
 			}
 		}

@@ -1,0 +1,29 @@
+{
+  "id": "delivery-status",
+  "prompt": "复核 channel.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 node+channel 的最大 seq，再列出全部 state=stalled 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/delivery-status",
+  "fixture_hash": "35249ef90bcf4647cfb1c8ff62fada53b64a240f2a3a1276d0316d23b333d51c",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b431\\b",
+      "\\b605\\b",
+      "\\b633\\b",
+      "\\b668\\b",
+      "\\b682\\b",
+      "\\b683\\b",
+      "\\b774\\b",
+      "\\b857\\b",
+      "\\b865\\b",
+      "\\b884\\b",
+      "\\b902\\b",
+      "\\b949\\b",
+      "\\b954\\b",
+      "\\b989\\b",
+      "\\b992\\b"
+    ]
+  }
+}

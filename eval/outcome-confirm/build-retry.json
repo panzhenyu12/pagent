@@ -1,0 +1,29 @@
+{
+  "id": "build-retry",
+  "prompt": "复核 project.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 platform+project 的最大 seq，再列出全部 status=blocked 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/build-retry",
+  "fixture_hash": "b9bd4cee1fdb9b27d9c8f1804836738e1d71002b7e9b680f072b5173cf01471a",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b642\\b",
+      "\\b752\\b",
+      "\\b798\\b",
+      "\\b829\\b",
+      "\\b844\\b",
+      "\\b856\\b",
+      "\\b869\\b",
+      "\\b904\\b",
+      "\\b949\\b",
+      "\\b953\\b",
+      "\\b954\\b",
+      "\\b957\\b",
+      "\\b965\\b",
+      "\\b975\\b",
+      "\\b999\\b"
+    ]
+  }
+}

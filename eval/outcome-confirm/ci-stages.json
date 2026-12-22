@@ -1,0 +1,29 @@
+{
+  "id": "ci-stages",
+  "prompt": "Audit unresolved retries in pipeline.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per pipeline+job. Then list all seq where result=failed. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/ci-stages",
+  "fixture_hash": "7a06a3ece7a4a407e5995e8fd4a19972c268075ad04a690614e7369da3ae15da",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b495\\b",
+      "\\b629\\b",
+      "\\b636\\b",
+      "\\b684\\b",
+      "\\b686\\b",
+      "\\b750\\b",
+      "\\b841\\b",
+      "\\b859\\b",
+      "\\b867\\b",
+      "\\b915\\b",
+      "\\b941\\b",
+      "\\b954\\b",
+      "\\b973\\b",
+      "\\b986\\b",
+      "\\b987\\b"
+    ]
+  }
+}

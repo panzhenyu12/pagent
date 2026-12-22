@@ -1,0 +1,28 @@
+{
+  "id": "test-variants",
+  "prompt": "Audit unresolved retries in suite.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per suite+variant. Then list all seq where outcome=error. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/test-variants",
+  "fixture_hash": "bbc25259ea7a9d9037f44a889de2a14d6f121e3a643ef81a0dd9eaab3828eada",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b292\\b",
+      "\\b448\\b",
+      "\\b665\\b",
+      "\\b897\\b",
+      "\\b898\\b",
+      "\\b900\\b",
+      "\\b913\\b",
+      "\\b935\\b",
+      "\\b951\\b",
+      "\\b961\\b",
+      "\\b963\\b",
+      "\\b978\\b",
+      "\\b991\\b",
+      "\\b999\\b"
+    ]
+  }
+}

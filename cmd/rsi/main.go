@@ -33,6 +33,39 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 		return fmt.Errorf("missing subcommand")
 	}
 	switch args[0] {
+	case "confirm-review":
+		fs := flag.NewFlagSet("confirm-review", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		config := fs.String("config", "rsi.json", "experiment profile")
+		name := fs.String("name", "", "frozen review run under runs/confirm-review")
+		rules := fs.String("rules", "", "frozen generic, prior and located rules")
+		train := fs.String("train", "", "fresh non-diagnostic outcome suite")
+		audit := fs.String("audit", "", "independent outcome holdout in addition to the configured holdout")
+		verify := fs.Bool("verify-only", false, "verify the saved run offline")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 {
+			return fmt.Errorf("expected named options")
+		}
+		var opt rsi.EvolutionOptions
+		if !*verify {
+			var err error
+			opt, err = rsi.LoadOptions(*config)
+			if err != nil {
+				return err
+			}
+			if err = resolveExecution(&opt); err != nil {
+				return err
+			}
+		} else if *rules != "" || *train != "" || *audit != "" {
+			return fmt.Errorf("verify uses the frozen plan")
+		}
+		result, err := rsi.ConfirmReview(ctx, opt, *name, *rules, *train, *audit, *verify, stderr)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(result)
 	case "confirm":
 		fs := flag.NewFlagSet("confirm", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -118,7 +151,7 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: rsi <run|confirm|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
 	fmt.Fprintln(w, "  confirm     Retest a frozen prompt twice and audit eligible blocks (uses model)")
 	fmt.Fprintln(w, "  experience  Local journal: observe, draft, export, verify, enable, disable, rollback, show")
 	fmt.Fprintln(w, "  self-review Compare single-rule checks on identical drafts (uses model)")

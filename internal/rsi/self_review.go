@@ -438,6 +438,10 @@ func RunSelfReview(ctx context.Context, o EvolutionOptions, ruleFile string, spl
 }
 
 func reviewBatch(ctx context.Context, p protocol, cfg RunConfig, out, stage string, remaining float64, log io.Writer) ([]TrialResult, error) {
+	return reviewBatchForSplit(ctx, p, cfg, out, stage, remaining, log, true)
+}
+
+func reviewBatchForSplit(ctx context.Context, p protocol, cfg RunConfig, out, stage string, remaining float64, log io.Writer, diagnostic bool) ([]TrialResult, error) {
 	cfg.OutDir = filepath.Join(out, stage)
 	path := filepath.Join(cfg.OutDir, "trials.jsonl")
 	_, existing := os.Lstat(path)
@@ -467,7 +471,7 @@ func reviewBatch(ctx context.Context, p protocol, cfg RunConfig, out, stage stri
 			return nil, err
 		}
 	}
-	rows, _, err := auditBatch(ctx, cfg.OutDir, cfg.HarnessCommit, cfg.Harness.Fingerprint, cfg.Tasks, 1, true, p)
+	rows, _, err := auditBatch(ctx, cfg.OutDir, cfg.HarnessCommit, cfg.Harness.Fingerprint, cfg.Tasks, 1, diagnostic, p)
 	if err != nil || existing != nil || strings.HasSuffix(stage, "-prefix") {
 		return rows, err
 	}
@@ -493,7 +497,7 @@ func reviewBatch(ctx context.Context, p protocol, cfg RunConfig, out, stage stri
 	}
 	if len(missing) > 0 {
 		cfg.Tasks = missing
-		fixed, e := reviewBatch(ctx, p, cfg, out, stage+"-prefix", remaining, log)
+		fixed, e := reviewBatchForSplit(ctx, p, cfg, out, stage+"-prefix", remaining, log, diagnostic)
 		if e != nil {
 			return nil, e
 		}

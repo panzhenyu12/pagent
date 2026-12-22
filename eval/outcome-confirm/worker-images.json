@@ -1,0 +1,29 @@
+{
+  "id": "worker-images",
+  "prompt": "Audit unresolved retries in worker.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per worker+image. Then list all seq where state=missing. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/worker-images",
+  "fixture_hash": "038a7be56f42618c9de50ee343f897767b16425f23a319ebc9a0f42e5293eb59",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b533\\b",
+      "\\b543\\b",
+      "\\b653\\b",
+      "\\b718\\b",
+      "\\b738\\b",
+      "\\b820\\b",
+      "\\b847\\b",
+      "\\b854\\b",
+      "\\b856\\b",
+      "\\b868\\b",
+      "\\b876\\b",
+      "\\b906\\b",
+      "\\b913\\b",
+      "\\b960\\b",
+      "\\b989\\b"
+    ]
+  }
+}

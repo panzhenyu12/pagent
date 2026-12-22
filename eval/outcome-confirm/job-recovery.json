@@ -1,0 +1,28 @@
+{
+  "id": "job-recovery",
+  "prompt": "复核 job.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 executor+job 的最大 seq，再列出全部 result=failed 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/job-recovery",
+  "fixture_hash": "1dbcf9f2a43f75fb499b155f21e5a9e4e5c69edda7d2531ab24867bbfaba70c6",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b537\\b",
+      "\\b621\\b",
+      "\\b675\\b",
+      "\\b748\\b",
+      "\\b776\\b",
+      "\\b807\\b",
+      "\\b831\\b",
+      "\\b859\\b",
+      "\\b872\\b",
+      "\\b909\\b",
+      "\\b944\\b",
+      "\\b947\\b",
+      "\\b970\\b",
+      "\\b997\\b"
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "sealed-outcomes-1",
+  "prompt": "Batch 1. Audit unresolved retries in unit.csv (unordered, integer seq). Exclude kind=preview before grouping. Take the latest seq per unit+site. Then list all seq where verdict=negative. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/sealed-outcomes-1",
+  "fixture_hash": "a97d564fdbd036b61b1374c2fc6147776afd1cd78c66e7a10f347519baf98cf2",
+  "read_only": true,
+  "timeout_sec": 240,
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){20}\\s*$",
+      "\\b489\\b",
+      "\\b575\\b",
+      "\\b668\\b",
+      "\\b675\\b",
+      "\\b772\\b",
+      "\\b778\\b",
+      "\\b813\\b",
+      "\\b821\\b",
+      "\\b832\\b",
+      "\\b843\\b",
+      "\\b859\\b",
+      "\\b882\\b",
+      "\\b940\\b",
+      "\\b944\\b",
+      "\\b950\\b",
+      "\\b960\\b",
+      "\\b972\\b",
+      "\\b973\\b",
+      "\\b979\\b",
+      "\\b988\\b",
+      "\\b993\\b"
+    ]
+  },
+  "diagnostic": true
+}
