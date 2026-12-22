@@ -1,0 +1,69 @@
+{
+  "fields": {
+    "status": "retire",
+    "reasons": [
+      "controlled_regression",
+      "cost_limit",
+      "no_gain"
+    ],
+    "covered_by": []
+  },
+  "state": {
+    "status": "retire",
+    "reasons": [
+      "cost_limit",
+      "no_gain"
+    ],
+    "covered_by": []
+  },
+  "evidence": {
+    "status": "retire",
+    "reasons": [
+      "cost_limit",
+      "no_gain"
+    ],
+    "covered_by": []
+  },
+  "fields-state": {
+    "status": "retire",
+    "reasons": [
+      "cost_limit"
+    ],
+    "covered_by": []
+  },
+  "fields-evidence": {
+    "status": "retire",
+    "reasons": [
+      "redundant",
+      "cost_limit",
+      "no_gain"
+    ],
+    "covered_by": [
+      "evidence"
+    ]
+  },
+  "state-evidence": {
+    "status": "retire",
+    "reasons": [
+      "controlled_regression",
+      "redundant",
+      "cost_limit",
+      "no_gain"
+    ],
+    "covered_by": [
+      "state"
+    ]
+  },
+  "fields-state-evidence": {
+    "status": "retire",
+    "reasons": [
+      "controlled_regression",
+      "redundant",
+      "cost_limit",
+      "no_gain"
+    ],
+    "covered_by": [
+      "state"
+    ]
+  }
+}

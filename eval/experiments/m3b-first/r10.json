@@ -1,0 +1,1021 @@
+{
+  "natural": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "3e1c2a8f980a75cd7bb27225c00ddf1d673989c8",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 3,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "name": "fields",
+          "rule": "Trace one row from header to arguments, state key, value and output positions. Check each output column's source domain and re-key misplaced entries."
+        },
+        {
+          "name": "state",
+          "rule": "Replay each key in event order. Apply version, revocation and skip rules where the code does. Verify each decisive transition and check for missing or extra keys."
+        },
+        {
+          "name": "evidence",
+          "rule": "Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results."
+        },
+        {
+          "name": "fields-state",
+          "rule": "Trace one row from header to arguments, state key, value and output positions. Check each output column's source domain and re-key misplaced entries. Replay each key in event order. Apply version, revocation and skip rules where the code does. Verify each decisive transition and check for missing or extra keys.",
+          "combine": [
+            "fields",
+            "state"
+          ]
+        },
+        {
+          "name": "fields-evidence",
+          "rule": "Trace one row from header to arguments, state key, value and output positions. Check each output column's source domain and re-key misplaced entries. Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results.",
+          "combine": [
+            "fields",
+            "evidence"
+          ]
+        },
+        {
+          "name": "state-evidence",
+          "rule": "Replay each key in event order. Apply version, revocation and skip rules where the code does. Verify each decisive transition and check for missing or extra keys. Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results.",
+          "combine": [
+            "state",
+            "evidence"
+          ]
+        },
+        {
+          "name": "fields-state-evidence",
+          "rule": "Trace one row from header to arguments, state key, value and output positions. Check each output column's source domain and re-key misplaced entries. Replay each key in event order. Apply version, revocation and skip rules where the code does. Verify each decisive transition and check for missing or extra keys. Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results.",
+          "combine": [
+            "fields",
+            "state",
+            "evidence"
+          ]
+        }
+      ],
+      "splits": {
+        "dev-combine": [
+          "cross-build",
+          "pending-queue",
+          "slot-assignment",
+          "stream-members"
+        ],
+        "dev-combine-transfer": [
+          "handle-table",
+          "heartbeat-gap",
+          "service-fallback",
+          "suite-reset"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "cross-build": "f890c3e9e2ce5ec7b4b0dfafcbf9d22a72308671648c5ecdc7a1112de346aab2",
+        "handle-table": "9459faf74968bd7db367f96c5e980fddf4953090054c628b4670693b1ad24dcf",
+        "heartbeat-gap": "384bd014bc053ffcba6f890cd27c1ee575d8a29205c46845ac73cc6de78037a6",
+        "pending-queue": "384d7b7726c3b9ab6311e52c964ba9adff25b6fb870a0366a12c6dd5b8e9cc6d",
+        "service-fallback": "9219cb18511a1bd17e2d956d2dc522da88baaecdcb8e31dc07da512ccd81244d",
+        "slot-assignment": "14190f6b918e1768f87611530b5f4950df2a8ec5eafe0dae6bd956e75a01c4bb",
+        "stream-members": "17feed08b4ba532285669a08e030429532e6aed4efe3ec1b03ee1e4fb7741a6e",
+        "suite-reset": "94992d69a628e8c496b91a37c80eccdce22bd859fc949857ab6005facbeb82a0"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "draft": {
+        "usage": {
+          "uncached_input": 54077,
+          "cache_read": 99328,
+          "cache_write": 0,
+          "output": 120172,
+          "reasoning": 114789
+        },
+        "tokens": 273577,
+        "units": 554630.6
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 184146,
+          "cache_read": 2466300,
+          "cache_write": 0,
+          "output": 549342,
+          "reasoning": 520057
+        },
+        "tokens": 3199788,
+        "units": 2874774
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "evidence": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 273577,
+          "tokens_after": 670005,
+          "units_before": 554630.6,
+          "units_after": 835120.0000000001
+        },
+        "fields": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 273577,
+          "tokens_after": 571345,
+          "units_before": 554630.6,
+          "units_after": 810567.2000000001
+        },
+        "fields-evidence": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 273577,
+          "tokens_after": 726953,
+          "units_before": 554630.6,
+          "units_after": 897142.0000000001
+        },
+        "fields-state": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 24,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 273577,
+          "tokens_after": 540657,
+          "units_before": 554630.6,
+          "units_after": 829182.6
+        },
+        "fields-state-evidence": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 273577,
+          "tokens_after": 798322,
+          "units_before": 554630.6,
+          "units_after": 943217.8
+        },
+        "generic": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 273577,
+          "tokens_after": 527534,
+          "units_before": 554630.6,
+          "units_after": 720234.8
+        },
+        "state": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 273577,
+          "tokens_after": 595642,
+          "units_before": 554630.6,
+          "units_after": 818685.6
+        },
+        "state-evidence": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 273577,
+          "tokens_after": 684369,
+          "units_before": 554630.6,
+          "units_after": 903038.2000000001
+        }
+      },
+      "from_generic": {
+        "evidence": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 527534,
+          "tokens_after": 670005,
+          "units_before": 720234.8,
+          "units_after": 835120.0000000001
+        },
+        "fields": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 527534,
+          "tokens_after": 571345,
+          "units_before": 720234.8,
+          "units_after": 810567.2000000001
+        },
+        "fields-evidence": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 527534,
+          "tokens_after": 726953,
+          "units_before": 720234.8,
+          "units_after": 897142.0000000001
+        },
+        "fields-state": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 24,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 527534,
+          "tokens_after": 540657,
+          "units_before": 720234.8,
+          "units_after": 829182.6
+        },
+        "fields-state-evidence": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 527534,
+          "tokens_after": 798322,
+          "units_before": 720234.8,
+          "units_after": 943217.8
+        },
+        "state": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 527534,
+          "tokens_after": 595642,
+          "units_before": 720234.8,
+          "units_after": 818685.6
+        },
+        "state-evidence": {
+          "pairs": 24,
+          "passed_before": 23,
+          "passed_after": 23,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 527534,
+          "tokens_after": 684369,
+          "units_before": 720234.8,
+          "units_after": 903038.2000000001
+        }
+      }
+    },
+    "rows": {
+      "cross-build": [
+        {
+          "draft": [1, 4, 2370, 5248, 0, 4811, 4502],
+          "generic": [1, 6, 3966, 20480, 0, 5623, 5111],
+          "fields": [1, 6, 3828, 20864, 0, 7486, 6974],
+          "state": [1, 5, 2532, 12800, 0, 7170, 6794],
+          "evidence": [1, 6, 3930, 20608, 0, 6810, 6332],
+          "fields-state": [1, 5, 2561, 12800, 0, 6779, 6403],
+          "fields-evidence": [1, 6, 3385, 21888, 0, 6515, 5958],
+          "state-evidence": [1, 6, 3422, 20736, 0, 8562, 8054],
+          "fields-state-evidence": [1, 6, 3514, 20608, 0, 6490, 5982]
+        },
+        {
+          "draft": [1, 3, 2335, 2816, 0, 4620, 4384],
+          "fields": [1, 4, 2582, 10112, 0, 7166, 6863],
+          "state": [1, 4, 2585, 10112, 0, 6799, 6496],
+          "evidence": [1, 4, 2578, 10112, 0, 7105, 6802],
+          "fields-state": [1, 5, 3886, 18176, 0, 7485, 7050],
+          "fields-evidence": [1, 4, 2479, 10240, 0, 7014, 6711],
+          "state-evidence": [1, 5, 3953, 17920, 0, 6771, 6336],
+          "fields-state-evidence": [1, 4, 2511, 10240, 0, 6167, 5864],
+          "generic": [1, 4, 2553, 10112, 0, 5072, 4769]
+        },
+        {
+          "draft": [1, 3, 1988, 3968, 0, 5195, 4943],
+          "state": [1, 4, 2202, 11648, 0, 5576, 5257],
+          "evidence": [1, 4, 2195, 11648, 0, 6446, 6127],
+          "fields-state": [1, 4, 2231, 11648, 0, 6284, 5965],
+          "fields-evidence": [1, 5, 3092, 20096, 0, 9122, 8667],
+          "state-evidence": [1, 5, 3243, 19712, 0, 7556, 7076],
+          "fields-state-evidence": [1, 5, 3178, 19968, 0, 6492, 5910],
+          "generic": [1, 4, 2170, 11648, 0, 5971, 5652],
+          "fields": [1, 4, 2199, 11648, 0, 5866, 5547]
+        }
+      ],
+      "pending-queue": [
+        {
+          "draft": [1, 3, 2591, 3712, 0, 5531, 5127],
+          "evidence": [1, 5, 3658, 21632, 0, 7251, 6574],
+          "fields-state": [1, 4, 2837, 12288, 0, 6163, 5730],
+          "fields-evidence": [1, 5, 4411, 21632, 0, 9616, 8977],
+          "state-evidence": [1, 7, 4349, 44160, 0, 7975, 7097],
+          "fields-state-evidence": [1, 4, 2734, 12416, 0, 10441, 10008],
+          "generic": [1, 4, 2776, 12288, 0, 6501, 6068],
+          "fields": [1, 4, 2805, 12288, 0, 8842, 8409],
+          "state": [1, 4, 2808, 12288, 0, 7695, 7262]
+        },
+        {
+          "draft": [1, 3, 2167, 3584, 0, 5597, 5367],
+          "fields-state": [1, 4, 2352, 11904, 0, 5993, 5734],
+          "fields-evidence": [1, 4, 2345, 11904, 0, 10006, 9747],
+          "state-evidence": [1, 5, 3718, 20608, 0, 8427, 8036],
+          "fields-state-evidence": [1, 4, 2377, 11904, 0, 11098, 10839],
+          "generic": [1, 4, 2419, 11776, 0, 6433, 6174],
+          "fields": [1, 4, 2320, 11904, 0, 6461, 6202],
+          "state": [1, 4, 2323, 11904, 0, 9320, 9061],
+          "evidence": [1, 4, 2316, 11904, 0, 7978, 7719]
+        },
+        {
+          "draft": [1, 3, 2133, 3200, 0, 6312, 6087],
+          "fields-evidence": [1, 6, 4439, 33664, 0, 9885, 9316],
+          "state-evidence": [1, 4, 2313, 12160, 0, 9716, 9462],
+          "fields-state-evidence": [1, 6, 3060, 38784, 0, 11145, 10581],
+          "generic": [1, 4, 2384, 12032, 0, 7320, 7066],
+          "fields": [1, 4, 2285, 12160, 0, 8693, 8439],
+          "state": [1, 4, 2288, 12160, 0, 8804, 8550],
+          "evidence": [1, 5, 4528, 21632, 0, 8799, 8337],
+          "fields-state": [1, 4, 2317, 12160, 0, 12998, 12744]
+        }
+      ],
+      "slot-assignment": [
+        {
+          "draft": [1, 3, 2023, 3968, 0, 6303, 6129],
+          "fields-evidence": [1, 4, 2160, 12928, 0, 8125, 7902],
+          "state-evidence": [1, 5, 3816, 22528, 0, 7795, 7309],
+          "fields-state-evidence": [1, 5, 3863, 22784, 0, 7145, 6596],
+          "generic": [1, 4, 2234, 12800, 0, 6585, 6362],
+          "fields": [1, 4, 2263, 12800, 0, 6998, 6775],
+          "state": [1, 4, 2266, 12800, 0, 7362, 7139],
+          "evidence": [1, 5, 3914, 22144, 0, 7370, 6884],
+          "fields-state": [1, 4, 2167, 12928, 0, 6773, 6550]
+        },
+        {
+          "draft": [1, 3, 2000, 3968, 0, 4679, 4504],
+          "state-evidence": [1, 4, 2179, 11264, 0, 7172, 6948],
+          "fields-state-evidence": [1, 6, 3945, 29184, 0, 10770, 10257],
+          "generic": [1, 4, 2250, 11136, 0, 7285, 7061],
+          "fields": [1, 4, 2151, 11264, 0, 5427, 5203],
+          "state": [1, 5, 2918, 18816, 0, 5912, 5615],
+          "evidence": [1, 5, 3169, 18944, 0, 7012, 6627],
+          "fields-state": [1, 4, 2183, 11264, 0, 8249, 8025],
+          "fields-evidence": [1, 6, 4783, 27648, 0, 5766, 5279]
+        },
+        {
+          "draft": [1, 2, 1982, 1792, 0, 3742, 3623],
+          "fields-state-evidence": [1, 4, 3782, 15104, 0, 4332, 4003],
+          "generic": [1, 3, 2214, 8064, 0, 5572, 5404],
+          "fields": [1, 3, 2116, 8191, 0, 4729, 4561],
+          "state": [1, 3, 2118, 8192, 0, 5615, 5447],
+          "evidence": [1, 4, 3919, 14720, 0, 4018, 3689],
+          "fields-state": [1, 3, 2147, 8192, 0, 4081, 3913],
+          "fields-evidence": [1, 4, 3837, 15232, 0, 4531, 4037],
+          "state-evidence": [1, 3, 2143, 8192, 0, 7650, 7482]
+        }
+      ],
+      "stream-members": [
+        {
+          "draft": [1, 4, 2063, 6144, 0, 3198, 2912],
+          "state-evidence": [1, 5, 2204, 11904, 0, 4602, 4267],
+          "fields-state-evidence": [1, 5, 2233, 11904, 0, 8602, 8267],
+          "generic": [1, 5, 2275, 11776, 0, 5439, 5104],
+          "fields": [1, 5, 2304, 11776, 0, 4841, 4506],
+          "state": [1, 5, 2307, 11776, 0, 7406, 7071],
+          "evidence": [1, 5, 2300, 11776, 0, 4912, 4577],
+          "fields-state": [1, 5, 2208, 11904, 0, 8000, 7665],
+          "fields-evidence": [1, 6, 3549, 18048, 0, 5092, 4594]
+        },
+        {
+          "draft": [1, 3, 2149, 3456, 0, 3021, 2800],
+          "fields-state-evidence": [1, 4, 2341, 9216, 0, 3846, 3576],
+          "generic": [1, 5, 4082, 15104, 0, 5171, 4740],
+          "fields": [1, 4, 2284, 9216, 0, 4924, 4654],
+          "state": [1, 5, 3142, 17280, 0, 5319, 4946],
+          "evidence": [1, 4, 2408, 9088, 0, 4591, 4321],
+          "fields-state": [1, 4, 2316, 9216, 0, 4106, 3836],
+          "fields-evidence": [1, 5, 2752, 15616, 0, 6305, 5937],
+          "state-evidence": [1, 4, 2312, 9216, 0, 3870, 3600]
+        },
+        {
+          "draft": [1, 3, 2276, 3584, 0, 5438, 5218],
+          "generic": [1, 4, 2471, 11776, 0, 5900, 5631],
+          "fields": [1, 7, 3842, 40064, 0, 7251, 6261],
+          "state": [1, 4, 2503, 11776, 0, 6318, 6049],
+          "evidence": [1, 5, 2837, 20864, 0, 6349, 5882],
+          "fields-state": [1, 4, 2532, 11776, 0, 6556, 6287],
+          "fields-evidence": [1, 5, 4146, 20608, 0, 9708, 9113],
+          "state-evidence": [1, 6, 4055, 31104, 0, 7903, 7379],
+          "fields-state-evidence": [1, 5, 2682, 20736, 0, 10740, 10402]
+        }
+      ],
+      "handle-table": [
+        {
+          "draft": [1, 3, 2407, 3712, 0, 5859, 5632],
+          "fields": [1, 4, 2559, 12544, 0, 7001, 6719],
+          "state": [1, 5, 3310, 25600, 0, 10072, 9578],
+          "evidence": [1, 5, 4242, 21632, 0, 10431, 10022],
+          "fields-state": [1, 4, 2591, 12544, 0, 8163, 7881],
+          "fields-evidence": [1, 5, 3016, 22144, 0, 6664, 6228],
+          "state-evidence": [1, 4, 2587, 12544, 0, 8694, 8412],
+          "fields-state-evidence": [1, 5, 3047, 21632, 0, 9256, 8876],
+          "generic": [1, 4, 2658, 12416, 0, 7516, 7234]
+        },
+        {
+          "draft": [1, 4, 2286, 4864, 0, 6247, 5920],
+          "state": [1, 6, 2770, 23296, 0, 8296, 7845],
+          "evidence": [1, 6, 2762, 23168, 0, 9189, 8738],
+          "fields-state": [1, 5, 2546, 13824, 0, 9675, 9293],
+          "fields-evidence": [1, 6, 2752, 23552, 0, 8126, 7663],
+          "state-evidence": [1, 6, 2717, 23296, 0, 8818, 8367],
+          "fields-state-evidence": [1, 8, 3491, 52224, 0, 10930, 9960],
+          "generic": [1, 6, 3366, 23296, 0, 6691, 6167],
+          "fields": [1, 5, 2514, 13824, 0, 7658, 7276]
+        },
+        {
+          "draft": [1, 3, 2145, 3456, 0, 3893, 3667],
+          "evidence": [1, 4, 2374, 9984, 0, 5152, 4871],
+          "fields-state": [1, 4, 2282, 10112, 0, 6908, 6627],
+          "fields-evidence": [1, 4, 2403, 9984, 0, 6072, 5791],
+          "state-evidence": [1, 5, 4022, 17280, 0, 9860, 9316],
+          "fields-state-evidence": [1, 5, 2854, 19840, 0, 6963, 6400],
+          "generic": [1, 4, 2349, 9984, 0, 4198, 3917],
+          "fields": [1, 4, 2378, 9984, 0, 7826, 7545],
+          "state": [1, 4, 2381, 9984, 0, 6114, 5833]
+        }
+      ],
+      "heartbeat-gap": [
+        {
+          "draft": [1, 3, 2183, 3840, 0, 4014, 3822],
+          "state": [1, 4, 2424, 10368, 0, 7094, 6866],
+          "evidence": [1, 5, 3309, 17280, 0, 5766, 5402],
+          "fields-state": [1, 4, 2325, 10496, 0, 5549, 5321],
+          "fields-evidence": [1, 5, 3226, 17408, 0, 7728, 7364],
+          "state-evidence": [1, 4, 2321, 10496, 0, 5663, 5435],
+          "fields-state-evidence": [1, 5, 3235, 17408, 0, 6141, 5811],
+          "generic": [1, 4, 2392, 10368, 0, 6132, 5904],
+          "fields": [1, 4, 2421, 10368, 0, 9721, 9493]
+        },
+        {
+          "draft": [1, 3, 2190, 3840, 0, 4859, 4666],
+          "evidence": [1, 5, 3369, 19072, 0, 5954, 5564],
+          "fields-state": [1, 5, 4044, 19200, 0, 5807, 5417],
+          "fields-evidence": [1, 5, 3267, 19072, 0, 7939, 7608],
+          "state-evidence": [1, 4, 2417, 11264, 0, 8656, 8427],
+          "fields-state-evidence": [1, 5, 3354, 19200, 0, 8272, 7907],
+          "generic": [1, 4, 2360, 11264, 0, 5815, 5586],
+          "fields": [1, 6, 3882, 27904, 0, 8129, 7725],
+          "state": [1, 5, 3754, 19072, 0, 6330, 5965]
+        },
+        {
+          "draft": [1, 4, 2846, 8704, 0, 5506, 5242],
+          "fields-state": [1, 5, 3006, 17536, 0, 6428, 6128],
+          "fields-evidence": [1, 6, 3331, 26624, 0, 8809, 8411],
+          "state-evidence": [1, 6, 3487, 29696, 0, 8869, 8433],
+          "fields-state-evidence": [1, 7, 3895, 36480, 0, 6449, 5876],
+          "generic": [1, 5, 3073, 17408, 0, 6489, 6189],
+          "fields": [1, 5, 3102, 17408, 0, 6736, 6436],
+          "state": [1, 6, 3808, 26621, 0, 6950, 6548],
+          "evidence": [1, 6, 3420, 26624, 0, 6888, 6388]
+        }
+      ],
+      "service-fallback": [
+        {
+          "draft": [1, 2, 2057, 1792, 0, 5918, 5782],
+          "fields-state": [1, 3, 2267, 10368, 0, 10308, 10135],
+          "fields-evidence": [1, 4, 3907, 19328, 0, 7282, 6948],
+          "state-evidence": [1, 4, 3911, 19328, 0, 8761, 8427],
+          "fields-state-evidence": [1, 4, 3932, 19328, 0, 7204, 6870],
+          "generic": [1, 3, 2206, 10368, 0, 7332, 7159],
+          "fields": [1, 3, 2235, 10368, 0, 9157, 8984],
+          "state": [1, 3, 2238, 10368, 0, 7537, 7364],
+          "evidence": [1, 5, 3970, 28416, 0, 7222, 6878]
+        },
+        {
+          "draft": [1, 2, 2056, 1792, 0, 4300, 4165],
+          "fields-evidence": [1, 4, 3947, 16128, 0, 6208, 5773],
+          "state-evidence": [1, 4, 3955, 16000, 0, 7679, 7380],
+          "fields-state-evidence": [1, 4, 3837, 16256, 0, 5482, 5149],
+          "generic": [1, 4, 3181, 16256, 0, 5529, 5078],
+          "fields": [1, 3, 2280, 8704, 0, 6402, 6230],
+          "state": [1, 4, 3981, 16128, 0, 7058, 6725],
+          "evidence": [1, 3, 2276, 8704, 0, 8097, 7925],
+          "fields-state": [1, 3, 2312, 8704, 0, 5746, 5574]
+        },
+        {
+          "draft": [1, 4, 3549, 12032, 0, 6774, 6454],
+          "state-evidence": [1, 5, 3703, 22912, 0, 9832, 9475],
+          "fields-state-evidence": [1, 6, 4734, 34304, 0, 9150, 8661],
+          "generic": [1, 5, 3774, 22784, 0, 8001, 7644],
+          "fields": [1, 5, 3803, 22784, 0, 9563, 9206],
+          "state": [1, 6, 3940, 34688, 0, 7709, 7277],
+          "evidence": [1, 6, 4826, 34048, 0, 9077, 8559],
+          "fields-state": [1, 5, 3707, 22912, 0, 9385, 9028],
+          "fields-evidence": [1, 5, 3700, 22912, 0, 10566, 10209]
+        }
+      ],
+      "suite-reset": [
+        {
+          "draft": [1, 2, 1975, 1792, 0, 2986, 2880],
+          "fields-state-evidence": [1, 3, 2171, 7424, 0, 6279, 6136],
+          "generic": [1, 3, 2213, 7296, 0, 4666, 4523],
+          "fields": [1, 3, 2114, 7424, 0, 4900, 4757],
+          "state": [1, 3, 2117, 7424, 0, 4634, 4491],
+          "evidence": [1, 3, 2110, 7424, 0, 5002, 4859],
+          "fields-state": [1, 3, 2146, 7424, 0, 5087, 4944],
+          "fields-evidence": [1, 3, 2139, 7424, 0, 6049, 5906],
+          "state-evidence": [1, 3, 2142, 7424, 0, 5702, 5559]
+        },
+        {
+          "draft": [1, 3, 2070, 4096, 0, 5822, 5614],
+          "generic": [1, 4, 2230, 12544, 0, 7136, 6891],
+          "fields": [1, 4, 2259, 12544, 0, 6456, 6211],
+          "state": [1, 4, 2262, 12544, 0, 8497, 8252],
+          "evidence": [1, 4, 2255, 12544, 0, 9781, 9536],
+          "fields-state": [1, 4, 2291, 12544, 0, 10149, 9904],
+          "fields-evidence": [1, 6, 3521, 30720, 0, 6866, 6450],
+          "state-evidence": [1, 4, 2287, 12544, 0, 7714, 7469],
+          "fields-state-evidence": [1, 6, 3483, 31744, 0, 7861, 7280]
+        },
+        {
+          "draft": [0, 3, 2236, 3968, 0, 5547, 5349],
+          "fields": [0, 4, 2399, 12288, 0, 7756, 7515],
+          "state": [0, 4, 2402, 12288, 0, 6743, 6502],
+          "evidence": [0, 5, 4019, 20992, 0, 7161, 6759],
+          "fields-state": [1, 4, 2431, 12288, 0, 10092, 9857],
+          "fields-evidence": [0, 5, 3471, 21120, 0, 6981, 6579],
+          "state-evidence": [0, 4, 2427, 12288, 0, 7863, 7622],
+          "fields-state-evidence": [0, 6, 4052, 31616, 0, 8458, 7906],
+          "generic": [0, 4, 2370, 12288, 0, 5927, 5686]
+        }
+      ]
+    },
+    "preflight_retries": 0
+  },
+  "controlled": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "3e1c2a8f980a75cd7bb27225c00ddf1d673989c8",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 1,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "probes": "710eb71a37fdc0ee0c2aafd185d49630374a33b6a53145a179897a100b9a933e",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "name": "fields",
+          "rule": "Trace one row from header to arguments, state key, value and output positions. Check each output column's source domain and re-key misplaced entries."
+        },
+        {
+          "name": "state",
+          "rule": "Replay each key in event order. Apply version, revocation and skip rules where the code does. Verify each decisive transition and check for missing or extra keys."
+        },
+        {
+          "name": "evidence",
+          "rule": "Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results."
+        },
+        {
+          "name": "fields-state",
+          "rule": "Trace one row from header to arguments, state key, value and output positions. Check each output column's source domain and re-key misplaced entries. Replay each key in event order. Apply version, revocation and skip rules where the code does. Verify each decisive transition and check for missing or extra keys.",
+          "combine": [
+            "fields",
+            "state"
+          ]
+        },
+        {
+          "name": "fields-evidence",
+          "rule": "Trace one row from header to arguments, state key, value and output positions. Check each output column's source domain and re-key misplaced entries. Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results.",
+          "combine": [
+            "fields",
+            "evidence"
+          ]
+        },
+        {
+          "name": "state-evidence",
+          "rule": "Replay each key in event order. Apply version, revocation and skip rules where the code does. Verify each decisive transition and check for missing or extra keys. Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results.",
+          "combine": [
+            "state",
+            "evidence"
+          ]
+        },
+        {
+          "name": "fields-state-evidence",
+          "rule": "Trace one row from header to arguments, state key, value and output positions. Check each output column's source domain and re-key misplaced entries. Replay each key in event order. Apply version, revocation and skip rules where the code does. Verify each decisive transition and check for missing or extra keys. Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results.",
+          "combine": [
+            "fields",
+            "state",
+            "evidence"
+          ]
+        }
+      ],
+      "splits": {
+        "dev-combine": [
+          "cross-build",
+          "pending-queue",
+          "slot-assignment",
+          "stream-members"
+        ],
+        "dev-combine-transfer": [
+          "handle-table",
+          "heartbeat-gap",
+          "service-fallback",
+          "suite-reset"
+        ],
+        "dev-route-transfer": [
+          "config-rebase",
+          "lease-recovery",
+          "regional-audit",
+          "sync-sample"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "config-rebase": "9907dbc1f643e6910e6dcb6fa311e0928262276d44c07173f88e26315011d9d6",
+        "cross-build": "f890c3e9e2ce5ec7b4b0dfafcbf9d22a72308671648c5ecdc7a1112de346aab2",
+        "handle-table": "9459faf74968bd7db367f96c5e980fddf4953090054c628b4670693b1ad24dcf",
+        "heartbeat-gap": "384bd014bc053ffcba6f890cd27c1ee575d8a29205c46845ac73cc6de78037a6",
+        "lease-recovery": "715c2037c86103a51623c228407c225117caaac962f05cf291e70041c6fac564",
+        "pending-queue": "384d7b7726c3b9ab6311e52c964ba9adff25b6fb870a0366a12c6dd5b8e9cc6d",
+        "regional-audit": "7e5d0f811738840a9a8a88b8a59903decfc6a6da70e53c603bac7643df579ccd",
+        "service-fallback": "9219cb18511a1bd17e2d956d2dc522da88baaecdcb8e31dc07da512ccd81244d",
+        "slot-assignment": "14190f6b918e1768f87611530b5f4950df2a8ec5eafe0dae6bd956e75a01c4bb",
+        "stream-members": "17feed08b4ba532285669a08e030429532e6aed4efe3ec1b03ee1e4fb7741a6e",
+        "suite-reset": "94992d69a628e8c496b91a37c80eccdce22bd859fc949857ab6005facbeb82a0",
+        "sync-sample": "e4f7d8e0d5e9ed8bfa5cdc8f081ef4946dd29486e710520d12be1f610ddf683d"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "scripted": true,
+      "draft": {
+        "usage": {
+          "uncached_input": 0,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 0
+        },
+        "tokens": 0,
+        "units": 0
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 45108,
+          "cache_read": 299515,
+          "cache_write": 0,
+          "output": 355603,
+          "reasoning": 350134
+        },
+        "tokens": 700226,
+        "units": 1527423
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "evidence": {
+          "pairs": 12,
+          "passed_before": 4,
+          "passed_after": 11,
+          "fixed": 7,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 93561,
+          "units_before": 0,
+          "units_after": 172410.19999999998
+        },
+        "fields": {
+          "pairs": 12,
+          "passed_before": 4,
+          "passed_after": 9,
+          "fixed": 5,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 69254,
+          "units_before": 0,
+          "units_after": 160847.6
+        },
+        "fields-evidence": {
+          "pairs": 12,
+          "passed_before": 4,
+          "passed_after": 10,
+          "fixed": 6,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 105289,
+          "units_before": 0,
+          "units_after": 208304.60000000003
+        },
+        "fields-state": {
+          "pairs": 12,
+          "passed_before": 4,
+          "passed_after": 10,
+          "fixed": 6,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 77832,
+          "units_before": 0,
+          "units_after": 183375.40000000002
+        },
+        "fields-state-evidence": {
+          "pairs": 12,
+          "passed_before": 4,
+          "passed_after": 10,
+          "fixed": 7,
+          "hurt": 1,
+          "tokens_before": 0,
+          "tokens_after": 105083,
+          "units_before": 0,
+          "units_after": 248302.00000000003
+        },
+        "generic": {
+          "pairs": 12,
+          "passed_before": 4,
+          "passed_after": 10,
+          "fixed": 6,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 92497,
+          "units_before": 0,
+          "units_after": 204551.4
+        },
+        "state": {
+          "pairs": 12,
+          "passed_before": 4,
+          "passed_after": 11,
+          "fixed": 7,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 73118,
+          "units_before": 0,
+          "units_after": 168202.2
+        },
+        "state-evidence": {
+          "pairs": 12,
+          "passed_before": 4,
+          "passed_after": 9,
+          "fixed": 5,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 83592,
+          "units_before": 0,
+          "units_after": 181429.6
+        }
+      },
+      "from_generic": {
+        "evidence": {
+          "pairs": 12,
+          "passed_before": 10,
+          "passed_after": 11,
+          "fixed": 2,
+          "hurt": 1,
+          "tokens_before": 92497,
+          "tokens_after": 93561,
+          "units_before": 204551.4,
+          "units_after": 172410.19999999998
+        },
+        "fields": {
+          "pairs": 12,
+          "passed_before": 10,
+          "passed_after": 9,
+          "fixed": 1,
+          "hurt": 2,
+          "tokens_before": 92497,
+          "tokens_after": 69254,
+          "units_before": 204551.4,
+          "units_after": 160847.6
+        },
+        "fields-evidence": {
+          "pairs": 12,
+          "passed_before": 10,
+          "passed_after": 10,
+          "fixed": 2,
+          "hurt": 2,
+          "tokens_before": 92497,
+          "tokens_after": 105289,
+          "units_before": 204551.4,
+          "units_after": 208304.60000000003
+        },
+        "fields-state": {
+          "pairs": 12,
+          "passed_before": 10,
+          "passed_after": 10,
+          "fixed": 2,
+          "hurt": 2,
+          "tokens_before": 92497,
+          "tokens_after": 77832,
+          "units_before": 204551.4,
+          "units_after": 183375.40000000002
+        },
+        "fields-state-evidence": {
+          "pairs": 12,
+          "passed_before": 10,
+          "passed_after": 10,
+          "fixed": 1,
+          "hurt": 1,
+          "tokens_before": 92497,
+          "tokens_after": 105083,
+          "units_before": 204551.4,
+          "units_after": 248302.00000000003
+        },
+        "state": {
+          "pairs": 12,
+          "passed_before": 10,
+          "passed_after": 11,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 92497,
+          "tokens_after": 73118,
+          "units_before": 204551.4,
+          "units_after": 168202.2
+        },
+        "state-evidence": {
+          "pairs": 12,
+          "passed_before": 10,
+          "passed_after": 9,
+          "fixed": 1,
+          "hurt": 2,
+          "tokens_before": 92497,
+          "tokens_after": 83592,
+          "units_before": 204551.4,
+          "units_after": 181429.6
+        }
+      }
+    },
+    "rows": {
+      "cross-build": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "fields": [1, 3, 1876, 896, 0, 3766, 3699],
+          "state": [1, 3, 215, 2560, 0, 5440, 5373],
+          "evidence": [1, 3, 208, 2560, 0, 3107, 3040],
+          "fields-state": [1, 3, 244, 2560, 0, 4527, 4460],
+          "fields-evidence": [1, 5, 1604, 17792, 0, 5406, 4827],
+          "state-evidence": [1, 3, 240, 2560, 0, 3564, 3497],
+          "fields-state-evidence": [1, 4, 352, 13568, 0, 8269, 8202],
+          "generic": [1, 3, 183, 2560, 0, 2970, 2903]
+        }
+      ],
+      "pending-queue": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "fields-evidence": [1, 3, 1881, 896, 0, 5573, 5544],
+          "state-evidence": [1, 3, 220, 2560, 0, 4493, 4464],
+          "fields-state-evidence": [1, 3, 249, 2560, 0, 6167, 6138],
+          "generic": [1, 3, 163, 2560, 0, 3439, 3410],
+          "fields": [1, 3, 192, 2560, 0, 4791, 4762],
+          "state": [1, 3, 195, 2560, 0, 4550, 4521],
+          "evidence": [1, 3, 188, 2560, 0, 3313, 3284],
+          "fields-state": [1, 3, 224, 2560, 0, 3440, 3411]
+        }
+      ],
+      "slot-assignment": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "generic": [0, 3, 1888, 896, 0, 2237, 2188],
+          "fields": [0, 3, 253, 2560, 0, 3847, 3798],
+          "state": [0, 3, 256, 2560, 0, 4108, 4059],
+          "evidence": [1, 3, 249, 2560, 0, 3010, 2961],
+          "fields-state": [1, 3, 157, 2688, 0, 5309, 5260],
+          "fields-evidence": [1, 3, 150, 2688, 0, 7478, 7429],
+          "state-evidence": [0, 3, 153, 2688, 0, 2508, 2459],
+          "fields-state-evidence": [0, 3, 182, 2688, 0, 3320, 3271]
+        }
+      ],
+      "stream-members": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "fields": [1, 3, 1927, 896, 0, 4298, 4249],
+          "state": [1, 3, 266, 2560, 0, 3611, 3562],
+          "evidence": [1, 3, 259, 2560, 0, 3280, 3231],
+          "fields-state": [1, 3, 167, 2688, 0, 6418, 6369],
+          "fields-evidence": [1, 3, 160, 2688, 0, 2965, 2916],
+          "state-evidence": [1, 3, 163, 2688, 0, 3865, 3816],
+          "fields-state-evidence": [1, 3, 192, 2688, 0, 5786, 5737],
+          "generic": [0, 3, 234, 2560, 0, 3578, 3535]
+        }
+      ],
+      "handle-table": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "state": [1, 3, 1928, 896, 0, 2664, 2609],
+          "evidence": [1, 3, 257, 2560, 0, 3613, 3558],
+          "fields-state": [1, 3, 293, 2560, 0, 3808, 3753],
+          "fields-evidence": [1, 3, 158, 2688, 0, 4452, 4397],
+          "state-evidence": [1, 3, 161, 2688, 0, 3134, 3079],
+          "fields-state-evidence": [0, 3, 190, 2688, 0, 3802, 3747],
+          "generic": [1, 3, 232, 2560, 0, 4395, 4340],
+          "fields": [1, 3, 134, 2687, 0, 3575, 3520]
+        }
+      ],
+      "heartbeat-gap": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 3, 1857, 896, 0, 3172, 3136],
+          "fields-state": [1, 3, 229, 2560, 0, 3313, 3277],
+          "fields-evidence": [1, 4, 722, 8320, 0, 3220, 3024],
+          "state-evidence": [0, 4, 1301, 8448, 0, 3233, 3098],
+          "fields-state-evidence": [1, 3, 254, 2560, 0, 7951, 7915],
+          "generic": [1, 3, 168, 2560, 0, 3326, 3290],
+          "fields": [0, 3, 197, 2560, 0, 2414, 2385],
+          "state": [1, 3, 200, 2560, 0, 1937, 1901]
+        }
+      ],
+      "service-fallback": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "fields-state-evidence": [1, 3, 1960, 896, 0, 3199, 3162],
+          "generic": [1, 4, 362, 13440, 0, 10677, 10640],
+          "fields": [1, 3, 239, 2560, 0, 2675, 2638],
+          "state": [1, 3, 242, 2560, 0, 3247, 3210],
+          "evidence": [1, 4, 650, 8960, 0, 4127, 3908],
+          "fields-state": [1, 3, 143, 2688, 0, 3257, 3220],
+          "fields-evidence": [1, 3, 136, 2688, 0, 4484, 4447],
+          "state-evidence": [0, 3, 139, 2688, 0, 3255, 3218]
+        }
+      ],
+      "suite-reset": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "state": [1, 3, 1896, 896, 0, 3341, 3304],
+          "evidence": [1, 4, 1393, 8832, 0, 5827, 5627],
+          "fields-state": [1, 3, 261, 2560, 0, 3328, 3291],
+          "fields-evidence": [1, 3, 254, 2560, 0, 4002, 3965],
+          "state-evidence": [1, 3, 257, 2560, 0, 5828, 5791],
+          "fields-state-evidence": [1, 3, 158, 2688, 0, 5464, 5427],
+          "generic": [1, 3, 200, 2560, 0, 5623, 5586],
+          "fields": [0, 3, 229, 2560, 0, 2164, 2133]
+        }
+      ],
+      "config-rebase": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "generic": [1, 3, 1398, 896, 0, 1995, 1976],
+          "fields": [1, 3, 147, 2176, 0, 2675, 2656],
+          "state": [1, 3, 150, 2176, 0, 1691, 1672],
+          "evidence": [1, 3, 143, 2176, 0, 3350, 3331],
+          "fields-state": [1, 3, 179, 2176, 0, 2484, 2465],
+          "fields-evidence": [1, 3, 172, 2176, 0, 2462, 2443],
+          "state-evidence": [1, 3, 175, 2176, 0, 1748, 1729],
+          "fields-state-evidence": [1, 3, 204, 2176, 0, 4286, 4267]
+        }
+      ],
+      "lease-recovery": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "fields-state": [0, 3, 1474, 896, 0, 3740, 3727],
+          "fields-evidence": [0, 3, 187, 2176, 0, 3722, 3709],
+          "state-evidence": [1, 3, 190, 2176, 0, 3443, 3399],
+          "fields-state-evidence": [1, 3, 219, 2176, 0, 5442, 5398],
+          "generic": [1, 3, 134, 2175, 0, 4913, 4869],
+          "fields": [1, 3, 162, 2176, 0, 3420, 3376],
+          "state": [1, 3, 165, 2176, 0, 4886, 4842],
+          "evidence": [0, 3, 158, 2176, 0, 2829, 2816]
+        }
+      ],
+      "regional-audit": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "state-evidence": [1, 3, 2019, 896, 0, 6812, 6783],
+          "fields-state-evidence": [1, 3, 256, 2688, 0, 4408, 4379],
+          "generic": [1, 3, 170, 2688, 0, 4381, 4352],
+          "fields": [1, 3, 199, 2688, 0, 3609, 3580],
+          "state": [1, 3, 202, 2688, 0, 3440, 3411],
+          "evidence": [1, 4, 1199, 8192, 0, 2878, 2712],
+          "fields-state": [0, 3, 231, 2688, 0, 3388, 3349],
+          "fields-evidence": [0, 3, 224, 2688, 0, 3861, 3818]
+        }
+      ],
+      "sync-sample": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 4, 1214, 2944, 0, 304, 208],
+          "fields-state": [1, 4, 299, 3968, 0, 327, 231],
+          "fields-evidence": [1, 4, 287, 3968, 0, 401, 305],
+          "state-evidence": [1, 4, 402, 3840, 0, 321, 225],
+          "fields-state-evidence": [1, 4, 434, 4224, 0, 739, 643],
+          "generic": [1, 4, 402, 3712, 0, 262, 166],
+          "fields": [1, 3, 256, 1664, 0, 226, 202],
+          "state": [1, 4, 367, 3709, 0, 220, 124]
+        }
+      ]
+    },
+    "preflight_retries": 0
+  }
+}

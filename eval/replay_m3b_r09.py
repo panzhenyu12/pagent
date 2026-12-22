@@ -3,13 +3,12 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
-import math
 import subprocess
 
 from compare_review import ROOT, cost, grade, tokens
 from replay_m3b_followup import RUNS, SNAPSHOT, read
-from replay_m3b_r07 import digest, verify_specs, verify_trial
-from replay_m3b_r08 import batch, check_review, compare, prefix, totals
+from review_audit import (batch, check_pair, check_review, compare, digest, prefix, probe_draft,
+                          totals, trace, verify_specs, verify_trial)
 
 RUN = RUNS / "stability/r09"
 SAVED = SNAPSHOT.with_name("r09.json")
@@ -39,22 +38,6 @@ def reroute(inputs, executable=None):
     if replay["rule"] != ROUTE["rule"] or len(replay["decisions"]) != len(inputs):
         raise ValueError("changed CLI rule or decision count")
     return replay["decisions"]
-
-
-def probe_draft(events, spec, probe):
-    [pos] = [i for i, e in enumerate(events) if e.get("origin") == "hook"]
-    initial = events[:pos]
-    msgs = [e["message"] for e in initial if e.get("message")]
-    steps = [e["step"] for e in initial if e.get("step")]
-    calls = msgs[1]["tool_calls"]
-    results = msgs[2]["tool_results"]
-    if (len(msgs) != 4 or len(steps) != 2 or any(tokens(s["usage"]) for s in steps)
-            or [[c["name"], c["arguments"]] for c in calls] != probe["calls"]
-            or msgs[3] != {"role": "assistant", "content": probe["draft"]}
-            or [r["call_id"] for r in results] != [c["id"] for c in calls]
-            or any(r.get("is_error") for r in results)):
-        raise ValueError("changed or billed synthetic prefix")
-    return initial, [int(grade(spec, probe["draft"])), 2, 0, 0, 0, 0, 0]
 
 
 def collect(folder, controlled=False, executable=None):
@@ -93,13 +76,6 @@ def collect(folder, controlled=False, executable=None):
                     raise ValueError("incomplete answer")
                 rows[key][-1][name] = values[:6] + values[8:]
     return dict(plan=plan, result=result, rows=rows, retries=retries, current=reroute(inputs, executable))
-
-
-def check_pair(actual, pairs, before, after):
-    expected = compare(pairs, before, after)
-    if set(expected) != set(actual) or any(not math.isclose(actual[k], v, abs_tol=1e-5)
-                                           for k, v in expected.items()):
-        raise ValueError("paired accounting mismatch")
 
 
 def pairs_for(data, keys=None):
@@ -200,7 +176,7 @@ def report(data):
 
 def historical_replay(executable=None):
     """Known regression only. Reuse R8 proof outcomes, not the new evidence prompt."""
-    from replay_m3b_r08 import RUN as previous, trace
+    from replay_m3b_r08 import RUN as previous
     old = read(SAVED.with_name("r08.json"))["natural"]
     inputs = []
     for block in range(old["plan"]["k"]):

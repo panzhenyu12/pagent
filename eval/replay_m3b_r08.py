@@ -1,66 +1,19 @@
 """Recompute shared-draft outcomes. --verify-runs additionally audits private traces."""
 import argparse
 from collections import Counter
-import json
 import math
 import re
 from hashlib import sha256
 
-from compare_rg import load_run
-from compare_review import ROOT, WEIGHTS, cost, grade, tokens
+from compare_review import ROOT, cost, grade, tokens
 from replay_m3b_followup import RUNS, SNAPSHOT, read
-from replay_m3b_r07 import digest, verify_specs, verify_trial
+from review_audit import (batch, check_review, compare, digest, prefix, totals, trace,
+                          usage, verify_specs, verify_trial)
 
 RUN = RUNS / "stability/r08"
 SAVED = SNAPSHOT.with_name("r08.json")
 RULES = read(SAVED.with_suffix("") / "rules.json")
 ARMS = ["draft", *(r["name"] for r in RULES)]
-
-
-def trace(folder, key):
-    return [json.loads(line) for line in (folder / "traces" / (key + "_t0.jsonl")).read_text().splitlines()]
-
-
-def batch(folder, specs):
-    """Accept a supplement only for local replay errors preceding a live request."""
-    repair = folder.with_name(folder.name + "-prefix")
-    extra = load_run(repair) if repair.exists() else {}
-    count = len(extra)
-    rows = {}
-    for line in (folder / "trials.jsonl").read_text().splitlines():
-        t = json.loads(line)
-        key = t["task_id"]
-        if key not in specs or key in rows or t["trial_idx"] != 0:
-            raise ValueError("unexpected task or repetition")
-        events = trace(folder, key)
-        if t["validity"] != "ok":
-            if (t["validity"] != "agent_error" or not t["error"].endswith(": draft prefix diverged")
-                    or any(e.get("origin") == "hook" for e in events)):
-                raise ValueError("failed live run")
-            t, events = extra.pop((key, 0)), trace(repair, key)
-        rows[key] = (t, events)
-    if extra or rows.keys() != specs.keys():
-        raise ValueError("unmatched repair or missing task")
-    return rows, count
-
-
-def prefix(events):
-    return [(e["message"] if "message" in e else {k: v for k, v in e["step"].items() if k != "duration_ms"})
-            for e in events if "message" in e or "step" in e]
-
-
-def check_review(events, base, note):
-    hooks = [i for i, e in enumerate(events) if e.get("origin") == "hook"]
-    if len(hooks) != 1:
-        raise ValueError("expected one review")
-    pos = hooks[0]
-    hook = events[pos]
-    if (hook.get("hook_failure") or hook.get("origin_subtype") != "before_complete"
-            or hook.get("message") != {"role": "user", "content": note}
-            or "step" in hook or "turn" in hook or prefix(events[:pos]) != base
-            or not any(e.get("step") for e in events[pos+1:])):
-        raise ValueError("different evidence, draft, or review")
-    return events[:pos] + events[pos+1:]
 
 
 def coverage(events):
@@ -131,26 +84,6 @@ def collect(folder, omission=False):
                 rows[key][-1][name] = values[:6] + values[8:]
                 evidence[key][-1][name] = coverage(events)
     return dict(plan=plan, result=result, preflight_retries=repairs, rows=rows, coverage=evidence)
-
-
-def usage(row):
-    # Reasoning is included in output. It is retained separately for audit only.
-    return Counter(dict(zip([*WEIGHTS, "reasoning"], row[2:])))
-
-
-def totals(pairs, name):
-    u = Counter()
-    for p in pairs:
-        u.update(usage(p[name]))
-    return dict(usage=u, tokens=tokens(u), units=round(cost(u), 4))
-
-
-def compare(pairs, before, after):
-    a, b = totals(pairs, before), totals(pairs, after)
-    results = [(p[before][0], p[after][0]) for p in pairs]
-    return dict(pairs=len(results), passed_before=sum(x for x, _ in results),
-                passed_after=sum(y for _, y in results), fixed=results.count((0, 1)), hurt=results.count((1, 0)),
-                tokens_before=a["tokens"], tokens_after=b["tokens"], units_before=a["units"], units_after=b["units"])
 
 
 def verify(data, omission=False):

@@ -59,4 +59,28 @@ func TestScriptedReviewsAndBilling(t *testing.T) {
 			t.Fatal("wrong trigger or duplicated charge", r, len(prompts))
 		}
 	}
+
+	// The all-arm comparison reuses the two offline drafts. The second
+	// pass must audit every continuation without sending another request.
+	all, err := reviewRules([]byte(`[{"name":"generic"},{"name":"a","rule":"Map."},
+		{"name":"b","rule":"Replay."},{"name":"both","combine":["a","b"]}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out = t.TempDir()
+	prompts = nil
+	for range 2 {
+		seeds, err := scriptedDrafts(ctx, cfg, t.TempDir(), []byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := reviewBatches(ctx, protocol{run: cfg}, all, 1, 10000, out, seeds, true, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(prompts) != 8 || res.Routed != nil || len(res.FromGeneric) != 3 || res.FromDraft["both"].Fixed != 2 ||
+			res.FromGeneric["both"].TokensAfter != 46 || res.Total.Tokens != 184 || res.Draft.Tokens != 0 {
+			t.Fatal("mismatched or rebilled combination", res, len(prompts))
+		}
+	}
 }

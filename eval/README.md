@@ -6,6 +6,8 @@
 
 ## 后续实验
 
+[M3b 第 10 轮](../docs/M3b-round-10.md) 在[开发集](dev-combine/)和[迁移集](dev-combine-transfer/)上比较字段映射、状态重建、证据检查及其组合。运行 `python3 -B eval/replay_m3b_r10.py --details` 复算每个因素的增量贡献。追加 `--verify-runs` 可核对本地第 9 轮原始答案、第 10 轮全部首稿和复核。运行 `python3 -B eval/test_m3b_r10.py` 在临时目录重建题目并检查筛选结果。
+
 [M3b 第 9 轮](../docs/M3b-round-9.md) 增加 [8 道开发题](dev-route/)和 [4 道迁移题](dev-route-transfer/)。用 `python3 -B eval/replay_m3b_r09.py` 复算原始通过数、纠错率和成本。追加 `--verify-runs` 时需要第 8、9 轮的本地轨迹及 Go 工具链。执行 `python3 -B eval/test_m3b_r09.py` 可在临时目录核对题目、答案和受控首稿。
 
 [M3b 第 8 轮](../docs/M3b-round-8.md) 增加 [8 道开发题](dev-review/)和 [4 道迁移题](dev-transfer/)。运行 `python3 -B eval/replay_m3b_r08.py` 离线复算，自带原始轨迹时可追加 `--verify-runs` 核验首稿、工具结果和复核边界。生成脚本和评分器由 `python3 -B eval/test_m3b_r08.py` 在临时目录重建并核对。

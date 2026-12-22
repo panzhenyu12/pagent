@@ -8,18 +8,14 @@ import math
 from pathlib import Path
 
 from compare_rg import load_run
-from compare_review import ROOT, WEIGHTS, cost, grade, tokens
+from review_audit import digest, verify_specs, verify_trial
+from compare_review import ROOT, WEIGHTS, cost, tokens
 from replay_m3b_followup import RUNS, SIDES, SNAPSHOT, compare, read
 
 SAVED = SNAPSHOT.with_name("r07.json")
 RUN = RUNS / "stability/r07"
 PRIMARY = "skill-fresh"
 REPEATS = ("skill-transfer", "skill-stress")
-TOOLS = ["rg_search", "read_file", "read_artifact"]
-
-
-def digest(text):
-    return sha256(text.encode()).hexdigest()
 
 
 def verify_plan(plan):
@@ -43,74 +39,6 @@ def verify_plan(plan):
         meta = head
 
     return verify_specs(plan)
-
-
-def verify_specs(plan):
-    specs = {}
-    for split, keys in plan["splits"].items():
-        if sorted(keys) != sorted(p.stem for p in (ROOT / split).glob("*.json")):
-            raise ValueError("changed split")
-        for key in keys:
-            s = read(ROOT / split / (key + ".json"))
-            # Match the Go TaskSpec field order for these answer-only probes.
-            canonical = {k: s[k] for k in ("id", "prompt", "fixture_dir", "fixture_hash", "diagnostic",
-                                            "read_only", "timeout_sec", "grader")}
-            fp = digest(json.dumps(canonical, ensure_ascii=False, separators=(",", ":")))
-            if (s != canonical or not s["diagnostic"] or not s["read_only"] or s["id"] != key
-                    or key in specs or fp != plan["tasks"].get(key)):
-                raise ValueError("changed task")
-            files = sha256()
-            for f in sorted((ROOT / split / s["fixture_dir"]).iterdir()):
-                raw = f.read_bytes()
-                files.update(f"F {f.name} {len(raw)}\n".encode() + raw + b"\n")
-            if files.hexdigest() != s["fixture_hash"]:
-                raise ValueError("changed input data")
-            specs[key] = s
-    if specs.keys() != plan["tasks"].keys():
-        raise ValueError("wrong tasks")
-    return specs
-
-
-def verify_trial(t, events, spec, plan, arm, tools):
-    task = spec["id"]
-    if (not t["diagnostic"] or t["task_fingerprint"] != plan["tasks"][task]
-            or t["fixture_hash"] != spec["fixture_hash"] or t["eval_limits"] != plan["limits"]
-            or t["harness_commit"] != plan["engine"] or t["harness_fingerprint"] != arm["Fingerprint"]
-            or t["policy_provider"] + ":" + t["policy_model"] != plan["policy"]
-            or t["thinking"] != plan["thinking"] or t.get("temperature") is not None):
-        raise ValueError("wrong trial settings")
-    billed = Counter()
-    steps = 0
-    users, turns = [], []
-    for event in events:
-        if (event.get("harness_fingerprint") != arm["Fingerprint"] or event.get("hook_failure")
-                or event.get("origin") == "hook"):
-            raise ValueError("unexpected harness or hook")
-        if event.get("origin") == "user":
-            users.append(event["message"]["content"])
-        if step := event.get("step"):
-            steps += 1
-            if (step["system_sha256"] != arm["SystemSHA256"] or step["tools_sha256"] != tools
-                    or step["tools"] != TOOLS or step.get("web_search") or step.get("temperature") is not None
-                    or step["provider"] + ":" + step["model"] != plan["policy"]
-                    or step["thinking"] != plan["thinking"]
-                    or step["max_tokens"] != int(plan["limits"].split("/")[-1])
-                    or not math.isclose(cost(step["usage"]), step["weighted_units"])):
-                raise ValueError("unexpected exposure or step settings")
-            billed.update(step["usage"])
-        if turn := event.get("turn"):
-            if (turn.get("error") or turn["steps"] != t["steps"]
-                    or bool(turn.get("truncated")) != bool(t.get("truncated"))
-                    or bool(turn.get("stopped_by_guard")) != bool(t.get("stopped_by_guard"))):
-                raise ValueError("unexpected turn status")
-            turns.append(turn.get("answer", ""))
-    passed = grade(spec, t.get("answer", ""))
-    if (turns != [t.get("answer", "")] or users != [spec["prompt"]] or steps != t["steps"] or not steps
-            or t["grade"]["passed"] != passed or t["grade"]["score"] != int(passed)
-            or billed != Counter(t["usage"]) or not math.isclose(cost(billed), t["weighted_units"])):
-        raise ValueError("grade or cost mismatch")
-    return [int(passed), steps, *(billed[k] for k in WEIGHTS), int(bool(t.get("truncated"))),
-            int(bool(t.get("stopped_by_guard"))), billed["reasoning"]]
 
 
 def collect(folder, plan, tools, blocks):
