@@ -29,6 +29,19 @@ class VibeTests(unittest.TestCase):
             self.assertEqual("AUTO_NOTE" in prompt,key.endswith("-auto"))
             self.assertTrue(key.endswith(run.ARMS[(i//3+i%3)%3]))
 
+    def test_sample_before_extraction(self):
+        from pathlib import Path
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = SimpleNamespace(directory=Path(tmp),batch=lambda jobs:[j[0] for j in jobs])
+            jobs = [(str(i),"prompt",True) for i in range(3)]
+            self.assertEqual(data.extract_sample(ledger,jobs,{1}),{1:"1"})
+            (Path(tmp)/"2.json").touch()
+            self.assertEqual(data.extract_sample(ledger,jobs,{1}),{1:"1",2:"2"})
+        tasks = [dict(repo=k,problem_statement="issue") for k in data.references()]
+        subset = list(run.jobs(tasks,{1:{"Text":"note"}},{1}))
+        self.assertEqual([key for key,_,_ in subset],["01-human","01-auto","01-none"])
+
     def test_command_is_data(self):
         with patch.object(run,"docker",return_value=SimpleNamespace(
                 stdout=b"x"*12001,stderr=b"",returncode=1)) as call:

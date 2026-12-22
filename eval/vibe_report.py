@@ -6,7 +6,7 @@ import sys
 import re
 
 from compare_review import cost, tokens
-from vibe_data import HOME, HERE, Ledger, fingerprint, panel, requests, require, write
+from vibe_data import extract_sample, selection, HOME, HERE, Ledger, fingerprint, panel, requests, require, write
 from vibe_grade import GRADES
 from vibe_run import ARMS, BIN, CONFIG, TRIALS, jobs
 
@@ -54,18 +54,22 @@ def collect():
     manifest, extracts = requests()
     require(manifest==load(HERE/"sources.json"),"source drift")
     ledger = Ledger("vibe-extraction",BIN,CONFIG,offline=True)
-    notes = ledger.batch(extracts)
     tasks = panel()
-    patches = {t['instance_id']:t['patch'] for t in panel(['instance_id','patch'])}
-    rows = []
-    for i,t in enumerate(tasks):
+    selected = selection(tasks)
+    notes = extract_sample(ledger,extracts,selected)
+    patches = {t['instance_id']:t['patch'] for t in panel(['instance_id','repo','patch'])}
+    rows = {}
+    for i in sorted(selected):
+        t = tasks[i]
         gold = load(GRADES/f"{i:02d}-gold"/"result.json")
-        rows.append(dict(id=t["instance_id"],gold=gold,extraction=notes[i]["Usage"],
-                         note_sha=sha256(notes[i]["Text"].encode()).hexdigest()))
-    for key,task,text in jobs(tasks,notes):
+        rows[i] = dict(id=t["instance_id"],gold=gold,extraction=notes[i]["Usage"],
+                         note_sha=sha256(notes[i]["Text"].encode()).hexdigest())
+    for key,task,text in jobs(tasks,notes,selected):
         idx,arm = key.split("-")
         rows[int(idx)][arm] = record(key,text,patches[task['instance_id']])
-    return dict(options=ledger.opts, rows=rows)
+    unused = [dict(extraction=n["Usage"]) for i,n in notes.items() if i not in selected]
+    return dict(options=ledger.opts, rows=list(rows.values()), unused_count=len(unused),
+                unused_extraction=totals(unused,"extraction"))
 
 
 def totals(rows,arm):
@@ -88,7 +92,7 @@ def compare(rows,arm):
 
 def summary(report):
     rows = report["rows"]
-    require(len(rows)==len({r["id"] for r in rows})==12,"panel")
+    require(rows and len(rows)==len({r["id"] for r in rows}),"panel")
     require(len({r[a]["harness"] for r in rows for a in ARMS})==1,"harness drift")
     matched = []
     for row in rows:
@@ -98,7 +102,10 @@ def summary(report):
     def group(subset):
         return dict(n=len(subset),extraction=totals(subset,"extraction"),
                     **{a:compare(subset,a) for a in ARMS})
-    return dict(paired=group(matched),all_attempts=group(rows))
+    all_rows = group(rows)
+    charged = sum(r["tokens"] for a,r in all_rows.items() if a!="n")
+    charged += report.get("unused_extraction",{}).get("tokens",0)
+    return dict(paired=group(matched),all_attempts=all_rows,charged_tokens=charged)
 
 
 if __name__=="__main__":

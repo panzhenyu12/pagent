@@ -37,6 +37,20 @@ def panel(columns=VISIBLE):
     return tasks
 
 
+def selection(tasks):
+    ids = json.loads((HERE/"sample.json").read_text())
+    chosen = {i for i,t in enumerate(tasks) if t["instance_id"] in ids}
+    require(isinstance(ids,list) and chosen and len(chosen)==len(ids)==len(set(ids)),"invalid sample")
+    return chosen
+
+
+def extract_sample(ledger, jobs, selected):
+    # Reconcile older paid receipts even if the panel was subsequently reduced.
+    keys = [i for i,(key,_,_) in enumerate(jobs)
+            if i in selected or (ledger.directory/(key+".json")).exists()]
+    return dict(zip(keys,ledger.batch([jobs[i] for i in keys]),strict=True))
+
+
 def references():
     path = HERE/"reference.json"
     require(fingerprint(path)==APPROVED, "reference review required")
@@ -129,6 +143,6 @@ if __name__=="__main__":
     print("earlier",sum(m["earlier"] for m in manifest),"excluded",sum(len(m["excluded"]) for m in manifest))
     if "--extract" in sys.argv or "--verify" in sys.argv:
         ledger = Ledger("vibe-extraction","bin/rsi","eval/experiments/m3e/config.json","--verify" in sys.argv)
-        notes = ledger.batch(jobs)
-        require(all(n["Stop"]=="end_turn" and n["Text"].strip() for n in notes),"incomplete extraction")
+        notes = extract_sample(ledger,jobs,selection(panel()))
+        require(all(n["Stop"]=="end_turn" and n["Text"].strip() for n in notes.values()),"incomplete extraction")
         print("extracted",len(notes),ledger.bill)

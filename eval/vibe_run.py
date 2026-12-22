@@ -9,7 +9,7 @@ import subprocess
 import time
 
 from compare_review import cost, tokens
-from vibe_data import HOME, HERE, ROOT, Counter, Ledger, fingerprint, panel, references, requests, require, write
+from vibe_data import extract_sample, selection, HOME, HERE, ROOT, Counter, Ledger, fingerprint, panel, references, requests, require, write
 
 ARMS = ("none", "human", "auto")
 BIN = "bin/rsi-vibe"
@@ -24,9 +24,11 @@ def prompt(task, note):
         "\nHistorical note (check applicability)\n" + note if note else "")
 
 
-def jobs(tasks, notes):
+def jobs(tasks, notes, selected=None):
     cards = references()
     for i, task in enumerate(tasks):
+        if selected is not None and i not in selected:
+            continue
         choices = dict(none="", human=cards[task["repo"]]["note"], auto=notes[i]["Text"])
         for j in range(len(ARMS)):
             arm = ARMS[(i+j) % len(ARMS)]
@@ -115,12 +117,14 @@ def run():
     manifest, extraction = requests()
     require(manifest==json.loads((HERE/"sources.json").read_text()),"history changed")
     ledger = Ledger("vibe-extraction",BIN,CONFIG)
-    require(all((ledger.directory/(k+".json")).exists() for k,_,_ in extraction),"extract first")
-    notes = ledger.batch(extraction)
+    tasks = panel()
+    selected = selection(tasks)
+    require(all((ledger.directory/(extraction[i][0]+".json")).exists() for i in selected),"extract first")
+    notes = extract_sample(ledger,extraction,selected)
     opts = ledger.opts
     TRIALS.mkdir(parents=True,exist_ok=True)
     pending, inflight = [], {}
-    for key,task,text in jobs(panel(),notes):
+    for key,task,text in jobs(tasks,notes,selected):
         folder = TRIALS/key
         if (folder/"receipt.json").exists():
             prev = json.loads((folder/"receipt.json").read_text())
@@ -134,7 +138,9 @@ def run():
     deadline = time.monotonic()+7200
     with ThreadPoolExecutor(opts["concurrency"]) as pool:
         while pending or inflight:
-            require(not (HOME/"STOP").exists(),"stopped")
+            if (HOME/"STOP").exists():
+                print("stopped",flush=True)
+                return
             for job in pending.copy():
                 if len(inflight) >= opts["concurrency"]:
                     break

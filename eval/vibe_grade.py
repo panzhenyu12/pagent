@@ -5,7 +5,7 @@ import os
 import subprocess
 import time
 
-from vibe_data import HOME, UPSTREAM, VISIBLE, fingerprint, panel, require, write
+from vibe_data import selection, HOME, UPSTREAM, VISIBLE, fingerprint, panel, require, write
 from vibe_run import ARMS, TRIALS, container, docker, ready
 
 HIDDEN = ["install_config","patch","test_patch","PASS_TO_PASS","FAIL_TO_PASS"]
@@ -83,7 +83,7 @@ def main(watch, selected=None):
     os.umask(0o077)
     mod = official()
     tasks = panel(VISIBLE+HIDDEN)
-    selected = set(range(len(tasks))) if selected is None else set(selected)
+    selected = selection(tasks) if selected is None else set(selected)
     require(selected and selected <= set(range(len(tasks))), 'invalid task subset')
     until = time.monotonic()+10800
     while True:

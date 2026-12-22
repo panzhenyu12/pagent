@@ -1,6 +1,8 @@
 # M3e · 同一个开发任务，三种经验输入
 
-[预设方案](plan.md) · [核验卡](reference.json) · [历史选源](sources.json) · [跨项目连续学习题单](series.md)
+[两题结果](pilot.md) · [预设方案](plan.md) · [核验卡](reference.json) · [历史选源](sources.json) · [跨项目连续学习题单](series.md)
+
+默认只运行 [两题样本](sample.json)。完整面板保留供离线选源核验。若要更换样本，先修改清单，在新工作副本运行。运行中创建 runs/vibe/STOP 可阻止继续调度解题，已开始的会话仍会完成。
 
 ## 复现
 
@@ -14,7 +16,7 @@ git clone --filter=blob:none --sparse https://github.com/AlibabaResearch/DAMO-Co
 git -C runs/vibe/upstream sparse-checkout set VibeMemBench
 git -C runs/vibe/upstream checkout --detach faf754671f5b850e1b4d1ff870db37a6a2480df6
 python3 -B eval/vibe_data.py --download
-python3 -B -c 'import sys; sys.path.insert(0,"eval"); from vibe_data import panel; print("\n".join(r["image_name"] for r in panel()))' > runs/vibe/images
+python3 -B -c 'import sys; sys.path.insert(0,"eval"); from vibe_data import panel,selection; t=panel(); print("\n".join(t[i]["image_name"] for i in sorted(selection(t))))' > runs/vibe/images
 while read -r image; do docker pull --platform linux/amd64 "$image" || exit 1; done < runs/vibe/images
 python3 -B eval/vibe_data.py --extract
 python3 -B eval/vibe_data.py --verify
