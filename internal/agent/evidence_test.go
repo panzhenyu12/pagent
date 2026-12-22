@@ -73,6 +73,11 @@ func TestMissingVerification(t *testing.T) {
 	}
 	write := evidencePair("write_file", `{"path":"app.go"}`, "ok")
 	ok := run("go test ./...", "0")
+	build := run("go build ./...", "0")
+	check("unverified_claim", "test", "tests passed", build)
+	check("unverified_claim", "build", "构建成功", ok)
+	check("", "verify", "Tests passed and build succeeded", ok, build)
+	check("unverified_claim", "verify", "Tests passed and build succeeded", ok, build, write)
 	check("unverified_claim", "test", "All tests passed")
 	check("unverified_claim", "test", "Tests passed", run("echo go test", "0"))
 	check("unverified_claim", "test", "Tests passed", run("pytest || true", "0"))

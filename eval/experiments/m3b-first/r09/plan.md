@@ -11,4 +11,5 @@
 ```sh
 go build -o ./bin/rsi ./cmd/rsi
 ./bin/rsi self-review -config rsi.json -rules eval/experiments/m3b-first/r09/rules.json -splits dev-route,dev-route-transfer -out runs/m3b-first/stability/r09
+./bin/rsi self-review -config rsi.json -rules eval/experiments/m3b-first/r09/rules.json -splits dev-route,dev-route-transfer -out runs/m3b-first/stability/r09-probes -probes eval/experiments/m3b-first/r09/probes.json
 ```

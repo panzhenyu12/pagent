@@ -23,8 +23,10 @@ var (
 	completeRequest = regexp.MustCompile(`(?i)\b(?:all|every|entire|complete list|full list|total|count|each)\b|全部|所有|完整|总数|逐条|每个|每一`)
 	verifyRequest   = regexp.MustCompile(`(?i)\b(?:verif(?:y|ied|ication)|validate|evidence|proof|confirm|cross-check|attestations?|test results?)\b|验证|核对|确认|验收|凭据|证据`)
 	sourceFile      = regexp.MustCompile(`(?i)[[:alnum:]_./-]+\.(?:csv|tsv|log|txt|jsonl?|xml|ya?ml|md)\b`)
-	testClaim       = regexp.MustCompile(`(?i)\b(?:tests?|checks?|build|suite)\s+(?:(?:all|have|has|are|now)\s+)*(?:passed|passing|succeeded|green)\b|\b\d+\s+passed\b|(?:测试|用例|构建|检查)(?:均|都|已|全部|成功|运行|执行|结果|[:：\s])*通过`)
-	testCommand     = regexp.MustCompile(`^\s*(?:go test|(?:python[23]? -m )?(?:pytest|unittest)|npm (?:run )?test|pnpm test|yarn test|cargo test|make (?:test|check)|go build|npm run build|cargo build)(?:\s|$)`)
+	testClaim       = regexp.MustCompile(`(?i)\b(?:tests?|checks?|suite)\s+(?:(?:all|have|has|are|now)\s+)*(?:passed|passing|succeeded|green)\b|\b\d+\s+passed\b|(?:测试|用例|检查)(?:均|都|已|全部|成功|运行|执行|结果|[:：\s])*通过`)
+	buildClaim      = regexp.MustCompile(`(?i)\bbuild\s+(?:(?:has|is|now)\s+)*(?:passed|passing|succeeded|green)\b|构建(?:均|已|全部|运行|执行|结果|[:：\s])*(?:通过|成功)`)
+	buildCommand    = regexp.MustCompile(`^\s*(?:go build|npm run build|cargo build|make build)(?:\s|$)`)
+	testCommand     = regexp.MustCompile(`^\s*(?:go test|(?:python[23]? -m )?(?:pytest|unittest)|npm (?:run )?test|pnpm test|yarn test|cargo test|make (?:test|check))(?:\s|$)`)
 )
 
 type lineRange struct{ first, last int }
@@ -76,7 +78,7 @@ func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
 	tails := map[searchKey]map[string]int{}
 	artifacts := map[string]bool{}
 	searched := map[string]bool{}
-	verified, lost := false, false
+	tested, built, lost := false, false, false
 	calls := map[string]provider.ToolCall{}
 	for _, m := range messages {
 		for _, c := range m.ToolCalls {
@@ -95,8 +97,14 @@ func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
 			if json.Unmarshal(c.Arguments, &args) != nil {
 				continue
 			}
-			if c.Name == "exec" && testCommand.MatchString(args.Command) && !strings.ContainsAny(args.Command, ";&|$<>\n\r`") {
-				verified = !r.IsError && strings.HasPrefix(r.Content, "exit_code: 0\n")
+			if c.Name == "exec" && !strings.ContainsAny(args.Command, ";&|$<>\n\r`") {
+				passed := !r.IsError && strings.HasPrefix(r.Content, "exit_code: 0\n")
+				switch {
+				case testCommand.MatchString(args.Command):
+					tested = passed
+				case buildCommand.MatchString(args.Command):
+					built = passed
+				}
 			}
 			if r.IsError {
 				continue
@@ -157,7 +165,7 @@ func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
 		// Tool calls in one response can run concurrently. A test from
 		// that batch cannot demonstrate that it ran after a write.
 		if edited {
-			verified = false
+			tested, built = false, false
 		}
 	}
 	var reasons []string
@@ -199,7 +207,7 @@ func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
 			}
 		}
 	}
-	if !verified && testClaim.MatchString(draft) {
+	if (!tested && testClaim.MatchString(draft)) || (!built && buildClaim.MatchString(draft)) {
 		reasons = append(reasons, "unverified_claim")
 	}
 	return reasons

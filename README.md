@@ -83,6 +83,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 #### 可选的自我纠错
 
+用 `pagent -review-on-demand` 在本轮仍有证据缺口时复核一次。它检查搜索截断后未覆盖的范围、验证请求中未读的资料，以及没有相应命令结果支持的测试或构建成功声明。分段读齐或明确只要前几条时可以跳过范围检查。证据齐全仍可能推算出错。该功能默认关闭，开启后会等最终答复再展示正文。
+
 用 `pagent -self-review` 在交付前增加一次只读复核，也可用 `pagent -self-review -review-rule "核对测试覆盖的提交是否就是待合并版本"` 追加一条经验。首稿仍按当前权限执行，复核阶段禁止写操作和命令，共用本轮预算。终端只展示最终答复，保存的会话会保留首稿和复核。此功能默认关闭，会增加模型调用，无法撤销首稿阶段已执行的操作。
 
 评测命令和实测结果见 [M1b 评测记录](eval/README.md)、[检索实验](eval/rg-experiment.md)、[计算校验实验](eval/calculation-experiment.md) 和 [专项扩题与会话分析](eval/trace-expansion.md)。运行 `rsi smoke -tasks eval/focused-v2 -assert-fixture-unchanged` 可以离线检查新专项集。
@@ -96,6 +98,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 [M3a 自动筛选](docs/M3a.md) 提供离线判定、历史账本和故障重测。构建 `go build -o ./bin/rsi ./cmd/rsi` 后运行 `python3 -B eval/replay_selection.py`，可离线复算前三轮实验。10 组对照中只有 RSI 02 通过筛选。
 
 [M3b 自动演化](docs/M3b.md) 用 `rsi run` 在独立工作树中完成分析、提案、审查、修订、评测和有条件的本地快进。首轮专项集从 12/18 提高至 14/18，加权用量下降 14.62%，通过降本筛选。运行 `python3 -B eval/replay_m3b.py` 可离线复算。启动新一轮会调用真实模型。
+
+[第 9 轮按需复核](docs/M3b-round-9.md) 新增 12 道开发题。自然首稿与所有复核策略均通过 33/36。修正多文件截断误报后，按需策略在新题上没有触发。独立受控诊断中修正 6/7 份错答，也改错 1 份正确答案。
 
 [第 8 轮单条经验与自我纠错](docs/M3b-round-8.md) 用 12 道开发题比较同一首稿的四种复核。仅版本证据组修正了唯一的自然错答，通过数从 35/36 到 36/36，完整 Token 增加 119%。保留为复验候选。
 

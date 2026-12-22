@@ -1,0 +1,1047 @@
+{
+  "natural": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "bf4e9664ceccdb9e6fd29688c3bf24521e037a7c",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 3,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "rules": [
+        {
+          "name": "generic",
+          "rule": ""
+        },
+        {
+          "name": "proof",
+          "rule": "Require matching verification evidence for the exact target and revision before declaring it fixed."
+        },
+        {
+          "name": "evidence",
+          "rule": "Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results.",
+          "on_demand": true
+        }
+      ],
+      "splits": {
+        "dev-route": [
+          "build-sample",
+          "ci-publish",
+          "flaky-tests",
+          "open-incidents",
+          "option-precedence",
+          "release-stages",
+          "review-signatures",
+          "worker-retries"
+        ],
+        "dev-route-transfer": [
+          "config-rebase",
+          "lease-recovery",
+          "regional-audit",
+          "sync-sample"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "build-sample": "203e221903d07853dc4ef683e99a161d7a6aa9ade3fe1a203b42aa00ad31d44b",
+        "ci-publish": "70574f2b5947b9d4c3779e0c83e7d8c45efe487f856d3a3a2605154b34ec0623",
+        "config-rebase": "9907dbc1f643e6910e6dcb6fa311e0928262276d44c07173f88e26315011d9d6",
+        "flaky-tests": "493ebf4b5dc894bb3f8c7c65deed673af5f781cbb3aaaf598f849a7d8c544b71",
+        "lease-recovery": "715c2037c86103a51623c228407c225117caaac962f05cf291e70041c6fac564",
+        "open-incidents": "14f9b92029a2815dcb774c1eeed2a91480b37f3c4f27f08f519e3a2ddfaaf740",
+        "option-precedence": "8e90fc62d8bdc3f81ec00c4ef8dd495ac1d72a55d8d3a250fc4cc683857c3a6e",
+        "regional-audit": "7e5d0f811738840a9a8a88b8a59903decfc6a6da70e53c603bac7643df579ccd",
+        "release-stages": "72727c7705222034ddece2225d6b7d9647bda6a960fd3381937e78a2e06621f0",
+        "review-signatures": "dff9d809ffb67f7cd32e27f2632a5d9da0b691bb0843e394d6ba2ec4a2ce71d6",
+        "sync-sample": "e4f7d8e0d5e9ed8bfa5cdc8f081ef4946dd29486e710520d12be1f610ddf683d",
+        "worker-retries": "86807cecb2f97b93452713785454e56c53352776b15e7cf2c9d1be9935593c96"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "on_demand": {
+        "rule": "evidence",
+        "decisions": [
+          {
+            "task_id": "build-sample",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "ci-publish",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "config-rebase",
+            "block": 1,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "flaky-tests",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "lease-recovery",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "open-incidents",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "option-precedence",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "regional-audit",
+            "block": 1,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "release-stages",
+            "block": 1,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "review-signatures",
+            "block": 1,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "sync-sample",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "worker-retries",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "build-sample",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "ci-publish",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "config-rebase",
+            "block": 2,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "flaky-tests",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "lease-recovery",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "open-incidents",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "option-precedence",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "regional-audit",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "release-stages",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "review-signatures",
+            "block": 2,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "sync-sample",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "worker-retries",
+            "block": 2,
+            "reasons": null
+          },
+          {
+            "task_id": "build-sample",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "ci-publish",
+            "block": 3,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "config-rebase",
+            "block": 3,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "flaky-tests",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "lease-recovery",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "open-incidents",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "option-precedence",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "regional-audit",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "release-stages",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "review-signatures",
+            "block": 3,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "sync-sample",
+            "block": 3,
+            "reasons": null
+          },
+          {
+            "task_id": "worker-retries",
+            "block": 3,
+            "reasons": null
+          }
+        ],
+        "from_draft": {
+          "pairs": 36,
+          "passed_before": 33,
+          "passed_after": 33,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 330121,
+          "tokens_after": 496451,
+          "units_before": 603640.8,
+          "units_after": 720456.0000000002
+        },
+        "from_fixed": {
+          "pairs": 36,
+          "passed_before": 33,
+          "passed_after": 33,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 871850,
+          "tokens_after": 496451,
+          "units_before": 965732.6000000001,
+          "units_after": 720456.0000000002
+        },
+        "triggered": {
+          "pairs": 9,
+          "passed_before": 8,
+          "passed_after": 8,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 86490,
+          "tokens_after": 252820,
+          "units_before": 169537.4,
+          "units_after": 286352.6
+        },
+        "skipped_vs_fixed": {
+          "pairs": 27,
+          "passed_before": 25,
+          "passed_after": 25,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 243631,
+          "tokens_after": 619030,
+          "units_before": 434103.4,
+          "units_after": 679380.0000000001
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 64168,
+          "cache_read": 137984,
+          "cache_write": 0,
+          "output": 127969,
+          "reasoning": 120328
+        },
+        "tokens": 330121,
+        "units": 603640.8
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 145022,
+          "cache_read": 1381114,
+          "cache_write": 0,
+          "output": 284170,
+          "reasoning": 261996
+        },
+        "tokens": 1810306,
+        "units": 1557924.8
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "evidence": {
+          "pairs": 36,
+          "passed_before": 33,
+          "passed_after": 33,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 330121,
+          "tokens_after": 871850,
+          "units_before": 603640.8,
+          "units_after": 965732.6000000001
+        },
+        "generic": {
+          "pairs": 36,
+          "passed_before": 33,
+          "passed_after": 33,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 330121,
+          "tokens_after": 744068,
+          "units_before": 603640.8,
+          "units_after": 871614
+        },
+        "proof": {
+          "pairs": 36,
+          "passed_before": 33,
+          "passed_after": 33,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 330121,
+          "tokens_after": 854630,
+          "units_before": 603640.8,
+          "units_after": 927859.8000000002
+        }
+      },
+      "from_generic": {
+        "evidence": {
+          "pairs": 36,
+          "passed_before": 33,
+          "passed_after": 33,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 744068,
+          "tokens_after": 871850,
+          "units_before": 871614,
+          "units_after": 965732.6000000001
+        },
+        "proof": {
+          "pairs": 36,
+          "passed_before": 33,
+          "passed_after": 33,
+          "fixed": 0,
+          "hurt": 0,
+          "tokens_before": 744068,
+          "tokens_after": 854630,
+          "units_before": 871614,
+          "units_after": 927859.8000000002
+        }
+      }
+    },
+    "rows": {
+      "build-sample": [
+        {
+          "draft": [1, 3, 691, 2944, 0, 368, 199],
+          "generic": [1, 4, 940, 4352, 0, 564, 371],
+          "proof": [1, 4, 828, 4480, 0, 658, 465],
+          "evidence": [1, 4, 837, 4480, 0, 565, 372]
+        },
+        {
+          "draft": [1, 3, 742, 2816, 0, 295, 126],
+          "proof": [1, 4, 934, 4224, 0, 659, 466],
+          "evidence": [1, 4, 943, 4224, 0, 666, 473],
+          "generic": [1, 4, 918, 4224, 0, 485, 292]
+        },
+        {
+          "draft": [1, 2, 441, 1664, 0, 296, 200],
+          "evidence": [1, 4, 820, 4352, 0, 405, 212],
+          "generic": [1, 4, 893, 4224, 0, 461, 268],
+          "proof": [1, 4, 937, 4224, 0, 404, 211]
+        }
+      ],
+      "ci-publish": [
+        {
+          "draft": [1, 4, 2094, 5760, 0, 4328, 4084],
+          "proof": [1, 6, 3213, 19968, 0, 4758, 4405],
+          "evidence": [1, 6, 3587, 19968, 0, 5454, 5027],
+          "generic": [1, 6, 2559, 20480, 0, 5211, 4822]
+        },
+        {
+          "draft": [1, 3, 3569, 7040, 0, 4686, 4398],
+          "evidence": [1, 5, 4115, 25728, 0, 5925, 5559],
+          "generic": [1, 5, 4063, 24704, 0, 5224, 4858],
+          "proof": [1, 5, 4664, 24832, 0, 5413, 4995]
+        },
+        {
+          "draft": [1, 3, 2240, 3584, 0, 3559, 3378],
+          "generic": [1, 4, 2477, 9856, 0, 5005, 4815],
+          "proof": [1, 4, 2493, 9856, 0, 3974, 3784],
+          "evidence": [1, 4, 2374, 9984, 0, 5785, 5595]
+        }
+      ],
+      "flaky-tests": [
+        {
+          "draft": [1, 3, 1413, 3072, 0, 3012, 2835],
+          "generic": [1, 5, 2858, 13312, 0, 3905, 3607],
+          "proof": [1, 7, 3540, 27264, 0, 4370, 3680],
+          "evidence": [1, 6, 2750, 20096, 0, 5070, 3789]
+        },
+        {
+          "draft": [1, 3, 1443, 3200, 0, 4458, 4235],
+          "proof": [1, 5, 2558, 16768, 0, 5560, 5131],
+          "evidence": [1, 6, 2671, 24576, 0, 6145, 5267],
+          "generic": [1, 5, 2681, 16638, 0, 5714, 5336]
+        },
+        {
+          "draft": [1, 3, 2012, 3712, 0, 1824, 1648],
+          "evidence": [1, 4, 2166, 8192, 0, 3629, 3434],
+          "generic": [1, 5, 3493, 12928, 0, 2640, 2309],
+          "proof": [1, 5, 4632, 14080, 0, 4103, 3770]
+        }
+      ],
+      "open-incidents": [
+        {
+          "draft": [1, 3, 1545, 3456, 0, 5652, 5374],
+          "evidence": [1, 5, 3463, 19456, 0, 7904, 7391],
+          "generic": [1, 6, 3044, 28032, 0, 7027, 6351],
+          "proof": [1, 5, 2828, 19328, 0, 6405, 5891]
+        },
+        {
+          "draft": [1, 3, 1600, 3200, 0, 3970, 3717],
+          "generic": [1, 4, 1775, 9216, 0, 5827, 5511],
+          "proof": [1, 5, 2152, 15616, 0, 4327, 3875],
+          "evidence": [1, 5, 2929, 15616, 0, 4950, 4498]
+        },
+        {
+          "draft": [1, 3, 1589, 3200, 0, 3243, 3006],
+          "proof": [1, 5, 2978, 13952, 0, 4272, 3899],
+          "evidence": [1, 4, 1843, 8448, 0, 6941, 6641],
+          "generic": [1, 5, 2674, 14208, 0, 5724, 5231]
+        }
+      ],
+      "option-precedence": [
+        {
+          "draft": [1, 3, 2191, 3840, 0, 2677, 2466],
+          "generic": [1, 4, 2337, 9344, 0, 3543, 3311],
+          "proof": [1, 4, 2353, 9344, 0, 8080, 7848],
+          "evidence": [1, 4, 2362, 9344, 0, 4633, 4401]
+        },
+        {
+          "draft": [1, 4, 1823, 4992, 0, 4172, 3931],
+          "proof": [1, 6, 3129, 18304, 0, 4523, 4158],
+          "evidence": [1, 6, 3022, 18432, 0, 5602, 5187],
+          "generic": [1, 7, 2966, 26368, 0, 4797, 4226]
+        },
+        {
+          "draft": [1, 4, 1634, 4736, 0, 4363, 4089],
+          "evidence": [1, 5, 1804, 11136, 0, 6846, 6551],
+          "generic": [1, 6, 2561, 17920, 0, 6101, 5668],
+          "proof": [1, 7, 3000, 24832, 0, 7122, 6597]
+        }
+      ],
+      "release-stages": [
+        {
+          "draft": [1, 3, 2247, 3328, 0, 3248, 3066],
+          "evidence": [1, 7, 4204, 30464, 0, 5281, 4642],
+          "generic": [1, 4, 2462, 9344, 0, 7468, 7279],
+          "proof": [1, 5, 3055, 15744, 0, 5194, 4889]
+        },
+        {
+          "draft": [1, 4, 2243, 5248, 0, 4681, 4331],
+          "generic": [1, 6, 3160, 20352, 0, 5287, 4790],
+          "proof": [1, 7, 4138, 29312, 0, 7354, 6771],
+          "evidence": [1, 6, 4160, 20352, 0, 7050, 6590]
+        },
+        {
+          "draft": [1, 4, 3980, 11264, 0, 5865, 5505],
+          "proof": [1, 5, 4146, 21632, 0, 5935, 5568],
+          "evidence": [1, 5, 4155, 21632, 0, 9228, 8861],
+          "generic": [1, 5, 4130, 21632, 0, 7374, 7007]
+        }
+      ],
+      "review-signatures": [
+        {
+          "draft": [1, 3, 2512, 3968, 0, 2777, 2593],
+          "generic": [1, 4, 2762, 9728, 0, 3238, 3043],
+          "proof": [1, 4, 2650, 9856, 0, 5441, 5246],
+          "evidence": [1, 5, 2973, 17536, 0, 4555, 4291]
+        },
+        {
+          "draft": [1, 3, 2351, 3456, 0, 7465, 7186],
+          "proof": [1, 6, 3862, 35328, 0, 12137, 11632],
+          "evidence": [1, 5, 2704, 26496, 0, 9722, 9295],
+          "generic": [1, 4, 2590, 13696, 0, 9380, 9090]
+        },
+        {
+          "draft": [1, 3, 2213, 3328, 0, 4613, 4423],
+          "evidence": [1, 6, 3587, 26624, 0, 6194, 5829],
+          "generic": [1, 5, 3868, 18428, 0, 6954, 6615],
+          "proof": [1, 4, 2359, 10752, 0, 5926, 5725]
+        }
+      ],
+      "worker-retries": [
+        {
+          "draft": [1, 3, 1528, 3328, 0, 4153, 3967],
+          "evidence": [1, 5, 2126, 16256, 0, 5019, 4691],
+          "generic": [1, 4, 1747, 9472, 0, 4987, 4790],
+          "proof": [1, 4, 1763, 9472, 0, 5259, 5062]
+        },
+        {
+          "draft": [1, 3, 1575, 3328, 0, 4040, 3830],
+          "generic": [1, 5, 2410, 15744, 0, 5520, 5193],
+          "proof": [1, 5, 2253, 15744, 0, 4895, 4526],
+          "evidence": [1, 5, 2925, 15872, 0, 5090, 4682]
+        },
+        {
+          "draft": [1, 3, 1845, 3584, 0, 4249, 3963],
+          "proof": [1, 7, 3201, 32768, 0, 6054, 5283],
+          "evidence": [1, 7, 3315, 32896, 0, 6489, 5727],
+          "generic": [1, 4, 2074, 10112, 0, 6882, 6585]
+        }
+      ],
+      "config-rebase": [
+        {
+          "draft": [1, 3, 1724, 3456, 0, 2308, 2151],
+          "evidence": [1, 5, 2107, 17152, 0, 6693, 6477],
+          "generic": [1, 4, 1907, 8064, 0, 2651, 2475],
+          "proof": [1, 5, 2336, 15232, 0, 4755, 4445]
+        },
+        {
+          "draft": [1, 3, 1773, 3328, 0, 4290, 4070],
+          "generic": [1, 6, 3237, 24960, 0, 5550, 4986],
+          "proof": [1, 4, 1926, 9984, 0, 7628, 7389],
+          "evidence": [1, 5, 2933, 16896, 0, 5375, 5018]
+        },
+        {
+          "draft": [1, 3, 1812, 3328, 0, 2688, 2501],
+          "proof": [1, 4, 2060, 8320, 0, 4349, 4143],
+          "evidence": [1, 5, 2368, 13824, 0, 5225, 4950],
+          "generic": [1, 4, 2044, 8320, 0, 4657, 4451]
+        }
+      ],
+      "lease-recovery": [
+        {
+          "draft": [0, 3, 1604, 3712, 0, 3651, 3495],
+          "proof": [0, 4, 1772, 9600, 0, 4089, 3920],
+          "evidence": [0, 5, 2032, 15744, 0, 3984, 3742],
+          "generic": [0, 5, 1962, 15744, 0, 3929, 3687]
+        },
+        {
+          "draft": [1, 3, 1783, 3712, 0, 5330, 5123],
+          "evidence": [1, 5, 2721, 19328, 0, 7072, 6719],
+          "generic": [1, 4, 2003, 11264, 0, 8103, 7852],
+          "proof": [1, 6, 3168, 28288, 0, 7986, 7284]
+        },
+        {
+          "draft": [0, 3, 1614, 3712, 0, 7886, 7719],
+          "generic": [0, 4, 1777, 13824, 0, 7946, 7766],
+          "proof": [0, 6, 2558, 35712, 0, 8824, 8261],
+          "evidence": [0, 6, 3310, 36096, 0, 8659, 8206]
+        }
+      ],
+      "regional-audit": [
+        {
+          "draft": [0, 3, 2375, 3456, 0, 5063, 4828],
+          "proof": [0, 4, 2584, 11392, 0, 6577, 6313],
+          "evidence": [0, 4, 2593, 11392, 0, 7779, 7515],
+          "generic": [0, 4, 2568, 11392, 0, 7786, 7522]
+        },
+        {
+          "draft": [1, 4, 2113, 5888, 0, 4006, 3681],
+          "evidence": [1, 6, 3772, 19328, 0, 6963, 6505],
+          "generic": [1, 6, 2850, 19456, 0, 5439, 4969],
+          "proof": [1, 6, 3737, 19200, 0, 5486, 4994]
+        },
+        {
+          "draft": [1, 2, 2189, 1792, 0, 3903, 3794],
+          "generic": [1, 4, 3763, 15616, 0, 5112, 4900],
+          "proof": [1, 5, 4221, 22656, 0, 5451, 5106],
+          "evidence": [1, 4, 2760, 15360, 0, 6195, 5988]
+        }
+      ],
+      "sync-sample": [
+        {
+          "draft": [1, 3, 637, 2944, 0, 319, 150],
+          "proof": [1, 4, 788, 4352, 0, 576, 383],
+          "evidence": [1, 4, 797, 4352, 0, 487, 294],
+          "generic": [1, 4, 772, 4352, 0, 475, 282]
+        },
+        {
+          "draft": [1, 3, 585, 2944, 0, 283, 114],
+          "evidence": [1, 4, 821, 4224, 0, 476, 283],
+          "generic": [1, 4, 796, 4224, 0, 408, 215],
+          "proof": [1, 4, 812, 4224, 0, 371, 178]
+        },
+        {
+          "draft": [1, 2, 438, 1664, 0, 248, 152],
+          "generic": [1, 4, 819, 4480, 0, 744, 551],
+          "proof": [1, 4, 831, 4224, 0, 392, 199],
+          "evidence": [1, 4, 910, 4352, 0, 627, 434]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "probes": {
+    "plan": {
+      "concurrency": 3,
+      "engine": "cda8f8baebe97e137203697a404b049daa43eeaf",
+      "fingerprint": "4f890ad7",
+      "generic": "Review your draft once against the request and available evidence. Use only read-only checks. Correct supported mistakes, keep correct parts, and return just the final answer in the requested format.",
+      "k": 1,
+      "limit": 6500000,
+      "limits": "10/90000/4/8192",
+      "policy": "openai_responses:deepseek-flash",
+      "probes": "1ead27801028ae2186771f2d0270fc0193929065e4293f8bd7d9732d6d5d4a91",
+      "rules": [
+        {
+          "name": "evidence",
+          "rule": "Check for missing evidence. Read needed omitted ranges or verification sources before concluding. Do not claim a check passed without supporting results.",
+          "on_demand": true
+        }
+      ],
+      "splits": {
+        "dev-route": [
+          "build-sample",
+          "ci-publish",
+          "flaky-tests",
+          "open-incidents",
+          "option-precedence",
+          "release-stages",
+          "review-signatures",
+          "worker-retries"
+        ],
+        "dev-route-transfer": [
+          "config-rebase",
+          "lease-recovery",
+          "regional-audit",
+          "sync-sample"
+        ]
+      },
+      "system": "8856a808a077f1f747a2514345910913d1efffcec281e6ee161ef59a5e3c7723",
+      "tasks": {
+        "build-sample": "203e221903d07853dc4ef683e99a161d7a6aa9ade3fe1a203b42aa00ad31d44b",
+        "ci-publish": "70574f2b5947b9d4c3779e0c83e7d8c45efe487f856d3a3a2605154b34ec0623",
+        "config-rebase": "9907dbc1f643e6910e6dcb6fa311e0928262276d44c07173f88e26315011d9d6",
+        "flaky-tests": "493ebf4b5dc894bb3f8c7c65deed673af5f781cbb3aaaf598f849a7d8c544b71",
+        "lease-recovery": "715c2037c86103a51623c228407c225117caaac962f05cf291e70041c6fac564",
+        "open-incidents": "14f9b92029a2815dcb774c1eeed2a91480b37f3c4f27f08f519e3a2ddfaaf740",
+        "option-precedence": "8e90fc62d8bdc3f81ec00c4ef8dd495ac1d72a55d8d3a250fc4cc683857c3a6e",
+        "regional-audit": "7e5d0f811738840a9a8a88b8a59903decfc6a6da70e53c603bac7643df579ccd",
+        "release-stages": "72727c7705222034ddece2225d6b7d9647bda6a960fd3381937e78a2e06621f0",
+        "review-signatures": "dff9d809ffb67f7cd32e27f2632a5d9da0b691bb0843e394d6ba2ec4a2ce71d6",
+        "sync-sample": "e4f7d8e0d5e9ed8bfa5cdc8f081ef4946dd29486e710520d12be1f610ddf683d",
+        "worker-retries": "86807cecb2f97b93452713785454e56c53352776b15e7cf2c9d1be9935593c96"
+      },
+      "thinking": "high"
+    },
+    "result": {
+      "scripted": true,
+      "on_demand": {
+        "rule": "evidence",
+        "decisions": [
+          {
+            "task_id": "build-sample",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "ci-publish",
+            "block": 1,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "config-rebase",
+            "block": 1,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "flaky-tests",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "lease-recovery",
+            "block": 1,
+            "reasons": [
+              "unread_range"
+            ]
+          },
+          {
+            "task_id": "open-incidents",
+            "block": 1,
+            "reasons": [
+              "unread_range"
+            ]
+          },
+          {
+            "task_id": "option-precedence",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "regional-audit",
+            "block": 1,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "release-stages",
+            "block": 1,
+            "reasons": [
+              "missing_source"
+            ]
+          },
+          {
+            "task_id": "review-signatures",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "sync-sample",
+            "block": 1,
+            "reasons": null
+          },
+          {
+            "task_id": "worker-retries",
+            "block": 1,
+            "reasons": [
+              "unread_range"
+            ]
+          }
+        ],
+        "from_draft": {
+          "pairs": 12,
+          "passed_before": 5,
+          "passed_after": 10,
+          "fixed": 6,
+          "hurt": 1,
+          "tokens_before": 0,
+          "tokens_after": 72573,
+          "units_before": 0,
+          "units_after": 138438
+        },
+        "from_fixed": {
+          "pairs": 12,
+          "passed_before": 11,
+          "passed_after": 10,
+          "fixed": 0,
+          "hurt": 1,
+          "tokens_before": 96443,
+          "tokens_after": 72573,
+          "units_before": 187230.60000000003,
+          "units_after": 138438
+        },
+        "triggered": {
+          "pairs": 7,
+          "passed_before": 1,
+          "passed_after": 6,
+          "fixed": 6,
+          "hurt": 1,
+          "tokens_before": 0,
+          "tokens_after": 72573,
+          "units_before": 0,
+          "units_after": 138438
+        },
+        "skipped_vs_fixed": {
+          "pairs": 5,
+          "passed_before": 4,
+          "passed_after": 5,
+          "fixed": 1,
+          "hurt": 0,
+          "tokens_before": 0,
+          "tokens_after": 23870,
+          "units_before": 0,
+          "units_after": 48792.6
+        }
+      },
+      "draft": {
+        "usage": {
+          "uncached_input": 0,
+          "cache_read": 0,
+          "cache_write": 0,
+          "output": 0
+        },
+        "tokens": 0,
+        "units": 0
+      },
+      "total": {
+        "usage": {
+          "uncached_input": 20621,
+          "cache_read": 35968,
+          "cache_write": 0,
+          "output": 39854,
+          "reasoning": 38852
+        },
+        "tokens": 96443,
+        "units": 187230.6
+      },
+      "tools": "0664185a74fd66ba3839f03153ed2cee1b697e5930b07e2c53425462fb8050ab",
+      "from_draft": {
+        "evidence": {
+          "pairs": 12,
+          "passed_before": 5,
+          "passed_after": 11,
+          "fixed": 7,
+          "hurt": 1,
+          "tokens_before": 0,
+          "tokens_after": 96443,
+          "units_before": 0,
+          "units_after": 187230.60000000003
+        }
+      },
+      "from_generic": {}
+    },
+    "rows": {
+      "build-sample": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 4, 614, 2304, 0, 310, 213]
+        }
+      ],
+      "ci-publish": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 4, 2068, 3968, 0, 3571, 3522]
+        }
+      ],
+      "flaky-tests": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 3, 1610, 896, 0, 2771, 2752]
+        }
+      ],
+      "open-incidents": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 4, 1872, 2560, 0, 4371, 4172]
+        }
+      ],
+      "option-precedence": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 3, 1604, 896, 0, 2771, 2750]
+        }
+      ],
+      "release-stages": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 4, 2183, 3840, 0, 6333, 6286]
+        }
+      ],
+      "review-signatures": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 3, 2134, 896, 0, 4138, 4127]
+        }
+      ],
+      "worker-retries": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 4, 1525, 2560, 0, 4638, 4554]
+        }
+      ],
+      "config-rebase": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 4, 2419, 3200, 0, 2369, 2268]
+        }
+      ],
+      "lease-recovery": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "evidence": [0, 4, 1578, 2560, 0, 4750, 4662]
+        }
+      ],
+      "regional-audit": [
+        {
+          "draft": [0, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 5, 2493, 10112, 0, 3603, 3414]
+        }
+      ],
+      "sync-sample": [
+        {
+          "draft": [1, 2, 0, 0, 0, 0, 0],
+          "evidence": [1, 4, 521, 2176, 0, 229, 132]
+        }
+      ]
+    },
+    "retries": 0,
+    "current": [
+      null,
+      [
+        "missing_source"
+      ],
+      [
+        "missing_source"
+      ],
+      null,
+      [
+        "unread_range"
+      ],
+      [
+        "unread_range"
+      ],
+      null,
+      [
+        "missing_source"
+      ],
+      [
+        "missing_source"
+      ],
+      null,
+      null,
+      [
+        "unread_range"
+      ]
+    ]
+  },
+  "historical": {
+    "decisions": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      [
+        "unread_range"
+      ],
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "comparison": {
+      "pairs": 36,
+      "passed_before": 35,
+      "passed_after": 36,
+      "fixed": 1,
+      "hurt": 0,
+      "tokens_before": 242069,
+      "tokens_after": 251670,
+      "units_before": 399184.4,
+      "units_after": 407172.2
+    }
+  }
+}
