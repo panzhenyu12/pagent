@@ -35,6 +35,7 @@ func stableRead(def tool.ToolDef, root string, replay *draftReplay) tool.ToolDef
 }
 
 type reviewRule struct {
+	CheckOutcomes bool     `json:"check_outcomes,omitempty"`
 	Name          string   `json:"name"`
 	Rule          string   `json:"rule"`
 	OnDemand      bool     `json:"on_demand,omitempty"`
@@ -45,6 +46,9 @@ type reviewRule struct {
 }
 
 func (r reviewRule) gate() string {
+	if r.CheckOutcomes {
+		return "outcomes"
+	}
 	if r.CheckFilters {
 		return "filtered"
 	}
@@ -91,6 +95,9 @@ func reviewRules(raw []byte) ([]reviewRule, error) {
 			rules[i] = r
 		} else if i > 0 {
 			atoms[r.Name] = r.Rule
+		}
+		if r.CheckOutcomes && (!r.ConflictsOnly || r.CheckContract || r.CheckFilters) {
+			return nil, fmt.Errorf("outcome checks require a standalone conflict rule")
 		}
 		if r.CheckFilters && !r.CheckContract {
 			return nil, fmt.Errorf("check_filters requires check_contract")

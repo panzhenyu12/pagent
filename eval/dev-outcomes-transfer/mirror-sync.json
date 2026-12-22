@@ -1,0 +1,29 @@
+{
+  "id": "mirror-sync",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "复核 project.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 mirror+project 的最大 seq，再列出全部 state=failed 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。",
+  "fixture_dir": "../fixtures/mirror-sync",
+  "fixture_hash": "c7f3ee85dcbc493877529629bfc88d0986dc77bf82efca3fa67642dc7f3ec3c5",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b478\\b",
+      "\\b578\\b",
+      "\\b673\\b",
+      "\\b725\\b",
+      "\\b763\\b",
+      "\\b789\\b",
+      "\\b792\\b",
+      "\\b810\\b",
+      "\\b921\\b",
+      "\\b930\\b",
+      "\\b939\\b",
+      "\\b942\\b",
+      "\\b951\\b",
+      "\\b992\\b"
+    ]
+  }
+}

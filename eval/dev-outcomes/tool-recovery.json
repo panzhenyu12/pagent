@@ -1,0 +1,27 @@
+{
+  "id": "tool-recovery",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in tool.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per tool+resource. Then list all seq where status=timeout. Return just the unique sequence numbers in any order, separated by commas or whitespace.",
+  "fixture_dir": "../fixtures/tool-recovery",
+  "fixture_hash": "78552e8ca5e50581539ccc193e9a365b1632430c0545c33a7dd403b1ff4dd638",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){11}\\s*$",
+      "\\b488\\b",
+      "\\b584\\b",
+      "\\b632\\b",
+      "\\b644\\b",
+      "\\b654\\b",
+      "\\b698\\b",
+      "\\b809\\b",
+      "\\b840\\b",
+      "\\b875\\b",
+      "\\b888\\b",
+      "\\b906\\b",
+      "\\b956\\b"
+    ]
+  }
+}

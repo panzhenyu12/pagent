@@ -1,0 +1,28 @@
+{
+  "id": "build-matrix",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in target.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per target+arch. Then list all seq where result=error. Return just the unique sequence numbers in any order, separated by commas or whitespace.",
+  "fixture_dir": "../fixtures/build-matrix",
+  "fixture_hash": "8f6f517115307a04eadff11fac56a2c283e7e2e34fe2aebf0901b98a3aa319a7",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){12}\\s*$",
+      "\\b751\\b",
+      "\\b778\\b",
+      "\\b828\\b",
+      "\\b843\\b",
+      "\\b871\\b",
+      "\\b888\\b",
+      "\\b896\\b",
+      "\\b906\\b",
+      "\\b938\\b",
+      "\\b960\\b",
+      "\\b969\\b",
+      "\\b985\\b",
+      "\\b991\\b"
+    ]
+  }
+}

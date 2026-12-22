@@ -1,0 +1,29 @@
+{
+  "id": "ci-shards",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in suite.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per suite+shard. Then list all seq where status=failed. Return just the unique sequence numbers in any order, separated by commas or whitespace.",
+  "fixture_dir": "../fixtures/ci-shards",
+  "fixture_hash": "6e1afb1f4345acbec3927f29a001bafe8f656c6147edd8fba939a98c9eac0ff6",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b444\\b",
+      "\\b679\\b",
+      "\\b688\\b",
+      "\\b716\\b",
+      "\\b729\\b",
+      "\\b734\\b",
+      "\\b735\\b",
+      "\\b782\\b",
+      "\\b799\\b",
+      "\\b804\\b",
+      "\\b814\\b",
+      "\\b854\\b",
+      "\\b892\\b",
+      "\\b894\\b"
+    ]
+  }
+}

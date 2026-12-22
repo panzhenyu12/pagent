@@ -19,9 +19,9 @@ type prefix struct {
 }
 
 func run() error {
-	gate := flag.String("gate", "", "optional conflict gate: rows, contract or filtered")
+	gate := flag.String("gate", "", "optional conflict gate: rows, contract, filtered or outcomes")
 	flag.Parse()
-	if *gate != "" && *gate != "rows" && *gate != "contract" && *gate != "filtered" {
+	if *gate != "" && *gate != "rows" && *gate != "contract" && *gate != "filtered" && *gate != "outcomes" {
 		return fmt.Errorf("unsupported gate")
 	}
 	var rows []prefix

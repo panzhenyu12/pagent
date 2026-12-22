@@ -69,6 +69,9 @@ func main() {
 		if rule.CheckContract {
 			conflictGate = "contract"
 		}
+		if rule.CheckOutcomes {
+			conflictGate = "outcomes"
+		}
 		if rule.CheckFilters {
 			conflictGate = "filtered"
 		}

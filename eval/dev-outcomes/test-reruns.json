@@ -1,0 +1,27 @@
+{
+  "id": "test-reruns",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in package.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per package+runner. Then list all seq where state=red. Return just the unique sequence numbers in any order, separated by commas or whitespace.",
+  "fixture_dir": "../fixtures/test-reruns",
+  "fixture_hash": "d78f90f6a92e58e6f9f1efbb2deddd470513198c33c33c36598fce47248ed97c",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){11}\\s*$",
+      "\\b608\\b",
+      "\\b720\\b",
+      "\\b778\\b",
+      "\\b800\\b",
+      "\\b813\\b",
+      "\\b940\\b",
+      "\\b945\\b",
+      "\\b949\\b",
+      "\\b984\\b",
+      "\\b986\\b",
+      "\\b991\\b",
+      "\\b993\\b"
+    ]
+  }
+}
