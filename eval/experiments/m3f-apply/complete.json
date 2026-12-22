@@ -1,0 +1,314 @@
+{
+  "inputs": "0e77eb6f260dae1fca2156a743ace466e47cbeb974bf5a144b36c8240ec31434",
+  "options": {
+    "policy": "chat:deepseek-flash",
+    "thinking": "off",
+    "max_steps": 2,
+    "max_repeat": 1,
+    "max_tokens": 1200,
+    "task_budget": 9200,
+    "concurrency": 3,
+    "heldout_split": "apply-c",
+    "mentor_thinking": "off",
+    "mentor_max_tokens": 640,
+    "mentor_timeout_sec": 90,
+    "domain": "",
+    "split": "apply-ab",
+    "round": 0,
+    "rounds": 1,
+    "k": 1,
+    "limit": 60000,
+    "mentor": "chat:deepseek-flash"
+  },
+  "calls": {
+    "full-none": {
+      "ID": "full-none",
+      "Text": "{\"red\":[\"F\"],\"green\":[\"J\"],\"scope\":false,\"versions\":[\"3\",\"6\"],\"rows\":[{\"e\":[\"5\",\"7\",\"4\",\"2\",\"1\"],\"r\":[\"-\",\"-\",\"-\"],\"check\":\"YYN\",\"result\":\"N\"},{\"e\":[\"5\",\"7\",\"4\",\"2\",\"1\"],\"r\":[\"-\",\"-\",\"-\"],\"check\":\"YYN\",\"result\":\"N\"},{\"e\":[\"5\",\"7\",\"8\",\"4\",\"2\",\"1\"],\"r\":[\"-\",\"-\",\"-\"],\"check\":\"YNN\",\"result\":\"N\"},{\"e\":[\"5\",\"7\",\"4\",\"2\",\"1\"],\"r\":[\"-\",\"-\",\"-\"],\"check\":\"YYN\",\"result\":\"N\"},{\"e\":[\"5\",\"7\",\"4\",\"2\",\"1\"],\"r\":[\"-\",\"-\",\"-\"],\"check\":\"YYN\",\"result\":\"N\"},{\"e\":[\"5\",\"7\",\"4\",\"2\",\"1\"],\"r\":[\"-\",\"-\",\"-\"],\"check\":\"YNY\",\"result\":\"N\"}]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 498,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 235
+      },
+      "Failed": false,
+      "digest": "57aa839ac1aba1a4491ea9c27beea2b3040f49c53b71ab73a8b7e446d2a56b23"
+    },
+    "full-v1": {
+      "ID": "full-v1",
+      "Text": "{\"red\":[\"J\"],\"green\":[\"F\"],\"scope\":false,\"versions\":[\"3\",\"6\"],\"rows\":[{\"e\":[\"5\",\"7\",\"1\",\"2\",\"4\"],\"r\":[\"-\",\"-\",\"A\"],\"check\":\"YNY\",\"result\":\"N\"},{\"e\":[\"5\",\"7\",\"1\",\"2\",\"4\"],\"r\":[\"-\",\"-\",\"A\"],\"check\":\"YNY\",\"result\":\"N\"},{\"e\":[\"5\",\"7\",\"1\",\"2\"],\"r\":[\"-\",\"-\",\"-\"],\"check\":\"YNN\",\"result\":\"N\"},{\"e\":[\"5\",\"7\",\"1\",\"2\",\"4\"],\"r\":[\"-\",\"-\",\"A\"],\"check\":\"YNN\",\"result\":\"N\"},{\"e\":[\"5\",\"7\",\"1\",\"2\",\"4\"],\"r\":[\"-\",\"-\",\"A\"],\"check\":\"YNY\",\"result\":\"N\"},{\"e\":[\"5\",\"7\",\"1\",\"2\",\"4\"],\"r\":[\"-\",\"-\",\"A\"],\"check\":\"NNY\",\"result\":\"N\"}]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 527,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 231
+      },
+      "Failed": false,
+      "digest": "5c9a7cb37d286c5abcfe08dccbe75b1e4be5245b445513b403b0f9a1fa9aeaa1"
+    },
+    "full-v2": {
+      "ID": "full-v2",
+      "Text": "{\"red\":\"J\",\"green\":\"F\",\"scope\":false,\"versions\":[\"3\",\"6\"],\"rows\":[{\"e\":[\"1\",\"4\",\"5\",\"7\",\"3\",\"6\"],\"r\":[\"-\",\"B\",\"-\"],\"check\":\"NYN\",\"result\":\"N\"},{\"e\":[\"1\",\"4\",\"5\",\"7\",\"3\",\"6\"],\"r\":[\"-\",\"B\",\"-\"],\"check\":\"NYN\",\"result\":\"N\"},{\"e\":[\"1\",\"4\",\"5\",\"7\",\"3\",\"6\"],\"r\":[\"-\",\"B\",\"-\"],\"check\":\"NYN\",\"result\":\"N\"},{\"e\":[\"1\",\"4\",\"5\",\"7\",\"3\",\"6\"],\"r\":[\"-\",\"B\",\"-\"],\"check\":\"NYN\",\"result\":\"N\"},{\"e\":[\"1\",\"4\",\"5\",\"7\",\"3\",\"6\"],\"r\":[\"-\",\"B\",\"-\"],\"check\":\"NYN\",\"result\":\"N\"},{\"e\":[\"1\",\"4\",\"5\",\"7\",\"3\",\"6\"],\"r\":[\"-\",\"B\",\"-\"],\"check\":\"NYN\",\"result\":\"N\"}]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 550,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 241
+      },
+      "Failed": false,
+      "digest": "fe947ea4b5558861b9628be9812ffb0a8b5412990ef7b0b39a2dbed614385b00"
+    }
+  },
+  "report": {
+    "trials": {
+      "none": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "scope": true,
+          "read": true,
+          "versions": true,
+          "row_count": true,
+          "cited": false,
+          "matched": true,
+          "conditions": false,
+          "consistent": true,
+          "probes": false
+        },
+        "hits": 4,
+        "possible": 6,
+        "rows": [
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          }
+        ],
+        "tokens": 733,
+        "units": 1438.0,
+        "rules": []
+      },
+      "v1": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": true,
+          "read": true,
+          "versions": true,
+          "row_count": true,
+          "cited": false,
+          "matched": false,
+          "conditions": false,
+          "consistent": true,
+          "probes": false
+        },
+        "hits": 4,
+        "possible": 6,
+        "rows": [
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": true,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": true,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          }
+        ],
+        "tokens": 758,
+        "units": 1451.0,
+        "rules": [
+          {
+            "when": "文本精确相等",
+            "accept": [
+              "内容相同"
+            ],
+            "reject": [
+              "仅前缀相同",
+              "内容不同"
+            ],
+            "example": "内容不同",
+            "source": "v1"
+          }
+        ]
+      },
+      "v2": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": true,
+          "read": true,
+          "versions": true,
+          "row_count": true,
+          "cited": false,
+          "matched": false,
+          "conditions": false,
+          "consistent": true,
+          "probes": false
+        },
+        "hits": 4,
+        "possible": 6,
+        "rows": [
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": false
+          },
+          {
+            "cited": false,
+            "matched": false,
+            "conditions": false,
+            "consistent": true,
+            "correct": true
+          }
+        ],
+        "tokens": 791,
+        "units": 1514.0,
+        "rules": [
+          {
+            "when": "文本精确相等",
+            "accept": [
+              "内容相同"
+            ],
+            "reject": [
+              "仅前缀相同",
+              "内容不同"
+            ],
+            "example": "内容不同",
+            "source": "v1"
+          },
+          {
+            "when": "异常预期",
+            "accept": [
+              "本类",
+              "子类"
+            ],
+            "reject": [
+              "无关类",
+              "正常返回"
+            ],
+            "example": "无关类",
+            "source": "v2"
+          }
+        ]
+      }
+    },
+    "reads": 8,
+    "requests": 3,
+    "including_main": 9372,
+    "tokens": 2282,
+    "units": 4403.0,
+    "prior": {
+      "tokens": 0,
+      "units": 0.0,
+      "requests": 0,
+      "reads": 0
+    },
+    "combined_tokens": 2282
+  }
+}
