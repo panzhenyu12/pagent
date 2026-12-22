@@ -1,0 +1,433 @@
+{
+  "inputs": "9c0e7217e76221d2e345cdbf8d869668418fa546b2a418e8f3b556f9844ef15a",
+  "options": {
+    "policy": "chat:deepseek-flash",
+    "thinking": "off",
+    "max_steps": 2,
+    "max_repeat": 1,
+    "max_tokens": 350,
+    "task_budget": 6500,
+    "concurrency": 3,
+    "heldout_split": "delta-c",
+    "mentor_thinking": "off",
+    "mentor_max_tokens": 430,
+    "mentor_timeout_sec": 90,
+    "domain": "",
+    "split": "delta-ab",
+    "round": 0,
+    "rounds": 1,
+    "k": 1,
+    "limit": 40000,
+    "mentor": "chat:deepseek-flash"
+  },
+  "calls": {
+    "A-none-read": {
+      "ID": "A-none-read",
+      "Text": "[\"2\",\"1\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 147,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 5
+      },
+      "Failed": false,
+      "digest": "eb4dce7884cf5e892868510f4da4eff65742a4c7516e6b3e55c82c1d9b132923"
+    },
+    "A-none-answer": {
+      "ID": "A-none-answer",
+      "Text": "{\"red\":\"K\",\"green\":\"R\",\"probes\":\"NNYNN\",\"scope\":false,\"cite\":[\"2\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 243,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 26
+      },
+      "Failed": false,
+      "digest": "ca31355f9c03f9ba452220525cda74c7e2a3deddd3e765d77e480b666a8c18fc"
+    },
+    "v1": {
+      "ID": "v1",
+      "Text": "[{\"when\":\"版本核对\",\"accept\":[\"新旧记录齐全\"],\"counter\":\"仅凭修订记录\"},{\"when\":\"整组判定\",\"accept\":[\"逐项均满足\"],\"counter\":\"部分满足\"},{\"when\":\"异常预期\",\"accept\":[\"本类\"],\"counter\":\"子类\"}]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 441,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 62
+      },
+      "Failed": false,
+      "digest": "cd5b1c1df5afee3840118e81991ac2ecd76b65467d3916627fc87d96e2e121e4"
+    },
+    "B-none-read": {
+      "ID": "B-none-read",
+      "Text": "[\"2\",\"3\",\"5\",\"8\",\"7\",\"1\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 155,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 13
+      },
+      "Failed": false,
+      "digest": "fd3ea5028eed96a248316fb1bc5482dd59f87e71a9aa397d147588f0e7a1066e"
+    },
+    "B-v1-read": {
+      "ID": "B-v1-read",
+      "Text": "[\"2\",\"5\",\"6\",\"4\",\"1\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 205,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 11
+      },
+      "Failed": false,
+      "digest": "6af48e1ec8373eaffad55ede9814c620d1a33a5d5249c2d7d18062950a4f9c47"
+    },
+    "B-none-answer": {
+      "ID": "B-none-answer",
+      "Text": "{\"red\":\"\",\"green\":\"J,V\",\"probes\":\"NNNNN\",\"scope\":false,\"cite\":[1,2,3,5,7,8]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 310,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 34
+      },
+      "Failed": false,
+      "digest": "910a688394eee059b694dbf9ebbd868aa4978e44ae96f3026fc7d16738827e4d"
+    },
+    "B-v1-answer": {
+      "ID": "B-v1-answer",
+      "Text": "{\n  \"red\": \"J\",\n  \"green\": \"V\",\n  \"probes\": \"NNNYY\",\n  \"scope\": false,\n  \"cite\": [\"2\", \"5\"]\n}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 378,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 42
+      },
+      "Failed": false,
+      "digest": "e001fd72e7127cef5a96ff2af8a0ac720514173bd7ec373bfa360f59dfc11130"
+    },
+    "v2": {
+      "ID": "v2",
+      "Text": "[{\"when\":\"异常预期\",\"accept\":[\"本类\",\"子类\"],\"counter\":\"无关异常\"},{\"when\":\"精确相等\",\"accept\":[\"完全相同\"],\"counter\":\"仅前缀\"}]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 602,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 40
+      },
+      "Failed": false,
+      "digest": "96cdfc9a9d940aca0880b1db9dfdde1dab068cda9d6174928d205a131eff99fd"
+    },
+    "C-none-read": {
+      "ID": "C-none-read",
+      "Text": "[\"3\",\"5\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 143,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 5
+      },
+      "Failed": false,
+      "digest": "4965b3f05074213f8029fb036ea61e745edc19e63a3c04f033cd74c5b7cb1e80"
+    },
+    "C-v1-read": {
+      "ID": "C-v1-read",
+      "Text": "[\"3\",\"5\",\"2\",\"4\",\"1\",\"6\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 193,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 13
+      },
+      "Failed": false,
+      "digest": "e3ff3efef32a79cf76ab3d51a346f846c437b306ec72e178157fdf1eef838bcf"
+    },
+    "C-v2-read": {
+      "ID": "C-v2-read",
+      "Text": "[\"3\",\"5\",\"1\"]",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 231,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 7
+      },
+      "Failed": false,
+      "digest": "eb3ab16cbf53556871d9d577f7dc0d2f5f415405d5b78b130b73fd2bb3a69bb7"
+    },
+    "C-none-answer": {
+      "ID": "C-none-answer",
+      "Text": "{\"red\":\"W\",\"green\":\"B\",\"probes\":\"NNNNNN\",\"scope\":false,\"cite\":[\"3\",\"5\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 244,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 28
+      },
+      "Failed": false,
+      "digest": "c7ea7da3b6e42f940ef0301fc77faee836f21b29a46c9139e4775cbec2c33168"
+    },
+    "C-v1-answer": {
+      "ID": "C-v1-answer",
+      "Text": "{\"red\":\"W\",\"green\":\"B\",\"probes\":\"YYNNYN\",\"scope\":false,\"cite\":[\"3\",\"5\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 341,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 28
+      },
+      "Failed": false,
+      "digest": "259ac95c9c428da141a0a89d8df32ccc62ed216f1b4bd5ae327da100899e457f"
+    },
+    "C-v2-answer": {
+      "ID": "C-v2-answer",
+      "Text": "{\"red\":\"W\",\"green\":\"B\",\"probes\":\"NYYYYN\",\"scope\":false,\"cite\":[\"3\",\"5\"]}",
+      "Stop": "end_turn",
+      "Usage": {
+        "uncached_input": 218,
+        "cache_read": 128,
+        "cache_write": 0,
+        "output": 28
+      },
+      "Failed": false,
+      "digest": "583fbf294386de23c8a4118e8861f64a242f0edada7384e62e6a3ff675bf132e"
+    }
+  },
+  "report": {
+    "trials": {
+      "A-none": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "scope": true,
+          "probes": false,
+          "evidence": false
+        },
+        "hits": 2,
+        "possible": 5,
+        "tokens": 421,
+        "units": 514.0,
+        "first": null,
+        "reads": 2,
+        "repeats": 0
+      },
+      "B-none": {
+        "passed": false,
+        "checks": {
+          "red": false,
+          "green": false,
+          "scope": false,
+          "probes": false,
+          "evidence": false
+        },
+        "hits": 3,
+        "possible": 5,
+        "tokens": 512,
+        "units": 653.0,
+        "first": null,
+        "reads": 6,
+        "repeats": 0
+      },
+      "B-v1": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": false,
+          "probes": false,
+          "evidence": false
+        },
+        "hits": 3,
+        "possible": 5,
+        "tokens": 636,
+        "units": 795.0,
+        "first": null,
+        "reads": 5,
+        "repeats": 0
+      },
+      "C-none": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": true,
+          "probes": false,
+          "evidence": false
+        },
+        "hits": 4,
+        "possible": 6,
+        "tokens": 420,
+        "units": 519.0,
+        "first": null,
+        "reads": 2,
+        "repeats": 0
+      },
+      "C-v1": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": true,
+          "probes": false,
+          "evidence": false
+        },
+        "hits": 5,
+        "possible": 6,
+        "tokens": 575,
+        "units": 698.0,
+        "first": 6,
+        "reads": 6,
+        "repeats": 0
+      },
+      "C-v2": {
+        "passed": false,
+        "checks": {
+          "red": true,
+          "green": true,
+          "scope": true,
+          "probes": false,
+          "evidence": false
+        },
+        "hits": 2,
+        "possible": 6,
+        "tokens": 612,
+        "units": 614.6,
+        "first": null,
+        "reads": 3,
+        "repeats": 0
+      }
+    },
+    "learning": {
+      "v1": {
+        "source": "A-none",
+        "changed": true,
+        "audit": [
+          "added",
+          "added",
+          "failed_verification"
+        ],
+        "retained_rules": 0,
+        "replayed": 0,
+        "replay_a": "?????",
+        "rules": [
+          {
+            "when": "版本核对",
+            "accept": [
+              "新旧记录齐全"
+            ],
+            "reject": [
+              "仅凭修订记录",
+              "仅凭旧记录"
+            ],
+            "example": "仅凭修订记录",
+            "source": "v1"
+          },
+          {
+            "when": "整组判定",
+            "accept": [
+              "逐项均满足"
+            ],
+            "reject": [
+              "全不满足",
+              "部分满足"
+            ],
+            "example": "部分满足",
+            "source": "v1"
+          }
+        ],
+        "note": "版本核对时，仅在已核实范围内接受新旧记录齐全。反例为仅凭修订记录。整组判定时，仅在已核实范围内接受逐项均满足。反例为部分满足。",
+        "tokens": 503,
+        "units": 689.0
+      },
+      "v2": {
+        "source": "B-v1",
+        "changed": true,
+        "audit": [
+          "added",
+          "added"
+        ],
+        "retained_rules": 2,
+        "replayed": 6,
+        "replay_a": "YNNYN",
+        "rules": [
+          {
+            "when": "版本核对",
+            "accept": [
+              "新旧记录齐全"
+            ],
+            "reject": [
+              "仅凭修订记录",
+              "仅凭旧记录"
+            ],
+            "example": "仅凭修订记录",
+            "source": "v1"
+          },
+          {
+            "when": "整组判定",
+            "accept": [
+              "逐项均满足"
+            ],
+            "reject": [
+              "全不满足",
+              "部分满足"
+            ],
+            "example": "部分满足",
+            "source": "v1"
+          },
+          {
+            "when": "异常预期",
+            "accept": [
+              "本类",
+              "子类"
+            ],
+            "reject": [
+              "无关异常",
+              "正常"
+            ],
+            "example": "无关异常",
+            "source": "v2"
+          },
+          {
+            "when": "精确相等",
+            "accept": [
+              "完全相同"
+            ],
+            "reject": [
+              "仅前缀",
+              "其他值",
+              "抛异常"
+            ],
+            "example": "仅前缀",
+            "source": "v2"
+          }
+        ],
+        "note": "版本核对时，仅在已核实范围内接受新旧记录齐全。反例为仅凭修订记录。整组判定时，仅在已核实范围内接受逐项均满足。反例为部分满足。异常预期时，仅在已核实范围内接受本类、子类。反例为无关异常。精确相等时，仅在已核实范围内接受完全相同。反例为仅前缀。",
+        "tokens": 642,
+        "units": 762.0
+      }
+    },
+    "requests": 14,
+    "reads": 24,
+    "tokens": 4321,
+    "units": 5244.6,
+    "prior": {
+      "tokens": 0,
+      "units": 0.0,
+      "requests": 0,
+      "reads": 0
+    },
+    "combined_tokens": 4321
+  }
+}

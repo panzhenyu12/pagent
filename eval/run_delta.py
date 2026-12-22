@@ -22,7 +22,7 @@ def witnesses(task):
 
 def mentor(task,trace,submitted,result,parent):
     verified = witnesses(task)
-    options = {k:list(v) for k,v in verified.items() if all(r.when!=k for r in parent.rules)}
+    options = {k:list(v) for k,v in verified.items() if any(parent.judge(k,x) is None for x in v)}
     feedback = dict(read=trace["pages"],answer=submitted[:420],checks=result["checks"],
                     observations=task["probes"],legend=task["legend"],claim=task["claim"],
                     verified=task["truth"],evidence=[task["pages"][k] for k in task["needed"]])
