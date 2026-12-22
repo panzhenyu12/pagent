@@ -1,0 +1,154 @@
+{
+  "tool-runs": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "action.csv",
+          "end_line": 90
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "action.csv",
+          "start_line": 91
+        }
+      ]
+    ],
+    "draft": "487,585,695,731,747,748,786,822,828,830,885,936,942,982,988,990"
+  },
+  "repo-fetch": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "remote.csv",
+          "end_line": 90
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "remote.csv",
+          "start_line": 91
+        }
+      ]
+    ],
+    "draft": "623,638,706,725,785,792,798,823,852,905,932,949,964,984,988,995"
+  },
+  "check-matrix": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "workflow.csv",
+          "end_line": 90
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "workflow.csv",
+          "start_line": 91
+        }
+      ]
+    ],
+    "draft": "437,517,549,694,723,748,761,796,855,858,896,912,925"
+  },
+  "task-failures": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "task.csv",
+          "end_line": 90
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "task.csv",
+          "start_line": 91
+        }
+      ]
+    ],
+    "draft": "564,592,595,612,661,709,733,774,821,831,833,844,890,912"
+  },
+  "backup-audit": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "database.csv",
+          "end_line": 90
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "database.csv",
+          "start_line": 91
+        }
+      ]
+    ],
+    "draft": "469,494,517,563,574,578,691,735,793,847,861,931,958,960,996"
+  },
+  "suite-agents": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "suite.csv",
+          "end_line": 90
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "suite.csv",
+          "start_line": 91
+        }
+      ]
+    ],
+    "draft": "679,684,711,721,742,750,779,847,861,869,915,916,918,944,960,962"
+  },
+  "bundle-verification": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "bundle.csv",
+          "end_line": 90
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "bundle.csv",
+          "start_line": 91
+        }
+      ]
+    ],
+    "draft": "612,627,643,764,775,789,793,801,819,876,918,919,920,933"
+  },
+  "node-upgrades": {
+    "calls": [
+      [
+        "read_file",
+        {
+          "path": "cluster.csv",
+          "end_line": 90
+        }
+      ],
+      [
+        "read_file",
+        {
+          "path": "cluster.csv",
+          "start_line": 91
+        }
+      ]
+    ],
+    "draft": "674,707,722,762,795,850,888,894,903,914,921,960,970,988"
+  }
+}

@@ -31,6 +31,12 @@ func TestLifecycle(t *testing.T) {
 	check.CheckContract = true
 	apply(verify, false)
 	check.CheckContract = false
+	check.CheckOutcomes = true
+	apply(verify, false)
+	check.CheckPages = true
+	apply(verify, false)
+	check.CheckPages = false
+	check.CheckOutcomes = false
 	check.Rule = "Different."
 	apply(verify, false)
 	check.Rule = draft.Rule

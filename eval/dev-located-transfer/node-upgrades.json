@@ -1,0 +1,29 @@
+{
+  "id": "node-upgrades",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "复核 cluster.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 node+cluster 的最大 seq，再列出全部 result=failed 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/node-upgrades",
+  "fixture_hash": "b72ecdc56381ff13464ba3a6802bffde1cc6fa03b88ade775aea64e173118b10",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b674\\b",
+      "\\b707\\b",
+      "\\b722\\b",
+      "\\b762\\b",
+      "\\b795\\b",
+      "\\b850\\b",
+      "\\b888\\b",
+      "\\b894\\b",
+      "\\b903\\b",
+      "\\b914\\b",
+      "\\b921\\b",
+      "\\b960\\b",
+      "\\b970\\b",
+      "\\b988\\b"
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "task-failures",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in task.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per task+machine. Then list all seq where outcome=error. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/task-failures",
+  "fixture_hash": "57466e2588d9b5aca516dbcf6149fae9eca044d867fc7ef778e76467f2f307d9",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b564\\b",
+      "\\b592\\b",
+      "\\b595\\b",
+      "\\b612\\b",
+      "\\b661\\b",
+      "\\b709\\b",
+      "\\b733\\b",
+      "\\b774\\b",
+      "\\b821\\b",
+      "\\b831\\b",
+      "\\b833\\b",
+      "\\b844\\b",
+      "\\b890\\b",
+      "\\b912\\b"
+    ]
+  }
+}

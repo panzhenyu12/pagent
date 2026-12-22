@@ -138,7 +138,11 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			answer := answerPrefix.String() + resp.Text
 			if stop, _ := guard.ShouldStop(); !stop && !truncated && (!s.reviewOnDemand ||
 				(bounces == 0 && len(ReviewTriggers(s.conflictGate, userMessage.Content, answer, s.History()[turnOffset:])) > 0)) {
-				if note := s.reviewAnswer(ctx, stepNo, bounces, answer); note != "" {
+				note := s.reviewAnswer(ctx, stepNo, bounces, answer)
+				if s.selfReview && strings.Contains(note, OutcomeEvidence) {
+					note = OutcomeReview(note, userMessage.Content, answer, s.History()[turnOffset:])
+				}
+				if note != "" && len(note) <= 4096 {
 					if err := s.appendTaggedMessage(provider.NewUserMessage(note), messageTag{origin: OriginHook, originSubtype: SubtypeBeforeComplete}); err != nil {
 						return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, err)
 					}

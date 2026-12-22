@@ -77,6 +77,10 @@ func ReviewReasons(prompt, draft string, messages []provider.Message) []string {
 
 // ReviewTriggers is shared by the online gate and the paired evaluator.
 func ReviewTriggers(gate string, prompt, draft string, messages []provider.Message) []string {
+	return reviewTriggers(gate, prompt, draft, messages, nil)
+}
+
+func reviewTriggers(gate, prompt, draft string, messages []provider.Message, hint *string) []string {
 	var conflict conflictEvidence
 	pagesByID := map[string]*outcomePages{}
 	limited := limitedRequest.MatchString(prompt)
@@ -223,7 +227,7 @@ func ReviewTriggers(gate string, prompt, draft string, messages []provider.Messa
 			if gate == "outcome-pages" {
 				draft = outcomeAnswer(draft)
 			}
-			if reason := conflict.outcomeConflict(prompt, draft); reason != "" {
+			if reason := conflict.outcomeConflict(prompt, draft, hint); reason != "" {
 				return []string{reason}
 			}
 			return nil

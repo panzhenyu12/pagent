@@ -226,6 +226,7 @@ func readDraft(row TrialResult, note string, omitted bool) (*draftReplay, error)
 		// Never replay the unmodified final response by ID or retain its reasoning.
 		*last = provider.Message{Role: provider.RoleAssistant, Content: row.Answer}
 	}
+	p.note = agent.OutcomeReview(note, p.messages[0].Content, row.Answer, p.messages)
 	return p, nil
 }
 
@@ -283,7 +284,7 @@ func checkRevision(draft, final TrialResult, note string, omitted bool) error {
 			return fmt.Errorf("failed hook")
 		}
 		if e.Origin == agent.OriginHook {
-			if seen || len(base.messages) != 0 || len(base.steps) != 0 || e.OriginSubtype != agent.SubtypeBeforeComplete || e.Message == nil || e.Message.Role != provider.RoleUser || e.Message.Content != note {
+			if seen || len(base.messages) != 0 || len(base.steps) != 0 || e.OriginSubtype != agent.SubtypeBeforeComplete || e.Message == nil || e.Message.Role != provider.RoleUser || e.Message.Content != base.note {
 				return fmt.Errorf("wrong review boundary or repeated note")
 			}
 			seen = true

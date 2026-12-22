@@ -1,0 +1,29 @@
+{
+  "id": "backup-audit",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "复核 database.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 replica+database 的最大 seq，再列出全部 health=lost 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/backup-audit",
+  "fixture_hash": "4b8bc393e48914199bf1c845c57bd8a1f99737697e8d6920d7c7a95fcb609f02",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b494\\b",
+      "\\b517\\b",
+      "\\b563\\b",
+      "\\b574\\b",
+      "\\b578\\b",
+      "\\b691\\b",
+      "\\b735\\b",
+      "\\b793\\b",
+      "\\b847\\b",
+      "\\b861\\b",
+      "\\b931\\b",
+      "\\b958\\b",
+      "\\b960\\b",
+      "\\b996\\b"
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "tool-runs",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in action.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per action+host. Then list all seq where state=deadline. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/tool-runs",
+  "fixture_hash": "543ed0ca7e8ef950515ad8f2dacff07668befb971559139ebe9454bd92cb36d5",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b487\\b",
+      "\\b695\\b",
+      "\\b731\\b",
+      "\\b747\\b",
+      "\\b748\\b",
+      "\\b786\\b",
+      "\\b822\\b",
+      "\\b828\\b",
+      "\\b830\\b",
+      "\\b885\\b",
+      "\\b936\\b",
+      "\\b942\\b",
+      "\\b982\\b",
+      "\\b988\\b",
+      "\\b990\\b"
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "repo-fetch",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in remote.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per remote+repository. Then list all seq where result=timeout. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/repo-fetch",
+  "fixture_hash": "619bb035bac09cd6010657e96c251feb2995084c05d3e3ed296287364e92fab8",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b623\\b",
+      "\\b638\\b",
+      "\\b706\\b",
+      "\\b725\\b",
+      "\\b785\\b",
+      "\\b792\\b",
+      "\\b798\\b",
+      "\\b823\\b",
+      "\\b852\\b",
+      "\\b905\\b",
+      "\\b932\\b",
+      "\\b949\\b",
+      "\\b964\\b",
+      "\\b988\\b",
+      "\\b995\\b"
+    ]
+  }
+}

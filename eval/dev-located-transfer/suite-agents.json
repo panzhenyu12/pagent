@@ -1,0 +1,30 @@
+{
+  "id": "suite-agents",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "复核 suite.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 agent+suite 的最大 seq，再列出全部 state=broken 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/suite-agents",
+  "fixture_hash": "7a88e22e34cb1e01fb65d6174b1806f3efec1f45471f997cee1a6db590ea5c5d",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b679\\b",
+      "\\b684\\b",
+      "\\b711\\b",
+      "\\b721\\b",
+      "\\b742\\b",
+      "\\b750\\b",
+      "\\b779\\b",
+      "\\b847\\b",
+      "\\b861\\b",
+      "\\b869\\b",
+      "\\b915\\b",
+      "\\b918\\b",
+      "\\b944\\b",
+      "\\b960\\b",
+      "\\b962\\b"
+    ]
+  }
+}

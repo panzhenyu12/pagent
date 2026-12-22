@@ -28,10 +28,22 @@ FOLLOWUP = [
 ]
 
 
-def build(root=ROOT, followup=False):
+LOCATED = [
+    ("tool-runs", "action", "host", "state", "deadline", "ok", "stale"),
+    ("repo-fetch", "remote", "repository", "result", "timeout", "ok", "wrong"),
+    ("check-matrix", "workflow", "variant", "status", "failed", "passed", "missing"),
+    ("task-failures", "task", "machine", "outcome", "error", "ok", "clean"),
+    ("backup-audit", "database", "replica", "health", "lost", "ready", "excluded"),
+    ("suite-agents", "suite", "agent", "state", "broken", "ok", "stale"),
+    ("bundle-verification", "bundle", "runtime", "status", "failed", "ok", "missing"),
+    ("node-upgrades", "cluster", "node", "result", "failed", "ok", "clean"),
+]
+
+
+def build(root=ROOT, followup=False, located=False):
     probes = {}
-    for i, (key, a, b, flag, bad, good, fault) in enumerate(FOLLOWUP if followup else CASES):
-        rng = Random((238174 if followup else 765920)+i)
+    for i, (key, a, b, flag, bad, good, fault) in enumerate(LOCATED if located else FOLLOWUP if followup else CASES):
+        rng = Random((159232 if located else 238174 if followup else 765920)+i)
         seq = iter(rng.sample(range(100, 1000), 300))
         rows, expected, faults = [], set(), {}
         # Deliberately reuse both halves of the identity, including successful
@@ -84,12 +96,12 @@ def build(root=ROOT, followup=False):
                     fixture_dir="../fixtures/"+key,
                     fixture_hash=sha256(f"F {path} {len(raw)}\n".encode()+raw+b"\n").hexdigest(),
                     grader=dict(kind="regex", answer_regex=patterns))
-        dest = root/(("dev-retries" if followup else "dev-outcomes") + ("" if i < 4 else "-transfer"))
+        dest = root/(("dev-located" if located else "dev-retries" if followup else "dev-outcomes") + ("" if i < 4 else "-transfer"))
         dest.mkdir(parents=True, exist_ok=True)
         (dest/(key+".json")).write_text(json.dumps(spec, ensure_ascii=False, indent=2)+"\n")
         probes[key] = dict(calls=[["read_file", {"path": path, "end_line": 90}],
                                   ["read_file", {"path": path, "start_line": 91}]], draft=",".join(map(str, sorted(draft))))
-    out = root/"experiments/m3-outcomes"/("followup-probes.json" if followup else "probes.json")
+    out = root/"experiments/m3-outcomes"/("located-probes.json" if located else "followup-probes.json" if followup else "probes.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(probes, indent=2)+"\n")
 
@@ -97,3 +109,4 @@ def build(root=ROOT, followup=False):
 if __name__ == "__main__":
     build()
     build(followup=True)
+    build(followup=True, located=True)

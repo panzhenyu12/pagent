@@ -1,0 +1,30 @@
+{
+  "id": "bundle-verification",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "复核 bundle.csv 中仍需处理的记录，行无序，seq 为整数。先排除 mode 为 dry 的记录，取每个 runtime+bundle 的最大 seq，再列出全部 status=failed 的 seq。只返回不重复的序号，顺序不限，逗号或空白分隔。不要解释、标题或 Markdown。",
+  "fixture_dir": "../fixtures/bundle-verification",
+  "fixture_hash": "44c17fa12cab883a4b7a4335e3063e27b25c2d2747dd414ead2335fea9061d9a",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){14}\\s*$",
+      "\\b186\\b",
+      "\\b612\\b",
+      "\\b627\\b",
+      "\\b643\\b",
+      "\\b764\\b",
+      "\\b775\\b",
+      "\\b789\\b",
+      "\\b793\\b",
+      "\\b801\\b",
+      "\\b819\\b",
+      "\\b876\\b",
+      "\\b918\\b",
+      "\\b919\\b",
+      "\\b920\\b",
+      "\\b933\\b"
+    ]
+  }
+}

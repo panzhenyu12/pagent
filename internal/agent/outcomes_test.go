@@ -1,11 +1,15 @@
 package agent
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
 func TestScopedRetry(t *testing.T) {
@@ -63,5 +67,55 @@ func TestOutcomePages(t *testing.T) {
 		if got := ReviewTriggers("outcome-pages", p, answer, slices.Concat(head, a, b)); len(got) != 0 {
 			t.Fatal(answer, got)
 		}
+	}
+}
+
+func TestCommandScopeOnRealExitCodes(t *testing.T) {
+	root := t.TempDir()
+	put := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("go.mod", "module example.test/local\n\ngo 1.22\n")
+	source := "package local\nimport \"testing\"\nfunc TestFast(t *testing.T){}\n"
+	put("suite_test.go", source+"func TestSlow(t *testing.T){t.Fatal()}\n")
+	run := func(cmd string, ok bool) []provider.Message {
+		args, _ := json.Marshal(map[string]string{"command": cmd})
+		result, err := tool.NewExecTool(root).Handler(t.Context(), args)
+		if err != nil || strings.HasPrefix(result, "exit_code: 0\n") != ok {
+			t.Fatal(cmd, err, result)
+		}
+		return evidencePair("exec", string(args), result)
+	}
+	full := "go test ./..."
+	edit := evidencePair("write_file", `{"path":"suite_test.go"}`, "written")
+	events := slices.Concat(edit, run(full, false), run("go test -run TestFast ./...", true))
+	check := func(want bool) {
+		got := ReviewTriggers("outcome-pages", "", full+" passed", events)
+		if (len(got) > 0) != want {
+			t.Fatal(want, got)
+		}
+	}
+	check(true)
+	put("suite_test.go", source)
+	events = append(events, edit...)
+	check(false)
+	events = append(events, run(full, true)...)
+	check(false)
+}
+
+func TestOutcomeReviewOnlyCitesDisputedLines(t *testing.T) {
+	p := "runs.csv. Exclude stage=lab before grouping. Take the latest seq per app+zone. Then list all seq where check=bad."
+	msgs := evidencePair("read_file", `{"path":"runs.csv"}`, "[file runs.csv | lines 1-5 of 5]\n1: app,zone,seq,stage,check\n2: a,x,333,prod,bad\n3: a,x,555,prod,ok\n4: a,y,222,prod,bad\n5: b,y,666,prod,bad")
+	base := "Check. " + OutcomeEvidence
+	for _, test := range []struct{ draft, want string }{{"333,222", "lines 2, 3, 5."}, {"666", "lines 4."}, {"222,666", "Check."}} {
+		s := OutcomeReview(base, p, test.draft, msgs)
+		if !strings.Contains(s, test.want) || strings.Contains(s, "333") || strings.Contains(s, "runs.csv") || strings.Contains(s, "prod") || strings.Contains(s, OutcomeEvidence) {
+			t.Fatal(s)
+		}
+	}
+	if s := OutcomeReview(base, p, "222,666", msgs); s != "Check." {
+		t.Fatal(s)
 	}
 }

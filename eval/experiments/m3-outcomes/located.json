@@ -1,0 +1,18 @@
+[
+  {
+    "name": "generic",
+    "rule": ""
+  },
+  {
+    "name": "prior",
+    "rule": "A later success clears a failure only for the same operation and target. Rebuild the latest eligible result for each complete key, including successes. Apply the requested outcome filter last. For each listed failure look for a newer result on that key. For each omitted failure find its superseding result or explicit exclusion. Check the exact command before claiming recovery. Keep supported answers."
+  },
+  {
+    "check_outcomes": true,
+    "check_pages": true,
+    "conflicts_only": true,
+    "name": "conflict",
+    "on_demand": true,
+    "rule": "A later success clears a failure only for the same operation and target. Rebuild the latest eligible result for each complete key, including successes. Apply the requested outcome filter last. For each listed failure look for a newer result on that key. For each omitted failure find its superseding result or explicit exclusion. Check the exact command before claiming recovery. Keep supported answers. {outcome_evidence}"
+  }
+]

@@ -18,9 +18,8 @@ var (
 	outcomeNumber = regexp.MustCompile(`[0-9]+`)
 )
 
-// Only consume visible, unambiguous rows. Return a fixed reason, never
-// identifiers, data from a row, or a proposed replacement answer.
-func (v *conflictEvidence) outcomeConflict(prompt, answer string) string {
+// Only emit fixed reasons and optional source coordinates, never cell values.
+func (v *conflictEvidence) outcomeConflict(prompt, answer string, hint *string) string {
 	if v.ambiguous || v.body == "" || limitedRequest.MatchString(prompt) || !outcomeList.MatchString(answer) {
 		return ""
 	}
@@ -69,6 +68,38 @@ func (v *conflictEvidence) outcomeConflict(prompt, answer string) string {
 			latest[k] = max(n, latest[k])
 		}
 	}
+	if hint != nil && len(rows) == len(v.lines) && !v.searchOnly {
+		// Cite all the records for each disputed identity, including
+		// successful retries. Physical line numbers are not sequence IDs.
+		submitted := map[int]bool{}
+		for _, s := range outcomeNumber.FindAllString(answer, -1) {
+			n, e := strconv.Atoi(s)
+			if e != nil {
+				return ""
+			}
+			submitted[n] = true
+		}
+		disputed := map[key]bool{}
+		for n, row := range bySeq {
+			k := key{row[a], row[b]}
+			current, exists := latest[k]
+			if submitted[n] != (keep(row) && exists && current == n && row[flag] == m[4]) {
+				disputed[k] = true
+			}
+		}
+		var lines []string
+		for i, row := range rows[1:] {
+			if disputed[key{row[a], row[b]}] {
+				lines = append(lines, strconv.Itoa(i+2))
+			}
+			if len(lines) == 32 {
+				break
+			}
+		}
+		if len(lines) > 0 {
+			*hint = "Possible membership conflict. Recheck the complete keys on CSV source lines " + strings.Join(lines, ", ") + ". These are physical line numbers, not sequence values. Verify each against its other attempts and change only contradicted entries."
+		}
+	}
 	seen := map[int]bool{}
 	for _, s := range outcomeNumber.FindAllString(answer, -1) {
 		n, e := strconv.Atoi(s)
@@ -104,6 +135,19 @@ func (v *conflictEvidence) outcomeConflict(prompt, answer string) string {
 	return ""
 }
 
+const OutcomeEvidence = "{outcome_evidence}"
+
+// Expand an explicit marker using only the current draft and visible evidence.
+// No prompt values, tool bodies or cell text are interpolated.
+func OutcomeReview(note, prompt, answer string, msgs []provider.Message) string {
+	if !strings.Contains(note, OutcomeEvidence) {
+		return note
+	}
+	var hint string
+	reviewTriggers("outcome-pages", prompt, answer, msgs, &hint)
+	return strings.TrimSpace(strings.ReplaceAll(note, OutcomeEvidence, hint))
+}
+
 // A narrower rerun cannot clear a prior failure of the named command.
 func commandContradiction(draft string, messages []provider.Message) bool {
 	claim := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(draft), "."))
@@ -134,7 +178,10 @@ func commandContradiction(draft string, messages []provider.Message) bool {
 		matched := false
 		for _, r := range m.ToolResults {
 			if r.ToolName == "write_file" {
-				return false
+				// A later run can validate the new tree. A run in the same
+				// parallel batch does not establish ordering with the edit.
+				failed = false
+				break
 			}
 			if !calls[r.CallID] || r.ToolName != "exec" {
 				continue

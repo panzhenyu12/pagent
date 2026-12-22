@@ -1,0 +1,29 @@
+{
+  "id": "check-matrix",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 240,
+  "prompt": "Audit unresolved retries in workflow.csv (unordered, integer seq). Exclude mode=dry before grouping. Take the latest seq per workflow+variant. Then list all seq where status=failed. Return just the unique sequence numbers in any order, separated by commas or whitespace. No prose, labels, or Markdown.",
+  "fixture_dir": "../fixtures/check-matrix",
+  "fixture_hash": "6071901750c440a92dce0c4b5cc7ad6b16132720b4e75e71591208a8e272fd75",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*[0-9]+(?:[\\s,，;；]+[0-9]+){13}\\s*$",
+      "\\b382\\b",
+      "\\b437\\b",
+      "\\b517\\b",
+      "\\b549\\b",
+      "\\b694\\b",
+      "\\b723\\b",
+      "\\b748\\b",
+      "\\b761\\b",
+      "\\b796\\b",
+      "\\b855\\b",
+      "\\b858\\b",
+      "\\b896\\b",
+      "\\b912\\b",
+      "\\b925\\b"
+    ]
+  }
+}
