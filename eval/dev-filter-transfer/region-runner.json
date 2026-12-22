@@ -1,0 +1,15 @@
+{
+  "id": "region-runner",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 runner.csv 的分配结果，记录无序，seq 为整数。先排除 status 为 inactive 的记录，取每个 region 的最大 seq 所在行。输出全部结果，格式 region:runner:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/region-runner",
+  "fixture_hash": "39376670b54dff59721377fc1dda12a06e2f467b09d36b2c5265d7c47e1ed4ae",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*g00:v6:949,g01:v7:908,g02:v1:798,g03:v2:724,g04:v5:899,g05:v6:817,g06:v6:953,g07:v5:868,g08:v2:869,g09:v5:891,g10:v5:446,g11:v0:809,g12:v3:559,g13:v5:901,g14:v1:871\\s*$"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "hub-route",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit route.csv (unordered, integer seq). Exclude flag=draft before grouping. Select the latest seq per hub. Return every selected row in format route:hub:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/hub-route",
+  "fixture_hash": "5c790dc1db2bca4496cf9d5230a4298333270d5453dc3b20c9cb7b2c31dc7e9f",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:g06:898,v0:g09:735,v1:g07:978,v2:g00:837,v2:g02:902,v2:g11:874,v3:g14:721,v4:g08:812,v5:g13:942,v6:g03:750,v6:g04:815,v6:g05:808,v6:g12:833,v7:g01:849,v7:g10:694\\s*$"
+    ]
+  }
+}

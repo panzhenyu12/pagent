@@ -69,6 +69,9 @@ func main() {
 		if rule.CheckContract {
 			conflictGate = "contract"
 		}
+		if rule.CheckFilters {
+			conflictGate = "filtered"
+		}
 		*onDemand = true
 	}
 	if *selfReview && *onDemand {

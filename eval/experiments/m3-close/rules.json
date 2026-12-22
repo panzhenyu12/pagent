@@ -1,0 +1,14 @@
+[
+  {
+    "name": "generic",
+    "rule": ""
+  },
+  {
+    "check_contract": true,
+    "check_filters": true,
+    "conflicts_only": true,
+    "name": "conflict",
+    "on_demand": true,
+    "rule": "Check the requested key and output layout first. Discard explicitly excluded rows before comparing integer sequences. For each key check the maximum eligible sequence and copy all fields from that same row. Check missing and repeated keys. For build or test claims check the latest corresponding result. Keep supported answers."
+  }
+]

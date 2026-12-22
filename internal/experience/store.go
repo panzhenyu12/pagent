@@ -20,6 +20,7 @@ type Observation struct {
 	Note   string `json:"note"`
 }
 type Draft struct {
+	CheckFilters  bool   `json:"check_filters,omitempty"`
 	CheckContract bool   `json:"check_contract,omitempty"`
 	Observations  []int  `json:"observations,omitempty"`
 	Parents       []int  `json:"parents,omitempty"`
@@ -28,6 +29,7 @@ type Draft struct {
 	Rule          string `json:"rule"`
 }
 type Evidence struct {
+	CheckFilters  bool     `json:"check_filters,omitempty"`
 	CheckContract bool     `json:"check_contract,omitempty"`
 	Receipt       string   `json:"receipt"`
 	Rule          string   `json:"rule"`
@@ -79,6 +81,9 @@ func (s *State) revision(n int) *Revision {
 }
 
 func (s *State) add(d Draft) error {
+	if d.CheckFilters && !d.CheckContract {
+		return fmt.Errorf("filter validation requires output contract checks")
+	}
 	if !clean(d.Rule) || !clean(d.Scope) || !clean(d.Exception) {
 		return fmt.Errorf("supply short sanitized rule, scope and exception")
 	}
@@ -108,7 +113,7 @@ func (s *State) add(d Draft) error {
 }
 
 func (v *Revision) validate(e *Evidence) error {
-	if v.Status != "draft" || e == nil || e.Rule != v.Rule || e.CheckContract != v.CheckContract || !digest.MatchString(e.Receipt) || len(e.Tasks) == 0 ||
+	if v.Status != "draft" || e == nil || e.Rule != v.Rule || e.CheckFilters != v.CheckFilters || e.CheckContract != v.CheckContract || !digest.MatchString(e.Receipt) || len(e.Tasks) == 0 ||
 		e.Samples < len(e.Tasks) || min(e.Before, e.FixedPass, e.RoutedPass, e.Hurt) < 0 || max(e.Before, e.FixedPass, e.RoutedPass) > e.Samples ||
 		e.Hurt > e.Before || e.Hurt > e.Samples-e.RoutedPass || e.FixedUnits <= 0 || e.RoutedUnits <= 0 {
 		return fmt.Errorf("invalid validation or mismatched rule")

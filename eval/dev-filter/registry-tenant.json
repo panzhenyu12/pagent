@@ -1,0 +1,15 @@
+{
+  "id": "registry-tenant",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit tenant.csv (unordered, integer seq). Exclude phase=pending before grouping. Select the latest seq per registry. Return every selected row in format registry:tenant:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/registry-tenant",
+  "fixture_hash": "88aad9507662dcfc49586ce1bce435e66a253942db437b56c297252fd76ef004",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*g00:v6:878,g01:v1:781,g02:v2:979,g03:v5:895,g04:v5:625,g05:v4:920,g06:v4:773,g07:v2:770,g08:v1:940,g09:v2:888,g10:v2:922,g11:v6:736,g12:v5:823,g13:v4:702,g14:v1:605\\s*$"
+    ]
+  }
+}

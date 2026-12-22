@@ -1,0 +1,15 @@
+{
+  "id": "node-pool",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit pool.csv (unordered, integer seq). Exclude status=retired before grouping. Select the latest seq per node. Return every selected row in format pool:node:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/node-pool",
+  "fixture_hash": "838785cadd3c4f3d2a9d18ef6783a7abc1c5251cabf79e400e8c028389f884d6",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:g00:578,v0:g11:569,v1:g04:719,v2:g06:796,v2:g09:751,v2:g10:830,v2:g13:795,v4:g02:959,v4:g07:693,v4:g14:868,v6:g01:928,v6:g05:811,v7:g03:767,v7:g08:661,v7:g12:950\\s*$"
+    ]
+  }
+}

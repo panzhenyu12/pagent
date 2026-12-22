@@ -43,6 +43,7 @@ func runExperience(ctx context.Context, args []string, out, stderr io.Writer) er
 		fs.StringVar(&e.Observation.Note, "note", "", "sanitized failure or recovery")
 	case "draft":
 		e.Draft = new(experience.Draft)
+		fs.BoolVar(&e.Draft.CheckFilters, "check-filters", false, "also check explicit eligibility before grouping (requires -check-contract)")
 		fs.BoolVar(&e.Draft.CheckContract, "check-contract", false, "also check output and coverage constraints")
 		fs.StringVar(&from, "from", "", "observation IDs")
 		fs.StringVar(&parents, "parents", "", "previous versions to revise or merge")
@@ -94,6 +95,9 @@ func runExperience(ctx context.Context, args []string, out, stderr io.Writer) er
 		}
 		v := s.Versions[e.Version-1]
 		rule := map[string]any{"name": "conflict", "rule": v.Rule, "on_demand": true, "conflicts_only": true}
+		if v.CheckFilters {
+			rule["check_filters"] = true
+		}
 		if v.CheckContract {
 			rule["check_contract"] = true
 		}

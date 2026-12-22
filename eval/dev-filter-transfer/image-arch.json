@@ -1,0 +1,15 @@
+{
+  "id": "image-arch",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 arch.csv 的分配结果，记录无序，seq 为整数。先排除 state 为 hold 的记录，取每个 image 的最大 seq 所在行。输出全部结果，格式 image:arch:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/image-arch",
+  "fixture_hash": "47c99b3dc59ac8d6536a1ddbbdb47cf289973527768f01da27ad4229359df48c",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*g00:v3:815,g01:v7:891,g02:v0:823,g03:v1:626,g04:v1:625,g05:v6:773,g06:v3:576,g07:v1:977,g08:v0:578,g09:v1:676,g10:v0:946,g11:v7:759,g12:v5:830,g13:v0:667,g14:v4:949\\s*$"
+    ]
+  }
+}

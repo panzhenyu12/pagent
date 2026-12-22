@@ -1,0 +1,15 @@
+{
+  "id": "job-zone",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "Audit zone.csv (unordered, integer seq). Exclude stage=test before grouping. Select the latest seq per job. Return every selected row in format zone:job:seq. Sort the formatted strings lexicographically. One comma-separated line only, no spaces.",
+  "fixture_dir": "../fixtures/job-zone",
+  "fixture_hash": "ef0688deeb6fdfa3c41b0e52cfab97cb78b7f38cce19274a1403e2ff6dca2397",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:g00:955,v1:g02:970,v1:g05:891,v2:g14:954,v3:g04:922,v3:g06:697,v3:g09:876,v3:g12:905,v4:g01:524,v5:g07:513,v5:g11:906,v6:g03:933,v6:g08:967,v6:g13:592,v7:g10:435\\s*$"
+    ]
+  }
+}

@@ -104,7 +104,11 @@ func ReviewTriggers(gate string, prompt, draft string, messages []provider.Messa
 				continue
 			}
 			if gate != "" {
-				conflict.observe(c.Name, args.Path, args.Command, r)
+				if gate == "filtered" && !r.IsError && (c.Name == "read_file" || c.Name == "rg_search") {
+					conflict.capture(prompt, c.Name, args.Path, args.Pattern, r.Content)
+				} else {
+					conflict.observe(c.Name, args.Path, args.Command, r)
+				}
 				if gate == "contract" && c.Name == "rg_search" && !r.IsError {
 					conflict.search(args.Path, args.Pattern, r.Content)
 				}
@@ -182,7 +186,10 @@ func ReviewTriggers(gate string, prompt, draft string, messages []provider.Messa
 		}
 	}
 	if gate != "" {
-		return conflict.reasons(prompt, draft, gate == "contract")
+		if gate == "filtered" {
+			conflict.assemble()
+		}
+		return conflict.reasons(prompt, draft, gate != "rows")
 	}
 	var reasons []string
 	if !limited {

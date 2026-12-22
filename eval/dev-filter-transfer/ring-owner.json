@@ -1,0 +1,15 @@
+{
+  "id": "ring-owner",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 owner.csv 的分配结果，记录无序，seq 为整数。先排除 phase 为 queued 的记录，取每个 ring 的最大 seq 所在行。输出全部结果，格式 owner:ring:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/ring-owner",
+  "fixture_hash": "cc65a503152cc8cb81933e43b9490e4e3034eb89ac1c4dec7782f1364656d415",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:g00:798,v0:g06:861,v2:g12:694,v2:g14:786,v4:g04:903,v4:g05:826,v4:g09:881,v4:g10:835,v4:g13:917,v5:g01:868,v5:g02:726,v5:g08:797,v6:g07:783,v7:g03:954,v7:g11:793\\s*$"
+    ]
+  }
+}

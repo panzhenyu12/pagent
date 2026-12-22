@@ -19,6 +19,7 @@ var (
 
 // Track only evidence from the current turn. Never put user data in a bounce.
 type conflictEvidence struct {
+	fragments
 	failedTest, failedBuild bool
 	file, body              string
 	ambiguous, searchOnly   bool
@@ -158,9 +159,14 @@ func (v *conflictEvidence) rowConflict(prompt, draft string, contract bool) stri
 		return ""
 	}
 	key := -1
-	// Only an explicit unfiltered last-write contract justifies a stale claim.
+	// A filtered projection is valid only when the predicate precedes grouping.
+	filter, ok := v.predicate(prompt, cols)
+	if !ok {
+		return ""
+	}
+
 	latest := newestKey.FindAllStringSubmatch(prompt, 2)
-	if len(latest) == 1 && allRows.MatchString(prompt) && (!strings.Contains(latest[0][0], "每个") || strings.Contains(prompt, latest[0][0]+" 的最大 seq")) {
+	if len(latest) == 1 && (filter != nil || allRows.MatchString(prompt)) && (!strings.Contains(latest[0][0], "每个") || strings.Contains(prompt, latest[0][0]+" 的最大 seq")) {
 		if k, ok := cols[latest[0][1]]; ok && (k == a || k == b) {
 			key = k
 		}
@@ -173,7 +179,7 @@ func (v *conflictEvidence) rowConflict(prompt, draft string, contract bool) stri
 			return ""
 		}
 		bySeq[n] = r
-		if key >= 0 {
+		if key >= 0 && (filter == nil || filter(r)) {
 			last[r[key]] = max(last[r[key]], n)
 		}
 	}
@@ -193,10 +199,15 @@ func (v *conflictEvidence) rowConflict(prompt, draft string, contract bool) stri
 			return ""
 		}
 		if r != nil && key >= 0 {
+			if v.lines != nil && seen[r[key]] {
+				return "duplicate_key"
+			}
 			seen[r[key]] = true
 		}
 		if r == nil || fields[0] != r[a] || fields[1] != r[b] {
 			reason = "row_mismatch"
+		} else if filter != nil && !filter(r) {
+			reason = "excluded_row"
 		} else if key >= 0 && last[r[key]] > n && reason == "" {
 			reason = "superseded_row"
 		}

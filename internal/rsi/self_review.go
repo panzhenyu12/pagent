@@ -39,11 +39,15 @@ type reviewRule struct {
 	Rule          string   `json:"rule"`
 	OnDemand      bool     `json:"on_demand,omitempty"`
 	ConflictsOnly bool     `json:"conflicts_only,omitempty"`
+	CheckFilters  bool     `json:"check_filters,omitempty"`
 	CheckContract bool     `json:"check_contract,omitempty"`
 	Combine       []string `json:"combine,omitempty"`
 }
 
 func (r reviewRule) gate() string {
+	if r.CheckFilters {
+		return "filtered"
+	}
 	if r.CheckContract {
 		return "contract"
 	}
@@ -87,6 +91,9 @@ func reviewRules(raw []byte) ([]reviewRule, error) {
 			rules[i] = r
 		} else if i > 0 {
 			atoms[r.Name] = r.Rule
+		}
+		if r.CheckFilters && !r.CheckContract {
+			return nil, fmt.Errorf("check_filters requires check_contract")
 		}
 		if r.CheckContract && !r.ConflictsOnly {
 			return nil, fmt.Errorf("check_contract requires conflicts_only")

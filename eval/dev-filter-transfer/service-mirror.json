@@ -1,0 +1,15 @@
+{
+  "id": "service-mirror",
+  "diagnostic": true,
+  "read_only": true,
+  "timeout_sec": 180,
+  "prompt": "核对 mirror.csv 的分配结果，记录无序，seq 为整数。先排除 stage 为 trial 的记录，取每个 service 的最大 seq 所在行。输出全部结果，格式 mirror:service:seq，按格式化后的字符串字典序升序，用英文逗号分隔。只输出一行，不加空格或说明。",
+  "fixture_dir": "../fixtures/service-mirror",
+  "fixture_hash": "2a199c9e2854f0d2e209be63c5f499b0b0bcb37a906847c07058b7991c5b8a21",
+  "grader": {
+    "kind": "regex",
+    "answer_regex": [
+      "^\\s*v0:g04:758,v0:g05:818,v0:g07:697,v0:g12:923,v1:g01:937,v2:g02:722,v2:g03:524,v3:g00:731,v3:g10:895,v3:g14:970,v4:g08:977,v4:g11:778,v5:g09:829,v6:g13:966,v7:g06:971\\s*$"
+    ]
+  }
+}
