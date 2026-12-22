@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
@@ -55,9 +57,42 @@ func (l *learningController) notice() string {
 		return "\nRSI · " + err.Error()
 	}
 	if r == nil || r.State == "skipped" {
-		return ""
+		return l.otherReviews()
 	}
 	return "\n" + l.status(r)
+}
+
+// Only point to this workspace's daily sessions. Never silently change the
+// active context or attach a different conversation's candidate to this one.
+func (l *learningController) otherReviews() string {
+	if l.sessionsDir == "" || l.reviewRoot == "" {
+		return ""
+	}
+	logs, err := agent.ListSessions(l.sessionsDir)
+	if err != nil {
+		return ""
+	}
+	var b strings.Builder
+	shown := 0
+	for _, log := range logs {
+		if log.ID == l.sess.ID() {
+			continue
+		}
+		file, err := learn.NewReviewFile(l.reviewRoot, l.workspace, log.ID)
+		if err != nil {
+			continue
+		}
+		r, err := file.Load()
+		if err != nil || r == nil || r.Candidate == nil {
+			continue
+		}
+		fmt.Fprintf(&b, "\nRSI · %s in this workspace · /sessions %s then /learn --review", r.State, log.ID)
+		shown++
+		if shown == 3 {
+			break
+		}
+	}
+	return b.String()
 }
 
 func (l *learningController) previewClosed(p *learn.Proposal) string {
@@ -75,14 +110,21 @@ func (l *learningController) status(r *learn.Review) string {
 		if l.ready != nil {
 			return "Pending · /learn --review or /learn --dismiss"
 		}
-		return "No learning checkpoint for this session."
+		return "No learning checkpoint for this session." + l.otherReviews()
 	}
 	state := r.State
 	switch state {
 	case "running":
 		state = "interrupted"
 	case "pending", "conflict":
-		state += " · " + r.Candidate.SkillName + " · /learn --review or /learn --dismiss"
+		state += " · " + r.Candidate.SkillName
+		if summary := r.Candidate.CheckSummary(); summary != "" {
+			state += " · " + summary
+		}
+		if r.State == "conflict" && len(r.Candidate.Changes) > 0 {
+			state += " · /learn --retry"
+		}
+		state += " · /learn --review or /learn --dismiss"
 	}
 	if r.Candidate == nil && r.State != "skipped" {
 		state += " · /learn --retry or /learn --dismiss"
@@ -91,7 +133,8 @@ func (l *learningController) status(r *learn.Review) string {
 }
 
 func (l *learningController) retry(ctx context.Context, r *learn.Review) (func() learnResult, string, error) {
-	if l.cancel != nil || l.ready != nil || r == nil || r.Candidate != nil || r.State == "skipped" {
+	conflict := r != nil && r.State == "conflict" && len(r.Candidate.Changes) > 0
+	if l.cancel != nil || r == nil || !conflict && (l.ready != nil || r.Candidate != nil) || r.State == "skipped" {
 		return nil, "", fmt.Errorf("no failed learning to retry · /learn --status")
 	}
 	snap, err := l.sess.RetrySnapshot(r.Count, r.Digest)
@@ -101,6 +144,10 @@ func (l *learningController) retry(ctx context.Context, r *learn.Review) (func()
 	var existing []skill.Skill
 	if l.catalog != nil {
 		existing = l.catalog.List()
+	}
+	if conflict {
+		r.Target = r.Candidate.SkillName
+		l.ready = nil
 	}
 	return l.reviewJob(ctx, snap, existing, *r), "", nil
 }

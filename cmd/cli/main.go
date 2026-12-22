@@ -406,6 +406,9 @@ func main() {
 	learner := &learningController{feedback: feedback, cfg: lc, sess: sess, catalog: skillCatalog}
 	if store != nil {
 		learner.reviewRoot, learner.workspace = learnSkillsDir, *rootDir
+		if picker != nil {
+			learner.sessionsDir = picker.dir
+		}
 	}
 	defer learner.clear()
 

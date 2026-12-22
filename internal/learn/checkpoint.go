@@ -32,6 +32,7 @@ type reviewDisk struct {
 	Blocked, Source, Header, Path           string
 	Hash, History                           [sha256.Size]byte
 	Notes                                   []ChangeNote
+	Checks                                  []Check
 	OriginalLines, NewLines, Added, Removed int
 	Diff                                    []string
 }
@@ -96,6 +97,7 @@ func (f *ReviewFile) Load() (*Review, error) {
 		if p == nil || !validSlugRe.MatchString(p.SkillName) || (p.Action != "merge" && p.Action != "create") || (d.State == "conflict") != (d.Blocked != "") || (p.Action == "merge") != (d.Path != "") {
 			return nil, invalid
 		}
+		p.Checks = d.Checks
 		p.Blocked, p.source, p.header, p.sourcePath = d.Blocked, d.Source, d.Header, d.Path
 		p.sourceHash, p.sourceHistory, p.prepared, p.notes = d.Hash, d.History, p.Action == "merge", d.Notes
 		p.ExistingLines, p.NewLines, p.LinesAdded, p.LinesRemoved, p.DiffPreview = d.OriginalLines, d.NewLines, d.Added, d.Removed, d.Diff
@@ -127,6 +129,7 @@ func (f *ReviewFile) Save(r *Review) error {
 			candidate.Changes[i].Quote = ""
 		}
 		d.Candidate = &candidate
+		d.Checks = p.Checks
 		d.Blocked, d.Source, d.Header, d.Path = p.Blocked, p.source, p.header, p.sourcePath
 		d.Hash, d.History, d.Notes = p.sourceHash, p.sourceHistory, p.notes
 		d.OriginalLines, d.NewLines, d.Added, d.Removed, d.Diff = p.ExistingLines, p.NewLines, p.LinesAdded, p.LinesRemoved, p.DiffPreview

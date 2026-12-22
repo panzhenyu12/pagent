@@ -72,6 +72,7 @@ type Proposal struct {
 	Changes []Change `json:"changes,omitempty"`
 	Pages   []int    `json:"pages,omitempty"`
 	Blocked string   `json:"-"`
+	Checks  []Check  `json:"-"`
 	// Local evidence only, never accepted from model output.
 	notes         []ChangeNote
 	source        string
@@ -138,7 +139,7 @@ Rules:
    - "merge" if an existing skill already covers the same domain/workflow.
    - "create" if this is a distinct reusable workflow.
    - "skip" if the method is already documented, the evidence is inconclusive, or there is no reusable procedure to save.
-3. For merge, send only a concise incremental patch. Propose one high-value change backed by exact evidence. Do not bundle unrelated findings. Do not repeat the original document. Include "changes" in the JSON object, e.g.
+3. For merge, send only a concise incremental patch. Keep each independently supported lesson for this skill in a separate change. Never combine unrelated findings into one rule. Do not repeat the original document. Include "changes" in the JSON object, e.g.
    {"action":"merge","skill_name":"existing-name","changes":[{"kind":"correct","target":"- Run the entire suite.","text":"- For quick checks, run the affected package tests.","scope":"quick checks","reason":"package tests reproduce the failure","quote":"failed in the package test"}]}
    Use the actual evidence, skill name and exact original line from this session. Escape double quotes in values.
    - Use "add" for a new independent rule (empty target). Use "exception" for a different scope or counterexample; keep the rule and add a scoped exception. Use "correct" only for a disproved rule in the SAME scope. Use "conflict" if unresolved. Never disguise a contradiction as add.
@@ -248,7 +249,7 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 	}
 
 	if len(loaded) > 0 {
-		b.WriteString("\nFor an existing skill, prefer consolidating overlapping rules while preserving conditions, checks and exceptions. For merge, read_more or skip, use ONLY one compact JSON object (no tags, no Markdown block, no case). For merge provide action, skill_name and changes. Prefer the single strongest verified lesson. Use a short literal quote without embedded JSON or quotation marks.\n")
+		b.WriteString("\nFor an existing skill, prefer consolidating overlapping rules while preserving conditions, checks and exceptions. For merge, read_more or skip, use ONLY one compact JSON object (no tags, no Markdown block, no case). For merge provide action, skill_name and changes. Use distinct literal quotes from the original observations, not text copied from old rules. Escape any JSON in quotes.\n")
 	}
 	if mode == Context {
 		return b.String(), loaded
@@ -616,6 +617,12 @@ func FormatPreview(prop *Proposal, targetSkillPath string) string {
 	fmt.Fprintf(&b, "Trigger : %s\n", prop.Description)
 	if strings.TrimSpace(prop.Summary) != "" {
 		fmt.Fprintf(&b, "Summary : %s\n", strings.TrimSpace(prop.Summary))
+	}
+	if summary := prop.CheckSummary(); summary != "" {
+		fmt.Fprintln(&b, summary)
+		for i, c := range prop.Checks {
+			fmt.Fprintf(&b, "  #%d %s · %s\n", i+1, c.State, c.Detail)
+		}
 	}
 	if prop.Blocked == "" {
 		for _, c := range prop.Changes {

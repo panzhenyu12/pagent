@@ -20,21 +20,21 @@ const learnHelp = "/learn [--context|--independent] [notes] | /learn --review | 
 // The UI owns the controller. A worker only receives a frozen request and skill
 // list. It can checkpoint the review, but cannot apply skills or issue tools.
 type learningController struct {
-	reviewRoot, workspace string
-	reviewMu              sync.Mutex
-	epoch                 uint64
-	feedback              *learn.Feedback
-	recent                map[string]skill.Use
-	focus                 string
-	target                string
-	feedbackReason        string
-	cfg                   harness.LearningConfig
-	sess                  *agent.Session
-	catalog               *skill.Catalog
-	signals               learn.Signals
-	ready                 *learn.Proposal
-	cancel                context.CancelFunc
-	generation            uint64
+	reviewRoot, workspace, sessionsDir string
+	reviewMu                           sync.Mutex
+	epoch                              uint64
+	feedback                           *learn.Feedback
+	recent                             map[string]skill.Use
+	focus                              string
+	target                             string
+	feedbackReason                     string
+	cfg                                harness.LearningConfig
+	sess                               *agent.Session
+	catalog                            *skill.Catalog
+	signals                            learn.Signals
+	ready                              *learn.Proposal
+	cancel                             context.CancelFunc
+	generation                         uint64
 }
 
 type learnResult struct {
@@ -88,13 +88,14 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 		req.MaxTokens = *cap
 	}
 	file, err := l.reviewFile()
+	recheck := record.Candidate
 	record.State, record.Count, record.Digest = "running", len(req.Messages), snap.Digest()
 	record.Candidate = nil
 	record.RetryLimit = 0
 	l.reviewMu.Lock()
 	l.epoch++
 	epoch := l.epoch
-	if err == nil {
+	if err == nil && recheck == nil {
 		err = file.Save(&record)
 	}
 	l.reviewMu.Unlock()
@@ -103,6 +104,20 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 			return learnResult{err: fmt.Errorf("learning checkpoint: %w", err)}
 		}
 		options := learn.ReviewOptions{Target: record.Target, Focus: record.Focus, Automatic: record.Automatic, Synthetic: snap.Synthetic, RetryMaxTokens: retry, OnRetry: func(limit int) { record.RetryLimit = limit }}
+		options.Recheck = recheck
+		var partial *learn.Proposal
+		options.OnPartial = func(p *learn.Proposal, usage provider.NormalizedUsage) error {
+			l.reviewMu.Lock()
+			defer l.reviewMu.Unlock()
+			if epoch != l.epoch {
+				return context.Canceled
+			}
+			marker := record
+			marker.State, marker.Candidate, marker.Guidance, marker.Focus = "pending", p, "", ""
+			marker.Usage = marker.Usage.Add(usage)
+			partial = p
+			return file.Save(&marker)
+		}
 		prop, usage, runErr := learn.DistillWithOptions(ctx, snap.Provider, req, existing, record.Guidance, record.Mode, options)
 		snap.RecordUsage(usage)
 		if runErr == nil {
@@ -110,6 +125,10 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 		}
 		record.Usage = record.Usage.Add(usage)
 		switch {
+		case runErr != nil && partial != nil:
+			record.State, record.Candidate = "pending", partial
+		case runErr != nil && recheck != nil:
+			record.State, record.Candidate = "conflict", recheck
 		case errors.Is(runErr, learn.ErrTruncated):
 			record.State = "truncated"
 		case errors.Is(runErr, context.Canceled):
@@ -134,7 +153,9 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 			}
 		}
 		l.reviewMu.Unlock()
-		if runErr != nil && file != nil {
+		if runErr != nil && record.Candidate != nil && file != nil {
+			runErr = fmt.Errorf("%w · /learn --status or /learn --review", runErr)
+		} else if runErr != nil && file != nil {
 			runErr = fmt.Errorf("%w · /learn --status or /learn --retry", runErr)
 		}
 		return learnResult{prop: prop, usage: usage, mode: record.Mode, err: runErr, retryLimit: record.RetryLimit}
@@ -251,7 +272,7 @@ func (l *learningController) manual(ctx context.Context, args string) (func() le
 			if l.cancel != nil {
 				return nil, fmt.Errorf("still learning in the background")
 			}
-			return nil, fmt.Errorf("no pending learning proposal")
+			return nil, fmt.Errorf("no pending learning proposal%s", l.otherReviews())
 		}
 		proposal := l.ready
 		l.ready = nil
@@ -337,6 +358,9 @@ func (l *learningController) receive(r autoResult) string {
 		return line + " · skipped"
 	}
 	l.ready = r.prop
+	if summary := r.prop.CheckSummary(); summary != "" {
+		line += " · " + summary
+	}
 	hint := " (not saved)"
 	if l.reviewRoot != "" {
 		hint = " (local draft, not applied)"

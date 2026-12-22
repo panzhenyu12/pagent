@@ -103,3 +103,31 @@ func (p *skillPages) includes(line string) bool {
 	}
 	return false
 }
+
+// A resumed conflict has no live page history. Re-read only pages containing
+// its exact original targets. Unseen targets remain ineligible for edits.
+func (p *skillPages) restoreTargets(changes []Change) (string, error) {
+	if p == nil {
+		return "", nil
+	}
+	p.seen = map[int]bool{}
+	var b strings.Builder
+	for _, c := range changes {
+		for _, line := range []string{c.Target, c.Also} {
+			if p.includes(line) || len(p.seen) >= maxPageRequests*2 {
+				continue
+			}
+			for i, part := range p.parts {
+				if strings.Contains("\n"+part+"\n", "\n"+line+"\n") {
+					page, err := p.read([]int{i + 1})
+					if err != nil {
+						return "", err
+					}
+					b.WriteString(page)
+					break
+				}
+			}
+		}
+	}
+	return b.String(), nil
+}

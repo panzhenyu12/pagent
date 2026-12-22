@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -139,5 +141,38 @@ func TestInterruptedReviewAndDismiss(t *testing.T) {
 	job()
 	if r, err := c.storedReview(); err != nil || r != nil {
 		t.Fatal("late write after dismissal", r, err)
+	}
+}
+
+func TestNewSessionFindsOnlyWorkspaceDrafts(t *testing.T) {
+	c, provider, _ := newLearningFixture(t)
+	c.reviewRoot, c.workspace, c.sessionsDir = t.TempDir(), t.TempDir(), t.TempDir()
+	id := "sess_20260101_000000_1234abcd"
+	other := "sess_20260101_000001_1234abcd"
+	for _, x := range []struct{ workspace, id string }{{c.workspace, id}, {t.TempDir(), other}} {
+		if err := os.WriteFile(filepath.Join(c.sessionsDir, x.id+".jsonl"), []byte("private"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := learn.NewReviewFile(c.reviewRoot, x.workspace, x.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = f.Save(&learn.Review{State: "pending", Digest: "hash", Mode: learn.Context, Candidate: &learn.Proposal{Action: "create", SkillName: "private-skill", MarkdownBody: "hidden"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, status, err := c.command(t.Context(), "--status", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, _, err := c.command(t.Context(), "--review", "", "")
+	if err == nil || job != nil || c.ready != nil || len(provider.requests) != 2 {
+		t.Fatal("attached another session")
+	}
+	for _, line := range []string{c.notice(), status, err.Error()} {
+		if !strings.Contains(line, "/sessions "+id) || strings.Contains(line, other) || strings.Contains(line, "private") || strings.Contains(line, "hidden") {
+			t.Fatal(line)
+		}
 	}
 }

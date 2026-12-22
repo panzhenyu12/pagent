@@ -2,6 +2,7 @@ package learn
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,6 +41,8 @@ type ReviewOptions struct {
 	Focus          string // runtime observations, never accepted as evidence
 	Automatic      bool
 	legacyAppend   bool
+	Recheck        *Proposal // a saved blocked patch, never model-supplied
+	OnPartial      func(*Proposal, provider.NormalizedUsage) error
 	// Synthetic user-role messages (hooks, summaries, continuations) cannot
 	// substantiate a correction. Indices refer to the original snapshot.
 	Synthetic map[int]bool
@@ -86,7 +89,7 @@ func historyFingerprint(skillPath string) ([sha256.Size]byte, error) {
 
 // Bind the patch to the exact bytes supplied to the model. Never rebase a
 // delayed proposal on a file edited during the provider request.
-func (p *Proposal) prepareMerge(target skill.Skill, digest sourceStamp, history []provider.Message, guidance string, opts ReviewOptions) error {
+func (p *Proposal) prepareMerge(target skill.Skill, digest sourceStamp, history []provider.Message, guidance string, opts ReviewOptions, repair repairFunc) error {
 	raw, err := os.ReadFile(target.AbsPath)
 	if err != nil || sha256.Sum256(raw) != digest.skill {
 		return fmt.Errorf("skill changed during learning; retry /learn")
@@ -112,18 +115,9 @@ func (p *Proposal) prepareMerge(target skill.Skill, digest sourceStamp, history 
 			p.header = strings.Join(header, "\n")
 		}
 	}
-	for _, c := range p.Changes {
-		if !digest.pages.includes(c.Target) || !digest.pages.includes(c.Also) {
-			return fmt.Errorf("learn: proposed edit targets an unread page")
-		}
-	}
 	if len(p.Changes) > 0 {
-		body, notes, err := applyChanges(old, p.Changes, history, guidance, opts)
-		if err != nil {
-			p.Blocked = err.Error()
-			p.MarkdownBody = old
-		} else {
-			p.MarkdownBody, p.notes = body, notes
+		if err := p.reviewBatch(old, digest.pages, history, guidance, opts, repair); err != nil {
+			return err
 		}
 	} else {
 		// Older clients return a complete document. Only a literal extension
@@ -166,16 +160,16 @@ func applyChanges(old string, edits []Change, history []provider.Message, guidan
 	merged := make(map[int]bool)
 	var notes []ChangeNote
 	var additions []string
-	for i, c := range edits {
+	for _, c := range edits {
 		fail := func(reason string) (string, []ChangeNote, error) {
-			return "", nil, fmt.Errorf("change %d (%s) %s; keep the current skill and retry /learn with the scope and new evidence", i+1, c.Kind, reason)
+			return "", nil, errors.New(reason)
 		}
 		if c.Kind == "conflict" {
 			return fail("is unresolved")
 		}
 		text := strings.TrimSpace(c.Text)
 		if text == "" || text == "---" || strings.TrimSpace(c.Scope) == "" || strings.TrimSpace(c.Reason) == "" || strings.ContainsAny(c.Text+c.Scope+c.Reason, "\n\r\x00") || secretRe.MatchString(c.Scope+c.Reason+c.Text) {
-			return fail("needs a safe single-line rule, scope and reason")
+			return "", nil, &repairableError{"needs a safe single-line rule, scope and reason"}
 		}
 		n := ChangeNote{Kind: c.Kind, Scope: c.Scope, Reason: c.Reason}
 		if c.Kind != "consolidate" && c.Also != "" {
@@ -210,11 +204,11 @@ func applyChanges(old string, edits []Change, history []provider.Message, guidan
 			return fail("has an unknown operation")
 		}
 		if strings.Contains(old, strings.TrimSpace(c.Quote)) || strings.TrimSpace(c.Quote) == "" {
-			return fail("does not cite new evidence")
+			return "", nil, &repairableError{"does not cite new evidence"}
 		}
 		n.Evidence = opts.evidence(history, guidance, c.Quote)
 		if n.Evidence == "" {
-			return fail("has no matching user or tool evidence")
+			return "", nil, &repairableError{"has no matching user or tool evidence"}
 		}
 		if c.Kind == "exception" {
 			text = fmt.Sprintf("- Exception (%s) — %s", c.Scope, text)

@@ -48,7 +48,7 @@ func patchProposal(t *testing.T, root string, mode Mode, auto bool, changes ...C
 		provider.NewToolResultsMessage([]provider.ToolResult{{ToolName: "logs", Content: proof + "; local workers use UTC; a retry may arrive late"}}),
 	}}
 	prop, _, err := DistillWithOptions(t.Context(), p, req, skills, "trace", mode, ReviewOptions{Automatic: auto})
-	if err != nil || len(p.reqs) != 1 {
+	if err != nil || len(p.reqs) < 1 || len(p.reqs) > 2 {
 		t.Fatalf("proposal: %v", err)
 	}
 	return prop
@@ -122,7 +122,7 @@ func TestIncrementalLifecycle(t *testing.T) {
 	}
 }
 
-func TestConflictNeverPartiallyApplied(t *testing.T) {
+func TestInvalidEditsNeverEnterTheReviewableSubset(t *testing.T) {
 	root := t.TempDir()
 	first := saveVersion(t, root, "", initial(), 1)
 	old := readVersion(t, first.SkillPath)
@@ -137,11 +137,8 @@ func TestConflictNeverPartiallyApplied(t *testing.T) {
 		c := correction
 		mutate(&c)
 		p := patchProposal(t, root, Independent, false, Change{Kind: "add", Text: "- Extra rule", Scope: "other", Quote: proof, Reason: "reason"}, c)
-		if p.Blocked == "" || p.MarkdownBody != before {
-			t.Fatalf("not blocked: %+v", p)
-		}
-		if _, err := Apply(root, "", p); err == nil {
-			t.Fatal("blocked write allowed")
+		if p.Blocked != "" || p.MarkdownBody != before+"\n\n- Extra rule" || len(p.Changes) != 1 || len(p.Checks) != 2 || p.Checks[1].State != "excluded" {
+			t.Fatalf("unsafe subset: %+v", p)
 		}
 	}
 	if readVersion(t, first.SkillPath) != old {

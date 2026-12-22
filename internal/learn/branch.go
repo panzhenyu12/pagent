@@ -136,9 +136,24 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			prompt += fmt.Sprintf("\nAdditional pages of %q. Merge only into this skill or skip.\n%s", name, part)
 		}
 	}
-	prop, err := withPages(prompt, loaded, opts.Target)
-	if err != nil {
-		return nil, usage, err
+	var prop *Proposal
+	var err error
+	var priorPages string
+	if prior := opts.Recheck; prior != nil {
+		stamp, ok := loaded[prior.SkillName]
+		if prior.Blocked == "" || len(prior.Changes) == 0 || prior.SkillName != opts.Target || !ok || prior.sourceHash != stamp.skill || prior.sourceHistory != stamp.history {
+			return nil, usage, fmt.Errorf("learn: cannot recheck a changed or missing target")
+		}
+		priorPages, err = stamp.pages.restoreTargets(prior.Changes)
+		if err != nil {
+			return nil, usage, err
+		}
+		prop = &Proposal{Action: "merge", SkillName: prior.SkillName, Changes: prior.Changes}
+	} else {
+		prop, err = withPages(prompt, loaded, opts.Target)
+		if err != nil {
+			return nil, usage, err
+		}
 	}
 	target := strings.ToLower(strings.TrimSpace(prop.SkillName))
 	_, included := loaded[target]
@@ -162,7 +177,39 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	prop.SkillName = strings.ToLower(strings.TrimSpace(prop.SkillName))
 	if prop.Action == "create" || prop.Action == "merge" {
 		if old, ok := findSkillByName(existing, prop.SkillName); ok {
-			if err := prop.prepareMerge(old, loaded[prop.SkillName], history, notes, opts); err != nil {
+			repair := func(items []repairItem, partial *Proposal) (map[int]editRepair, error) {
+				if len(partial.Changes) > 0 && opts.OnPartial != nil {
+					if err := validateAndAnnotate(partial, existing); err != nil {
+						return nil, err
+					}
+					if err := opts.OnPartial(partial, usage); err != nil {
+						return nil, err
+					}
+				}
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				// A single batch call, no tools, continuations or recursive repairs.
+				text := repairInstruction(items)
+				if priorPages != "" {
+					text = "Existing rules (reference only, never evidence):\n" + priorPages + "\n" + text
+				}
+				if mode == Independent {
+					text = formatHistoryForLearn(history) + "\n" + text
+				}
+				if notes != "" && !opts.Automatic {
+					text = "Original user notes:\n" + notes + "\n" + text
+				}
+				req := base
+				req.Messages = append(base.Messages[:len(base.Messages):len(base.Messages)], provider.NewUserMessage(text))
+				resp, err := p.Complete(ctx, req)
+				usage = usage.Add(resp.Usage)
+				if err != nil || len(resp.ToolCalls) > 0 || resp.StopReason == provider.StopToolUse || resp.StopReason == provider.StopMaxTokens {
+					return nil, nil
+				}
+				return decodeRepairs(resp.Text), nil
+			}
+			if err := prop.prepareMerge(old, loaded[prop.SkillName], history, notes, opts, repair); err != nil {
 				return nil, usage, err
 			}
 		} else if prop.Action == "merge" || len(prop.Changes) > 0 {

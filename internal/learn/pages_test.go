@@ -15,6 +15,7 @@ func TestReviewReadsOnlyRequestedPages(t *testing.T) {
 	// Each long line occupies its own page, so the target is on page three.
 	p.MarkdownBody = "# First\n- trace\n" + strings.Repeat("a", 7000) + "\n" + strings.Repeat("b", 7000) + "\n# Other\n" + strings.Repeat("c", 7000) + "\n" + correction.Target + "\n" + strings.Repeat("d", 7000)
 	saveVersion(t, root, "", p, 1)
+	persisted := p.MarkdownBody
 	skills, err := skill.Discover(".", root)
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +39,10 @@ func TestReviewReadsOnlyRequestedPages(t *testing.T) {
 	if strings.Contains(first, correction.Target) || !strings.HasPrefix(second, first) || !strings.Contains(second, correction.Target) || strings.Contains(second, strings.Repeat("d", 7000)) {
 		t.Fatal("incorrect page supplied")
 	}
-	for _, replies := range [][]string{{string(patch)}, {read, read}, {strings.Replace(read, "trace", "unknown", 1)}, {strings.Replace(read, "[3]", "[0]", 1)}, {read, strings.Replace(read, "[3]", "[2]", 1), strings.Replace(read, "[3]", "[4]", 1)}} {
+	if _, p, err := run(string(patch)); err != nil || p.Blocked == "" || p.MarkdownBody != strings.TrimSpace(persisted) {
+		t.Fatal("unread edit not quarantined", err)
+	}
+	for _, replies := range [][]string{{read, read}, {strings.Replace(read, "trace", "unknown", 1)}, {strings.Replace(read, "[3]", "[0]", 1)}, {read, strings.Replace(read, "[3]", "[2]", 1), strings.Replace(read, "[3]", "[4]", 1)}} {
 		if _, _, err := run(replies...); err == nil {
 			t.Fatal("unread edit or unbounded read accepted", replies)
 		}
