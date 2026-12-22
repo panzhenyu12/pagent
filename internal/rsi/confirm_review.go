@@ -2,6 +2,7 @@ package rsi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -35,6 +36,7 @@ type contentChange struct {
 }
 
 type reviewMeasurement struct {
+	GuardStops     int            `json:"guard_stops,omitempty"`
 	Prior          ReviewPair     `json:"prior"`
 	Located        ReviewPair     `json:"located"`
 	PriorContent   *contentChange `json:"prior_content,omitempty"`
@@ -59,18 +61,23 @@ type ReviewConfirmation struct {
 	Total  Cost           `json:"total"`
 }
 
+func (m reviewMeasurement) passedAudit() bool {
+	return m.GuardStops == 0 && m.Audit != nil && m.Audit.Pass && m.Audit.Pairs > 0 && m.Audit.Pairs == m.Prior.Pairs && m.Prior.Pairs == m.Located.Pairs
+}
+
 func (c *ReviewConfirmation) finish() {
 	c.Stable = true
 	c.Total = Cost{}
 	for i, b := range c.Blocks {
 		c.Total = cost(c.Total.Usage.Add(b.Paid.Usage))
 		t, s, g := b.Train, b.Scoped, b.General
-		if b.First != []string{"prior", "located"}[i] || t.Decision == nil || !t.Decision.Accepted || t.Decision.Diagnostic ||
+		if b.First != []string{"prior", "located"}[i] || t.GuardStops != 0 || t.Decision == nil || !t.Decision.Accepted || t.Decision.Diagnostic ||
 			t.Decision.Comparison.Invalid || t.Decision.Comparison.DroppedPairs != 0 || t.Decision.Comparison.ValidPairs < 1 ||
+			t.Decision.Comparison.ValidPairs != t.Prior.Pairs || t.Prior.Pairs != t.Located.Pairs || t.Triggered == 0 ||
 			t.LocatedContent == nil || t.LocatedContent.Repaired <= t.LocatedContent.Regressions ||
-			s.Audit == nil || !s.Audit.Pass || s.Audit.Pairs < 1 || s.Triggered == 0 || s.LocatedContent == nil || s.PriorContent == nil ||
+			!s.passedAudit() || s.Triggered == 0 || s.LocatedContent == nil || s.PriorContent == nil ||
 			s.LocatedContent.Repaired-s.LocatedContent.Regressions < s.PriorContent.Repaired-s.PriorContent.Regressions ||
-			g.Audit == nil || !g.Audit.Pass || g.Audit.Pairs < 1 {
+			!g.passedAudit() {
 			c.Stable = false
 		}
 	}
@@ -141,7 +148,14 @@ func (m *contentChange) add(draft, final string, spec GraderSpec) {
 }
 
 func checkLocatedRules(r []reviewRule) error {
-	if len(r) != 3 || r[0].Rule != "" || r[1].OnDemand || !r[2].OnDemand || !r[2].CheckPages ||
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	if _, err = reviewRules(raw); err != nil {
+		return err
+	}
+	if len(r) != 3 || r[1].OnDemand || !r[2].OnDemand || !r[2].CheckPages ||
 		strings.Contains(r[1].Rule, agent.OutcomeEvidence) || r[2].Rule != r[1].Rule+" "+agent.OutcomeEvidence {
 		return fmt.Errorf("expected the original generic, prior and located review rules")
 	}
@@ -287,7 +301,12 @@ func (m *reviewMeasurement) measure(ctx context.Context, p protocol, plan review
 			return nil, err
 		}
 		for i, row := range rows {
-			if row.Truncated || row.StoppedByGuard || row.Compacted || strings.TrimSpace(row.Answer) == "" {
+			// A forced final answer can be graded, but disqualifies the
+			// block. Keep its cost and finish the independent audits.
+			if row.StoppedByGuard {
+				m.GuardStops++
+			}
+			if row.Truncated || row.Compacted || strings.TrimSpace(row.Answer) == "" {
 				return nil, fmt.Errorf("incomplete trial in %s", label)
 			}
 			set := 0

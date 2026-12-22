@@ -152,6 +152,7 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: rsi <run|confirm|confirm-review|skill-pair|self-review|experience|heldout|analyze|lint|smoke|eval|baseline|calibrate|readjudicate|status|lessons|reevaluate> [flags]")
+	fmt.Fprintln(w, "  confirm-review  Retest paired on-demand reviews and audit both blocks (uses model)")
 	fmt.Fprintln(w, "  confirm     Retest a frozen prompt twice and audit eligible blocks (uses model)")
 	fmt.Fprintln(w, "  experience  Local journal: observe, draft, export, verify, enable, disable, rollback, show")
 	fmt.Fprintln(w, "  self-review Compare single-rule checks on identical drafts (uses model)")

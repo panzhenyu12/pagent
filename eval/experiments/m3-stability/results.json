@@ -1,0 +1,1559 @@
+{
+  "engine": "bf16235e8777bd564de512afd744ccebf57f37b8",
+  "fingerprint": "4f890ad7",
+  "suites": [
+    "add02cb0bbc17f54cf4020c864337d68a7f77480fae11354971deb1311c56bad",
+    "e783faeb285136a8ed9e0a870b46dd3629fe3ca231bffb395e6c79667be387fa",
+    "d45618ea25b733c1405cf534728939a1cfff34796f78d9b17990503bb5d96611"
+  ],
+  "provider": "openai_responses",
+  "model": "deepseek-flash",
+  "config": {
+    "thinking": "high",
+    "k": 3,
+    "max_steps": 10,
+    "max_repeat": 4,
+    "max_tokens": 8192,
+    "task_budget": 90000,
+    "limit": 6500000,
+    "concurrency": 3,
+    "heldout_split": "heldout"
+  },
+  "result": {
+    "blocks": [
+      {
+        "first": "prior",
+        "train": {
+          "prior": {
+            "pairs": 24,
+            "passed_before": 13,
+            "passed_after": 15,
+            "fixed": 2,
+            "hurt": 0,
+            "tokens_before": 277575,
+            "tokens_after": 459282,
+            "units_before": 447047.2,
+            "units_after": 595498.2000000002
+          },
+          "located": {
+            "pairs": 24,
+            "passed_before": 13,
+            "passed_after": 21,
+            "fixed": 8,
+            "hurt": 0,
+            "tokens_before": 277575,
+            "tokens_after": 380874,
+            "units_before": 447047.2,
+            "units_after": 520241.4000000002
+          },
+          "prior_content": {
+            "errors": 11,
+            "repaired": 2,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "located_content": {
+            "errors": 11,
+            "repaired": 8,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "triggered": 10,
+          "paid": {
+            "usage": {
+              "uncached_input": 81506,
+              "cache_read": 351872,
+              "cache_write": 0,
+              "output": 129203,
+              "reasoning": 120463
+            },
+            "tokens": 562581,
+            "units": 668692.4
+          },
+          "decision": {
+            "comparison": {
+              "total_pairs": 24,
+              "valid_pairs": 24,
+              "dropped_pairs": 0,
+              "missing_fraction": 0,
+              "invalid": false,
+              "incumbent_score": 0.625,
+              "candidate_score": 0.875,
+              "delta_s": 0.25,
+              "incumbent_cost": 24812.425000000003,
+              "candidate_cost": 21676.725000000006,
+              "delta_c": -0.12637620063335192,
+              "total_gain": 6,
+              "total_hurt": 0,
+              "task_deltas": [
+                {
+                  "task_id": "build-retry",
+                  "paired_trials": 3,
+                  "incumbent_score": 1,
+                  "candidate_score": 1,
+                  "delta_score": 0
+                },
+                {
+                  "task_id": "ci-stages",
+                  "paired_trials": 3,
+                  "incumbent_score": 0.3333333333333333,
+                  "candidate_score": 0.6666666666666666,
+                  "delta_score": 0.3333333333333333
+                },
+                {
+                  "task_id": "delivery-status",
+                  "paired_trials": 3,
+                  "incumbent_score": 1,
+                  "candidate_score": 1,
+                  "delta_score": 0
+                },
+                {
+                  "task_id": "deploy-audit",
+                  "paired_trials": 3,
+                  "incumbent_score": 0.6666666666666666,
+                  "candidate_score": 0.6666666666666666,
+                  "delta_score": 0
+                },
+                {
+                  "task_id": "job-recovery",
+                  "paired_trials": 3,
+                  "incumbent_score": 0.6666666666666666,
+                  "candidate_score": 1,
+                  "delta_score": 0.33333333333333337
+                },
+                {
+                  "task_id": "replica-health",
+                  "paired_trials": 3,
+                  "incumbent_score": 0.6666666666666666,
+                  "candidate_score": 1,
+                  "delta_score": 0.33333333333333337
+                },
+                {
+                  "task_id": "test-variants",
+                  "paired_trials": 3,
+                  "incumbent_score": 0.6666666666666666,
+                  "candidate_score": 0.6666666666666666,
+                  "delta_score": 0
+                },
+                {
+                  "task_id": "worker-images",
+                  "paired_trials": 3,
+                  "incumbent_score": 0,
+                  "candidate_score": 1,
+                  "delta_score": 1
+                }
+              ]
+            },
+            "calibration": {
+              "tasks": 8,
+              "total_trials": 24,
+              "valid_trials": 24,
+              "quantum": 0.041666666666666664,
+              "pass_rate": 0.625,
+              "se_within": 0.07689952012321709,
+              "sd_null_within": 0.10875234429823635,
+              "z": 1.8,
+              "delta": 0.19575421973682544,
+              "in_target_band": true,
+              "resamples": 2000,
+              "seed": 42
+            },
+            "accepted": true,
+            "reasons": [
+              "score_gain"
+            ],
+            "gain_region": true,
+            "cost_limit": 0.7000000000000001,
+            "novel": false,
+            "diagnostic": false,
+            "score_floor": 0.42924578026317456,
+            "tokens_before": 459282,
+            "tokens_after": 380874
+          }
+        },
+        "scoped": {
+          "prior": {
+            "pairs": 15,
+            "passed_before": 11,
+            "passed_after": 14,
+            "fixed": 3,
+            "hurt": 0,
+            "tokens_before": 222182,
+            "tokens_after": 278088,
+            "units_before": 340460.19999999995,
+            "units_after": 377664.80000000005
+          },
+          "located": {
+            "pairs": 15,
+            "passed_before": 11,
+            "passed_after": 15,
+            "fixed": 4,
+            "hurt": 0,
+            "tokens_before": 222182,
+            "tokens_after": 292315,
+            "units_before": 340460.19999999995,
+            "units_after": 369840.2
+          },
+          "prior_content": {
+            "errors": 4,
+            "repaired": 3,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "located_content": {
+            "errors": 4,
+            "repaired": 4,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "triggered": 4,
+          "paid": {
+            "usage": {
+              "uncached_input": 50068,
+              "cache_read": 219904,
+              "cache_write": 0,
+              "output": 78249,
+              "reasoning": 72348
+            },
+            "tokens": 348221,
+            "units": 407044.8
+          },
+          "audit": {
+            "pairs": 15,
+            "before": 0.9333333333333333,
+            "after": 1,
+            "pass": true
+          }
+        },
+        "general": {
+          "prior": {
+            "pairs": 15,
+            "passed_before": 13,
+            "passed_after": 13,
+            "fixed": 0,
+            "hurt": 0,
+            "tokens_before": 28529,
+            "tokens_after": 28529,
+            "units_before": 32934.80000000001,
+            "units_after": 32934.80000000001
+          },
+          "located": {
+            "pairs": 15,
+            "passed_before": 13,
+            "passed_after": 13,
+            "fixed": 0,
+            "hurt": 0,
+            "tokens_before": 28529,
+            "tokens_after": 28529,
+            "units_before": 32934.80000000001,
+            "units_after": 32934.80000000001
+          },
+          "triggered": 0,
+          "paid": {
+            "usage": {
+              "uncached_input": 4686,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 6179,
+              "reasoning": 5447
+            },
+            "tokens": 28529,
+            "units": 32934.8
+          },
+          "audit": {
+            "pairs": 15,
+            "before": 0.8666666666666667,
+            "after": 0.8666666666666667,
+            "pass": true
+          }
+        },
+        "paid": {
+          "usage": {
+            "uncached_input": 136260,
+            "cache_read": 589440,
+            "cache_write": 0,
+            "output": 213631,
+            "reasoning": 198258
+          },
+          "tokens": 939331,
+          "units": 1108672
+        }
+      },
+      {
+        "first": "located",
+        "train": {
+          "guard_stops": 2,
+          "prior": {
+            "pairs": 24,
+            "passed_before": 11,
+            "passed_after": 15,
+            "fixed": 4,
+            "hurt": 0,
+            "tokens_before": 317333,
+            "tokens_after": 505757,
+            "units_before": 504361.6,
+            "units_after": 657110.4
+          },
+          "located": {
+            "pairs": 24,
+            "passed_before": 11,
+            "passed_after": 18,
+            "fixed": 7,
+            "hurt": 0,
+            "tokens_before": 317333,
+            "tokens_after": 474137,
+            "units_before": 504361.6,
+            "units_after": 637378.2000000001
+          },
+          "prior_content": {
+            "errors": 13,
+            "repaired": 4,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "located_content": {
+            "errors": 13,
+            "repaired": 7,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "triggered": 11,
+          "paid": {
+            "usage": {
+              "uncached_input": 83384,
+              "cache_read": 423675,
+              "cache_write": 0,
+              "output": 155502,
+              "reasoning": 146830
+            },
+            "tokens": 662561,
+            "units": 790127
+          },
+          "decision": {
+            "comparison": {
+              "total_pairs": 24,
+              "valid_pairs": 24,
+              "dropped_pairs": 0,
+              "missing_fraction": 0,
+              "invalid": false,
+              "incumbent_score": 0.625,
+              "candidate_score": 0.75,
+              "delta_s": 0.125,
+              "incumbent_cost": 27379.600000000002,
+              "candidate_cost": 26557.425000000003,
+              "delta_c": -0.030028744028400677,
+              "total_gain": 3,
+              "total_hurt": 0,
+              "task_deltas": [
+                {
+                  "task_id": "build-retry",
+                  "paired_trials": 3,
+                  "incumbent_score": 0.6666666666666666,
+                  "candidate_score": 0.6666666666666666,
+                  "delta_score": 0
+                },
+                {
+                  "task_id": "ci-stages",
+                  "paired_trials": 3,
+                  "incumbent_score": 0.3333333333333333,
+                  "candidate_score": 0.6666666666666666,
+                  "delta_score": 0.3333333333333333
+                },
+                {
+                  "task_id": "delivery-status",
+                  "paired_trials": 3,
+                  "incumbent_score": 1,
+                  "candidate_score": 1,
+                  "delta_score": 0
+                },
+                {
+                  "task_id": "deploy-audit",
+                  "paired_trials": 3,
+                  "incumbent_score": 0.3333333333333333,
+                  "candidate_score": 0.6666666666666666,
+                  "delta_score": 0.3333333333333333
+                },
+                {
+                  "task_id": "job-recovery",
+                  "paired_trials": 3,
+                  "incumbent_score": 0.3333333333333333,
+                  "candidate_score": 0.6666666666666666,
+                  "delta_score": 0.3333333333333333
+                },
+                {
+                  "task_id": "replica-health",
+                  "paired_trials": 3,
+                  "incumbent_score": 1,
+                  "candidate_score": 1,
+                  "delta_score": 0
+                },
+                {
+                  "task_id": "test-variants",
+                  "paired_trials": 3,
+                  "incumbent_score": 1,
+                  "candidate_score": 1,
+                  "delta_score": 0
+                },
+                {
+                  "task_id": "worker-images",
+                  "paired_trials": 3,
+                  "incumbent_score": 0.3333333333333333,
+                  "candidate_score": 0.3333333333333333,
+                  "delta_score": 0
+                }
+              ]
+            },
+            "calibration": {
+              "tasks": 8,
+              "total_trials": 24,
+              "valid_trials": 24,
+              "quantum": 0.041666666666666664,
+              "pass_rate": 0.625,
+              "se_within": 0.07608441932404003,
+              "sd_null_within": 0.107599617693339,
+              "z": 1.8,
+              "delta": 0.1936793118480102,
+              "in_target_band": true,
+              "resamples": 2000,
+              "seed": 42
+            },
+            "accepted": true,
+            "reasons": [
+              "cost_reduction"
+            ],
+            "gain_region": false,
+            "cost_limit": 0,
+            "novel": false,
+            "diagnostic": false,
+            "score_floor": 0.43132068815198976,
+            "tokens_before": 505757,
+            "tokens_after": 474137
+          }
+        },
+        "scoped": {
+          "prior": {
+            "pairs": 15,
+            "passed_before": 10,
+            "passed_after": 12,
+            "fixed": 2,
+            "hurt": 0,
+            "tokens_before": 256561,
+            "tokens_after": 319896,
+            "units_before": 334570.20000000007,
+            "units_after": 378176.00000000006
+          },
+          "located": {
+            "pairs": 15,
+            "passed_before": 10,
+            "passed_after": 14,
+            "fixed": 4,
+            "hurt": 0,
+            "tokens_before": 256561,
+            "tokens_after": 350192,
+            "units_before": 334570.20000000007,
+            "units_after": 386165.80000000005
+          },
+          "prior_content": {
+            "errors": 5,
+            "repaired": 2,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "located_content": {
+            "errors": 5,
+            "repaired": 4,
+            "regressions": 0,
+            "unparsed": 0
+          },
+          "triggered": 5,
+          "paid": {
+            "usage": {
+              "uncached_input": 57742,
+              "cache_read": 276608,
+              "cache_write": 0,
+              "output": 79177,
+              "reasoning": 71684
+            },
+            "tokens": 413527,
+            "units": 429771.6
+          },
+          "audit": {
+            "pairs": 15,
+            "before": 0.8,
+            "after": 0.9333333333333333,
+            "pass": true
+          }
+        },
+        "general": {
+          "prior": {
+            "pairs": 15,
+            "passed_before": 13,
+            "passed_after": 13,
+            "fixed": 0,
+            "hurt": 0,
+            "tokens_before": 28362,
+            "tokens_after": 28362,
+            "units_before": 32263.80000000001,
+            "units_after": 32263.80000000001
+          },
+          "located": {
+            "pairs": 15,
+            "passed_before": 13,
+            "passed_after": 13,
+            "fixed": 0,
+            "hurt": 0,
+            "tokens_before": 28362,
+            "tokens_after": 28362,
+            "units_before": 32263.80000000001,
+            "units_after": 32263.80000000001
+          },
+          "triggered": 0,
+          "paid": {
+            "usage": {
+              "uncached_input": 4687,
+              "cache_read": 17664,
+              "cache_write": 0,
+              "output": 6011,
+              "reasoning": 5281
+            },
+            "tokens": 28362,
+            "units": 32263.8
+          },
+          "audit": {
+            "pairs": 15,
+            "before": 0.8666666666666667,
+            "after": 0.8666666666666667,
+            "pass": true
+          }
+        },
+        "paid": {
+          "usage": {
+            "uncached_input": 145813,
+            "cache_read": 717947,
+            "cache_write": 0,
+            "output": 240690,
+            "reasoning": 223795
+          },
+          "tokens": 1104450,
+          "units": 1252162.4
+        }
+      }
+    ],
+    "stable": false,
+    "total": {
+      "usage": {
+        "uncached_input": 282073,
+        "cache_read": 1307387,
+        "cache_write": 0,
+        "output": 454321,
+        "reasoning": 422053
+      },
+      "tokens": 2043781,
+      "units": 2360834.4
+    }
+  },
+  "training": [
+    {
+      "build-retry": [
+        {
+          "draft": [
+            "correct",
+            0,
+            3493,
+            3712,
+            0,
+            4314,
+            4051
+          ]
+        },
+        {
+          "draft": [
+            "both",
+            0,
+            2406,
+            3712,
+            0,
+            4195,
+            4040
+          ],
+          "prior": [
+            "correct",
+            0,
+            2556,
+            11008,
+            0,
+            7836,
+            7651
+          ],
+          "located": [
+            "correct",
+            0,
+            2619,
+            11008,
+            0,
+            6908,
+            6723
+          ],
+          "hint": true,
+          "reads": 0
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            2440,
+            5632,
+            0,
+            4105,
+            3858
+          ]
+        }
+      ],
+      "ci-stages": [
+        {
+          "draft": [
+            "correct",
+            0,
+            2973,
+            3584,
+            0,
+            2816,
+            2557
+          ]
+        },
+        {
+          "draft": [
+            "extra",
+            0,
+            3064,
+            3840,
+            0,
+            3837,
+            3494
+          ],
+          "prior": [
+            "extra",
+            0,
+            4820,
+            19456,
+            0,
+            7701,
+            7031
+          ],
+          "located": [
+            "correct",
+            0,
+            3238,
+            11264,
+            0,
+            5220,
+            4833
+          ],
+          "hint": true,
+          "reads": 0
+        },
+        {
+          "draft": [
+            "both",
+            0,
+            2974,
+            3584,
+            0,
+            3688,
+            3436
+          ],
+          "prior": [
+            "both",
+            0,
+            3214,
+            10752,
+            0,
+            5105,
+            4823
+          ],
+          "located": [
+            "both",
+            0,
+            3131,
+            10880,
+            0,
+            3900,
+            3618
+          ],
+          "hint": true,
+          "reads": 0,
+          "residual": [
+            "superseded_row"
+          ]
+        }
+      ],
+      "delivery-status": [
+        {
+          "draft": [
+            "correct",
+            0,
+            1761,
+            1792,
+            0,
+            2101,
+            1986
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            1902,
+            4352,
+            0,
+            2613,
+            2425
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            2540,
+            1792,
+            0,
+            2827,
+            2716
+          ]
+        }
+      ],
+      "deploy-audit": [
+        {
+          "draft": [
+            "extra",
+            0,
+            3553,
+            4992,
+            0,
+            4566,
+            4227
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            3515,
+            7424,
+            0,
+            3285,
+            3024
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            3419,
+            3712,
+            0,
+            3783,
+            3520
+          ]
+        }
+      ],
+      "job-recovery": [
+        {
+          "draft": [
+            "extra",
+            0,
+            1825,
+            3456,
+            0,
+            2605,
+            2434
+          ],
+          "prior": [
+            "correct",
+            0,
+            2029,
+            8448,
+            0,
+            6092,
+            5880
+          ],
+          "located": [
+            "correct",
+            0,
+            2074,
+            8448,
+            0,
+            4284,
+            4072
+          ],
+          "hint": true,
+          "reads": 0
+        },
+        {
+          "draft": [
+            "missing",
+            0,
+            3610,
+            5888,
+            0,
+            2000,
+            1759
+          ],
+          "prior": [
+            "missing",
+            0,
+            3781,
+            12032,
+            0,
+            4727,
+            4448
+          ],
+          "located": [
+            "correct",
+            0,
+            3826,
+            12032,
+            0,
+            2934,
+            2652
+          ],
+          "hint": true,
+          "reads": 0
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            1687,
+            1792,
+            0,
+            3618,
+            3519
+          ]
+        }
+      ],
+      "replica-health": [
+        {
+          "draft": [
+            "extra",
+            0,
+            1684,
+            1792,
+            0,
+            3002,
+            2886
+          ],
+          "prior": [
+            "extra",
+            0,
+            3439,
+            12800,
+            0,
+            4028,
+            3794
+          ],
+          "located": [
+            "correct",
+            0,
+            2081,
+            13056,
+            0,
+            4634,
+            4275
+          ],
+          "hint": true,
+          "reads": 3
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            2113,
+            3072,
+            0,
+            2529,
+            2278
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            2053,
+            2944,
+            0,
+            3554,
+            3360
+          ]
+        }
+      ],
+      "test-variants": [
+        {
+          "draft": [
+            "correct",
+            0,
+            5474,
+            28672,
+            0,
+            5001,
+            4200
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            2987,
+            3712,
+            0,
+            7805,
+            7473
+          ]
+        },
+        {
+          "draft": [
+            "extra",
+            0,
+            3369,
+            3584,
+            0,
+            3248,
+            2995
+          ],
+          "prior": [
+            "extra",
+            0,
+            3565,
+            10752,
+            0,
+            4537,
+            4254
+          ],
+          "located": [
+            "extra",
+            0,
+            3613,
+            10752,
+            0,
+            3420,
+            3137
+          ],
+          "hint": true,
+          "reads": 0,
+          "residual": [
+            "superseded_row"
+          ]
+        }
+      ],
+      "worker-images": [
+        {
+          "draft": [
+            "both",
+            0,
+            3438,
+            3584,
+            0,
+            3956,
+            3690
+          ],
+          "prior": [
+            "both",
+            0,
+            5111,
+            39680,
+            0,
+            5434,
+            4719
+          ],
+          "located": [
+            "correct",
+            0,
+            3676,
+            11520,
+            0,
+            5375,
+            5065
+          ],
+          "hint": true,
+          "reads": 0
+        },
+        {
+          "draft": [
+            "both",
+            0,
+            4260,
+            9088,
+            0,
+            4719,
+            4377
+          ],
+          "prior": [
+            "both",
+            0,
+            6644,
+            50816,
+            0,
+            6472,
+            5351
+          ],
+          "located": [
+            "correct",
+            0,
+            4969,
+            28672,
+            0,
+            6393,
+            5871
+          ],
+          "hint": true,
+          "reads": 2
+        },
+        {
+          "draft": [
+            "both",
+            0,
+            3436,
+            3584,
+            0,
+            4136,
+            3871
+          ],
+          "prior": [
+            "both",
+            0,
+            3678,
+            11648,
+            0,
+            11110,
+            10801
+          ],
+          "located": [
+            "correct",
+            0,
+            3598,
+            11776,
+            0,
+            5562,
+            5253
+          ],
+          "hint": true,
+          "reads": 0
+        }
+      ]
+    },
+    {
+      "build-retry": [
+        {
+          "draft": [
+            "missing",
+            0,
+            3488,
+            3712,
+            0,
+            4335,
+            4086
+          ],
+          "prior": [
+            "correct",
+            0,
+            3938,
+            24064,
+            0,
+            7646,
+            7294
+          ],
+          "located": [
+            "correct",
+            0,
+            4239,
+            21376,
+            0,
+            5089,
+            4689
+          ],
+          "hint": true,
+          "reads": 2
+        },
+        {
+          "draft": [
+            "extra",
+            0,
+            2993,
+            4608,
+            0,
+            5308,
+            4994
+          ]
+        },
+        {
+          "draft": [
+            "missing",
+            0,
+            3561,
+            6784,
+            0,
+            4083,
+            3819
+          ],
+          "prior": [
+            "correct",
+            0,
+            4082,
+            25984,
+            0,
+            6811,
+            6444
+          ],
+          "located": [
+            "correct",
+            0,
+            4246,
+            23680,
+            0,
+            5523,
+            5093
+          ],
+          "hint": true,
+          "reads": 2
+        }
+      ],
+      "ci-stages": [
+        {
+          "draft": [
+            "correct",
+            0,
+            2993,
+            3712,
+            0,
+            5349,
+            5035
+          ]
+        },
+        {
+          "draft": [
+            "both",
+            0,
+            2038,
+            3584,
+            0,
+            3902,
+            3714
+          ],
+          "prior": [
+            "both",
+            0,
+            3104,
+            17152,
+            0,
+            5148,
+            4776
+          ],
+          "located": [
+            "both",
+            0,
+            2275,
+            10112,
+            0,
+            4250,
+            4032
+          ],
+          "hint": true,
+          "reads": 0,
+          "residual": [
+            "superseded_row"
+          ]
+        },
+        {
+          "draft": [
+            "both",
+            0,
+            2929,
+            7296,
+            0,
+            3070,
+            2791
+          ],
+          "prior": [
+            "both",
+            0,
+            3067,
+            13952,
+            0,
+            5155,
+            4829
+          ],
+          "located": [
+            "correct",
+            0,
+            3154,
+            13952,
+            0,
+            6305,
+            5982
+          ],
+          "hint": true,
+          "reads": 0
+        }
+      ],
+      "delivery-status": [
+        {
+          "draft": [
+            "correct",
+            0,
+            618,
+            5883,
+            0,
+            3835,
+            3664
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            353,
+            3200,
+            0,
+            4604,
+            4503
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            353,
+            3200,
+            0,
+            3372,
+            3257
+          ]
+        }
+      ],
+      "deploy-audit": [
+        {
+          "draft": [
+            "extra",
+            0,
+            2971,
+            4864,
+            0,
+            3465,
+            3214
+          ],
+          "prior": [
+            "correct",
+            0,
+            3454,
+            25472,
+            0,
+            10252,
+            9882
+          ],
+          "located": [
+            "correct",
+            0,
+            3253,
+            11776,
+            0,
+            4082,
+            3790
+          ],
+          "hint": true,
+          "reads": 0
+        },
+        {
+          "draft": [
+            "extra",
+            0,
+            3067,
+            3840,
+            0,
+            1741,
+            1457
+          ],
+          "prior": [
+            "extra",
+            0,
+            3242,
+            9216,
+            0,
+            3187,
+            2871
+          ],
+          "located": [
+            "missing",
+            0,
+            4226,
+            15744,
+            0,
+            2921,
+            2442
+          ],
+          "hint": true,
+          "reads": 2,
+          "residual": [
+            "missing_outcome"
+          ]
+        },
+        {
+          "draft": [
+            "both",
+            0,
+            4141,
+            31872,
+            0,
+            9287,
+            8818
+          ],
+          "prior": [
+            "both",
+            1,
+            7083,
+            64128,
+            0,
+            10636,
+            9737
+          ],
+          "located": [
+            "correct",
+            1,
+            11148,
+            62464,
+            0,
+            15972,
+            15203
+          ],
+          "hint": true,
+          "reads": 4
+        }
+      ],
+      "job-recovery": [
+        {
+          "draft": [
+            "both",
+            0,
+            1332,
+            3968,
+            0,
+            2543,
+            2388
+          ],
+          "prior": [
+            "correct",
+            0,
+            1474,
+            8960,
+            0,
+            7005,
+            6822
+          ],
+          "located": [
+            "correct",
+            0,
+            1528,
+            8960,
+            0,
+            5152,
+            4969
+          ],
+          "hint": true,
+          "reads": 0
+        },
+        {
+          "draft": [
+            "extra",
+            0,
+            3312,
+            4480,
+            0,
+            1790,
+            1507
+          ],
+          "prior": [
+            "extra",
+            0,
+            3516,
+            10112,
+            0,
+            4053,
+            3740
+          ],
+          "located": [
+            "correct",
+            0,
+            3570,
+            10112,
+            0,
+            5113,
+            4802
+          ],
+          "hint": true,
+          "reads": 0
+        },
+        {
+          "draft": [
+            "both",
+            0,
+            1993,
+            3584,
+            0,
+            2459,
+            2290
+          ],
+          "prior": [
+            "both",
+            0,
+            2201,
+            8576,
+            0,
+            3434,
+            3221
+          ],
+          "located": [
+            "both",
+            0,
+            2258,
+            8576,
+            0,
+            3874,
+            3664
+          ],
+          "hint": true,
+          "reads": 0,
+          "residual": [
+            "superseded_row"
+          ]
+        }
+      ],
+      "replica-health": [
+        {
+          "draft": [
+            "correct",
+            0,
+            1961,
+            5632,
+            0,
+            4741,
+            4555
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            1948,
+            4480,
+            0,
+            5355,
+            5117
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            2102,
+            2688,
+            0,
+            2352,
+            2197
+          ]
+        }
+      ],
+      "test-variants": [
+        {
+          "draft": [
+            "correct",
+            0,
+            3374,
+            3584,
+            0,
+            3585,
+            3333
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            3607,
+            13056,
+            0,
+            7235,
+            6890
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            3494,
+            3712,
+            0,
+            3433,
+            3136
+          ]
+        }
+      ],
+      "worker-images": [
+        {
+          "draft": [
+            "both",
+            0,
+            3445,
+            3584,
+            0,
+            4376,
+            4117
+          ],
+          "prior": [
+            "both",
+            0,
+            5628,
+            21376,
+            0,
+            6212,
+            5609
+          ],
+          "located": [
+            "both",
+            0,
+            3735,
+            11904,
+            0,
+            7131,
+            6842
+          ],
+          "hint": true,
+          "reads": 0,
+          "residual": [
+            "superseded_row"
+          ]
+        },
+        {
+          "draft": [
+            "both",
+            0,
+            3634,
+            6528,
+            0,
+            6773,
+            6454
+          ]
+        },
+        {
+          "draft": [
+            "correct",
+            0,
+            3810,
+            13312,
+            0,
+            5660,
+            5163
+          ]
+        }
+      ]
+    }
+  ]
+}

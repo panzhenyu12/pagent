@@ -108,6 +108,9 @@ func (r *PairResult) checkExposure(row TrialResult, arm pairArm, task TaskSpec) 
 	}
 	steps, prompts := 0, 0
 	for _, e := range events {
+		if e.Turn != nil && (e.Turn.StoppedByGuard != row.StoppedByGuard || e.Turn.Truncated != row.Truncated || e.Turn.Compacted != row.Compacted) {
+			return fmt.Errorf("turn status mismatch in %s", row.TaskID)
+		}
 		if e.Origin == agent.OriginUser && e.Message != nil {
 			if e.Message.Content != task.Prompt {
 				return fmt.Errorf("different task prompt")
