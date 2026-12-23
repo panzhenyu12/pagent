@@ -96,11 +96,12 @@ type (
 		err error
 	}
 	tuiLearnDone struct {
-		retryLimit int
-		mode       learn.Mode
-		prop       *learn.Proposal
-		usage      provider.NormalizedUsage
-		err        error
+		effectSummary string
+		retryLimit    int
+		mode          learn.Mode
+		prop          *learn.Proposal
+		usage         provider.NormalizedUsage
+		err           error
 	}
 	tuiTickElapsed time.Time
 )
@@ -674,7 +675,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tuiLearnDone:
 		m.turnCancel = nil
 		if msg.mode != "" {
-			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: learnUsage(learnResult{usage: msg.usage, mode: msg.mode, retryLimit: msg.retryLimit})})
+			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: learnUsage(learnResult{effectSummary: msg.effectSummary, usage: msg.usage, mode: msg.mode, retryLimit: msg.retryLimit})})
 		}
 		if msg.err != nil {
 			m.state = stateIdle
@@ -1070,7 +1071,7 @@ func (m *tuiModel) startLearn(guidance string) tea.Cmd {
 	runCmd := func() tea.Msg {
 		defer cancel()
 		r := job()
-		return tuiLearnDone{prop: r.prop, usage: r.usage, err: r.err, mode: r.mode, retryLimit: r.retryLimit}
+		return tuiLearnDone{effectSummary: r.effectSummary, prop: r.prop, usage: r.usage, err: r.err, mode: r.mode, retryLimit: r.retryLimit}
 	}
 	return tea.Batch(runCmd, tickElapsedCmd())
 }

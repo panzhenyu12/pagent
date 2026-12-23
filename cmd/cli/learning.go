@@ -52,13 +52,14 @@ type autoWork struct {
 }
 
 type learnResult struct {
-	queue      *learn.Review
-	detail     string
-	prop       *learn.Proposal
-	usage      provider.NormalizedUsage
-	mode       learn.Mode
-	err        error
-	retryLimit int
+	effectSummary string
+	queue         *learn.Review
+	detail        string
+	prop          *learn.Proposal
+	usage         provider.NormalizedUsage
+	mode          learn.Mode
+	err           error
+	retryLimit    int
 }
 type autoResult struct {
 	learnResult
@@ -124,6 +125,10 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 			return learnResult{err: fmt.Errorf("learning checkpoint: %w", err)}
 		}
 		options := learn.ReviewOptions{EvidenceStart: record.EvidenceStart, Target: record.Target, Focus: record.Focus, Automatic: record.Automatic, Synthetic: snap.Synthetic, RetryMaxTokens: retry, OnRetry: func(limit int) { record.RetryLimit = limit }}
+		var effects []learn.Effect
+		if l.feedback != nil {
+			options.OnEffects = func(es []learn.Effect) { effects = es }
+		}
 		options.Recheck = recheck
 		if record.Automatic {
 			options.Focus += prior.PendingHint()
@@ -171,11 +176,22 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 			record.Guidance, record.Focus = "", ""
 		}
 		queue, detail := learn.Combine(prior, record)
+		var summary string
 		l.reviewMu.Lock()
 		if l.epoch == epoch {
 			if e := l.saveWithWaiting(file, queue); e != nil {
 				queue = nil
 				runErr = errors.Join(runErr, fmt.Errorf("learning checkpoint: %w", e))
+			} else if runErr == nil && len(effects) > 0 {
+				digest := record.Turn.Digest
+				if digest == "" {
+					digest = record.Digest
+				}
+				var effectErr error
+				summary, effectErr = l.feedback.RecordEffects(digest, effects)
+				if effectErr != nil {
+					summary = "trace feedback not saved"
+				}
 			}
 		}
 		l.reviewMu.Unlock()
@@ -184,7 +200,7 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 		} else if runErr != nil && file != nil {
 			runErr = fmt.Errorf("%w · /learn --status or /learn --retry", runErr)
 		}
-		return learnResult{queue: queue, detail: detail, prop: prop, usage: usage, mode: record.Mode, err: runErr, retryLimit: record.RetryLimit}
+		return learnResult{effectSummary: summary, queue: queue, detail: detail, prop: prop, usage: usage, mode: record.Mode, err: runErr, retryLimit: record.RetryLimit}
 	}
 }
 
@@ -466,6 +482,9 @@ func (l *learningController) nextAutomatic(ctx context.Context) func() autoResul
 func learnUsage(r learnResult) string {
 	u := r.usage
 	line := fmt.Sprintf("/learn %s · input %d · cached %d (%s) · miss %d · write %d · output %d", r.mode, u.TotalInput(), u.CacheRead, cacheHit(u), u.UncachedInput, u.CacheWrite, u.Output)
+	if r.effectSummary != "" {
+		line += " · " + r.effectSummary
+	}
 	if r.retryLimit > 0 {
 		line += fmt.Sprintf(" · truncation retry (limit %d)", r.retryLimit)
 	}

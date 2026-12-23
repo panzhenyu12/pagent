@@ -250,3 +250,46 @@ func TestRetryCannotOfferDisputedChange(t *testing.T) {
 		t.Fatal("offered or duplicated a disputed edit", result.err)
 	}
 }
+
+type traceReviewer struct{ *learningProvider }
+
+func (p traceReviewer) Complete(_ context.Context, req provider.TurnRequest) (provider.TurnResponse, error) {
+	p.requests = append(p.requests, req)
+	return provider.TurnResponse{Text: `{"action":"skip","effects":[{"id":1,"rule":"Observe dispatch_id","verdict":"helpful","finding":"missing_receipt"}]}`}, nil
+}
+
+func TestReviewRecordsTraceWithoutChangingVotesOrDrafts(t *testing.T) {
+	c, model, _ := newLearningFixture(t)
+	c.workspace = t.TempDir()
+	c.reviewRoot = filepath.Join(c.workspace, "personal")
+	f, err := learn.NewFeedback(c.reviewRoot, c.workspace, c.catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.feedback = f
+	u := skill.Use{Name: "lookup", Version: "0123456789abcdef", Read: true}
+	if err = f.Record([]skill.Use{u}, learn.TurnCost{}); err != nil {
+		t.Fatal(err)
+	}
+	snap := c.sess.LearningSnapshot()
+	snap.Provider = traceReviewer{model}
+	snap.Request.Messages = []provider.Message{
+		provider.NewUserMessage("find missing receipt"),
+		{Role: provider.RoleAssistant, ToolCalls: []provider.ToolCall{{ID: "r", Name: "read_skill", Arguments: json.RawMessage(`{"name":"lookup"}`)}}},
+		provider.NewToolResultsMessage([]provider.ToolResult{{CallID: "r", ToolName: "read_skill", Content: "# Revision: " + u.Version + "\nObserve dispatch_id"}}),
+		{Role: provider.RoleAssistant, ToolCalls: []provider.ToolCall{{ID: "s", Name: "rg_search", Arguments: json.RawMessage(`{"pattern":"dispatch_id"}`)}}},
+		provider.NewToolResultsMessage([]provider.ToolResult{{CallID: "s", ToolName: "rg_search", Content: "missing_receipt"}}),
+		{Role: provider.RoleAssistant, Content: "Observed missing_receipt"},
+	}
+	for i := range 2 {
+		run := c.job(t.Context(), snap, learn.Context, "", i == 0, "")
+		r := run()
+		if r.err != nil || r.prop.Action != "skip" || strings.Contains(learnUsage(r), "inferred helpful") != (i == 0) {
+			t.Fatal(r.err, learnUsage(r))
+		}
+	}
+	report, err := f.Report("lookup")
+	if err != nil || !strings.Contains(report, "trace matched 1") || !strings.Contains(report, "helpful 0 · misleading 0") {
+		t.Fatal(report, err)
+	}
+}

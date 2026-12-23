@@ -229,6 +229,44 @@ func skillActivity(msgs []provider.Message, shown []skill.Suggestion) []skill.Us
 }
 
 func collectSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native func(string) bool) []skill.Use {
+	return scanSkillActivity(msgs, shown, native, nil)
+}
+
+// SkillTrail contains private, in-memory evidence only. Each action sees the
+// same Skill pages the model had before that parallel batch, never later ones.
+type SkillTrail struct {
+	Reads   []skill.Use
+	Actions []SkillAction
+}
+
+type SkillAction struct {
+	Step                    int
+	Tool, Arguments, Result string
+	Failed                  bool
+	visible                 map[string]reading
+}
+
+func (a SkillAction) AfterRead(use skill.Use) bool {
+	r, ok := a.visible[use.Name]
+	return ok && r.use.Version == use.Version
+}
+
+func (a SkillAction) Saw(use skill.Use, quote string) bool {
+	r, ok := a.visible[use.Name]
+	return ok && r.use.Version == use.Version && r.cites(quote)
+}
+
+func TraceSkills(turn []provider.Message) SkillTrail {
+	var trail SkillTrail
+	for _, u := range scanSkillActivity(turn, nil, nil, &trail) {
+		if u.Read && u.Version != "" {
+			trail.Reads = append(trail.Reads, u)
+		}
+	}
+	return trail
+}
+
+func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native func(string) bool, trail *SkillTrail) []skill.Use {
 	byName := map[string]*reading{}
 	artifacts := map[string]*reading{}
 	lookup := func(name string) *reading {
@@ -249,6 +287,12 @@ func collectSkillActivity(msgs []provider.Message, shown []skill.Suggestion, nat
 			stepNo++
 			calls = map[string]provider.ToolCall{}
 			for _, c := range m.ToolCalls {
+				if trail != nil {
+					if _, exists := calls[c.ID]; exists || c.ID == "" {
+						calls[c.ID] = provider.ToolCall{}
+						continue
+					}
+				}
 				calls[c.ID] = c
 			}
 			continue
@@ -264,6 +308,15 @@ func collectSkillActivity(msgs []provider.Message, shown []skill.Suggestion, nat
 		type paired struct {
 			a args
 			r provider.ToolResult
+		}
+		if trail != nil {
+			seen := map[string]bool{}
+			for _, res := range m.ToolResults {
+				if seen[res.CallID] {
+					delete(calls, res.CallID)
+				}
+				seen[res.CallID] = true
+			}
 		}
 		var batch []paired
 		edited := false
@@ -288,6 +341,16 @@ func collectSkillActivity(msgs []provider.Message, shown []skill.Suggestion, nat
 				a.Citation = extra.Citation
 			} else if json.Unmarshal(c.Arguments, &a) != nil {
 				continue
+			}
+			if trail != nil && len(byName) > 0 && supportsCitation(c.Name) && c.ID != "" {
+				action := SkillAction{Step: stepNo, Tool: c.Name, Arguments: string(withoutCitation(c.Name, c.Arguments)), Result: res.Content, Failed: res.IsError, visible: make(map[string]reading)}
+				// Snapshot the slice headers. Visible text is append-only.
+				for name, r := range byName {
+					if r.use.Read && r.use.Version != "" {
+						action.visible[name] = reading{use: r.use, visible: r.visible}
+					}
+				}
+				trail.Actions = append(trail.Actions, action)
 			}
 			batch = append(batch, paired{a, res})
 			if res.ToolName == "write_file" && !res.IsError || res.ToolName == "exec" && !isCheck(a.Command) {
@@ -379,6 +442,8 @@ func collectSkillActivity(msgs []provider.Message, shown []skill.Suggestion, nat
 						byName[name] = r
 					}
 					r.use.Version = m[1]
+				} else if trail != nil {
+					continue // never attribute an unversioned page to a previous read
 				}
 				if !r.use.Read {
 					r.use.ReadStep = stepNo

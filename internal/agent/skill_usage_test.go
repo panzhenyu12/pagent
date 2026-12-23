@@ -197,3 +197,30 @@ func TestMCPCitationBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestTrailUsesOnlyPreviouslyDeliveredPages(t *testing.T) {
+	read := useBatch("read_skill", `{"name":"demo"}`, "[output truncated: total 5 lines, 500 bytes | saved as artifact_id=\"a\"]\n--- HEAD PREVIEW ---\n# Revision: 0123456789abcdef\nfirst\n\n--- TAIL PREVIEW ---\nlast")
+	action := useBatch("exec", `{"command":"inspect-delivery","skill_use":"demo|private citation"}`, "exit_code: 0\nok")
+	page := useBatch("read_artifact", `{"artifact_id":"a"}`, "[artifact a | lines 3-4 of 5]\n3: inspect-delivery\n4: other step\n")
+	msgs := append(read, action...)
+	msgs = append(msgs, page...)
+	msgs = append(msgs, action...)
+	tr := TraceSkills(msgs)
+	if len(tr.Reads) != 1 || len(tr.Actions) != 2 {
+		t.Fatal("missing evidence")
+	}
+	u := tr.Reads[0]
+	if tr.Actions[0].Saw(u, "inspect-delivery") || !tr.Actions[1].Saw(u, "inspect-delivery") || strings.Contains(tr.Actions[1].Arguments, "citation") {
+		t.Fatal("wrong page or citation leaked")
+	}
+	u.Version = "fedcba9876543210"
+	if tr.Actions[1].AfterRead(u) {
+		t.Fatal("cross-version match")
+	}
+	// Reading and acting in the same parallel batch cannot establish use.
+	read[0].ToolCalls = append(read[0].ToolCalls, provider.ToolCall{ID: "other", Name: "exec", Arguments: json.RawMessage(`{}`)})
+	read[1].ToolResults = append(read[1].ToolResults, provider.ToolResult{CallID: "other", ToolName: "exec", Content: "ok"})
+	if len(TraceSkills(read).Actions) != 0 {
+		t.Fatal("accepted same-batch read")
+	}
+}

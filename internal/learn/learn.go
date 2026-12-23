@@ -69,10 +69,11 @@ type Proposal struct {
 	SimilarSkill string   `json:"similar_skill,omitempty"`
 	Similarity   float64  `json:"similarity,omitempty"`
 
-	Changes []Change `json:"changes,omitempty"`
-	Pages   []int    `json:"pages,omitempty"`
-	Blocked string   `json:"-"`
-	Checks  []Check  `json:"-"`
+	Changes []Change        `json:"changes,omitempty"`
+	Pages   []int           `json:"pages,omitempty"`
+	Effects json.RawMessage `json:"effects,omitempty"` // untrusted, removed at decode before any checkpoint
+	Blocked string          `json:"-"`
+	Checks  []Check         `json:"-"`
 	// Local evidence only, never accepted from model output.
 	notes         []ChangeNote
 	retryable     *bool

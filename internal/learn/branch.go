@@ -55,6 +55,12 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	if opts.Focus != "" {
 		guidance = opts.Focus + "\n" + guidance
 	}
+	var candidates []assessment
+	var answer, index string
+	if opts.OnEffects != nil && mode == Context && opts.Recheck == nil {
+		candidates, answer = traceCandidates(history, opts.Synthetic)
+		index = effectPrompt(candidates)
+	}
 	retried := false
 	propose := func(text string) (*Proposal, error) {
 		repaired := false
@@ -110,7 +116,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	readCount := 0
 	withPages := func(prompt string, loaded map[string]sourceStamp, target string) (*Proposal, error) {
 		for {
-			prop, err := propose(prompt)
+			prop, err := propose(prompt + index)
 			if err != nil {
 				return nil, err
 			}
@@ -169,6 +175,11 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			}
 		}
 	}
+	var effects []Effect
+	if index != "" {
+		effects = validateEffects(candidates, answer, prop.Effects)
+	}
+	prop.Effects = nil
 	prop.source = "manual/" + string(mode)
 	if opts.Automatic {
 		prop.source = "auto/" + string(mode)
@@ -240,6 +251,9 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	}
 	if err := validateAndAnnotate(prop, existing); err != nil {
 		return nil, usage, err
+	}
+	if len(effects) > 0 && ctx.Err() == nil {
+		opts.OnEffects(effects)
 	}
 	return prop, usage, nil
 }

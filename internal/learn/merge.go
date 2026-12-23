@@ -35,6 +35,7 @@ type ChangeNote struct {
 }
 
 type ReviewOptions struct {
+	OnEffects      func([]Effect)
 	EvidenceStart  int // earliest original message eligible as new evidence
 	RetryMaxTokens int // zero disables the single truncation retry
 	OnRetry        func(int)

@@ -27,6 +27,7 @@ type TurnCost struct {
 }
 
 type Day struct {
+	Trace TraceCounts `json:"trace,omitzero"`
 	TurnCost
 	Turns, Suggested, Read, Adopted, Passed, Failed, Reminders int
 	StepsToRead, StepsToAdopt                                  int
@@ -34,8 +35,11 @@ type Day struct {
 }
 
 type Counts struct {
-	Rated []string       `json:"rated,omitempty"`
-	Days  map[string]Day `json:"days"`
+	Trace      TraceCounts    `json:"trace,omitzero"`
+	Assessed   []string       `json:"assessed,omitempty"`
+	LastEffect *Effect        `json:"last_effect,omitempty"`
+	Rated      []string       `json:"rated,omitempty"`
+	Days       map[string]Day `json:"days"`
 	// Bounded hashed query features, learned only after positive user feedback.
 	Cues                                                    [][]string `json:"cues,omitempty"`
 	Suggested, Requested, Read, Partial, Revisited, Adopted int
@@ -306,7 +310,13 @@ func (f *Feedback) Report(name string) (string, error) {
 			mark = " · current"
 		}
 		c := all[k]
-		lines = append(lines, fmt.Sprintf("%s%s · %s\nsuggested %d · requested %d · read %d (partial %d, revisited %d) · adopted %d · checks passed %d / failed %d / stale %d · reminders %d\nhelpful %d · misleading %d · outdated %d · irrelevant %d", k, mark, c.Status(), c.Suggested, c.Requested, c.Read, c.Partial, c.Revisited, c.Adopted, c.Passed, c.Failed, c.StaleCheck, c.Reminders, c.Helpful, c.Misleading, c.Outdated, c.Irrelevant))
+		lines = append(lines, fmt.Sprintf("%s%s · %s\nsuggested %d · requested %d · read %d (partial %d, revisited %d) · explicitly cited actions %d · checks passed %d / failed %d / stale %d · reminders %d\nhelpful %d · misleading %d · outdated %d · irrelevant %d", k, mark, c.Status(), c.Suggested, c.Requested, c.Read, c.Partial, c.Revisited, c.Adopted, c.Passed, c.Failed, c.StaleCheck, c.Reminders, c.Helpful, c.Misleading, c.Outdated, c.Irrelevant))
+		if c.Trace.Total() > 0 {
+			lines = append(lines, c.Trace.String())
+			if c.LastEffect != nil {
+				lines = append(lines, "latest "+c.LastEffect.String())
+			}
+		}
 	}
 	return strings.Join(lines, "\n"), nil
 }
@@ -329,7 +339,10 @@ func (f *Feedback) Timeline(name string) (string, error) {
 			continue
 		}
 		for day, d := range c.Days {
-			lines = append(lines, fmt.Sprintf("%s %s · turns %d · suggested %d · read %d · adopted %d · avg first read/action step %s/%s · pass/fail %d/%d · reminders %d · helpful/misleading/stale/irrelevant %d/%d/%d/%d · timeouts %d · avg turn steps/calls/tokens/cached %s/%s/%s/%s", day, k, d.Turns, d.Suggested, d.Read, d.Adopted, avg(d.StepsToRead, d.Read), avg(d.StepsToAdopt, d.Adopted), d.Passed, d.Failed, d.Reminders, d.Helpful, d.Misleading, d.Outdated, d.Irrelevant, d.Timeouts, avg(d.Steps, d.Turns), avg(d.Calls, d.Turns), avg(d.Tokens, d.Turns), avg(d.CacheRead, d.Turns)))
+			lines = append(lines, fmt.Sprintf("%s %s · turns %d · suggested %d · read %d · explicitly cited actions %d · avg first read/action step %s/%s · pass/fail %d/%d · reminders %d · helpful/misleading/stale/irrelevant %d/%d/%d/%d · timeouts %d · avg turn steps/calls/tokens/cached %s/%s/%s/%s", day, k, d.Turns, d.Suggested, d.Read, d.Adopted, avg(d.StepsToRead, d.Read), avg(d.StepsToAdopt, d.Adopted), d.Passed, d.Failed, d.Reminders, d.Helpful, d.Misleading, d.Outdated, d.Irrelevant, d.Timeouts, avg(d.Steps, d.Turns), avg(d.Calls, d.Turns), avg(d.Tokens, d.Turns), avg(d.CacheRead, d.Turns)))
+			if d.Trace.Total() > 0 {
+				lines[len(lines)-1] += " · " + d.Trace.String()
+			}
 		}
 	}
 	if len(lines) == 0 {
@@ -402,6 +415,18 @@ func (f *Feedback) Recall(query string) []skill.Suggestion {
 				score *= 0.5
 			}
 		}
+		// A machine assessment is weaker than an explicit vote. Keep it
+		// scoped to this revision and already relevant suggestions.
+		if c.Helpful+c.Outdated+c.Misleading+c.Irrelevant == 0 {
+			if c.Trace.Stale+c.Trace.Misleading > 0 {
+				advice = "(possible outdated or misleading step in previous trace; verify before use)"
+				if c.Trace.Stale+c.Trace.Misleading >= 2 {
+					score *= 0.85
+				}
+			} else if c.Trace.Helpful >= 2 && c.Reminders == 0 {
+				score *= 1.1
+			}
+		}
 		if c.Reminders > 0 && advice == "" {
 			advice = "(previously needed a reminder; check relevant steps now)"
 		}
@@ -418,4 +443,76 @@ func (f *Feedback) Recall(query string) []skill.Suggestion {
 		out = append(out, h.hit)
 	}
 	return out
+}
+
+type TraceCounts struct {
+	Helpful, Stale, Misleading, Unknown, Abstained, Unsupported int
+}
+
+func (t TraceCounts) Total() int {
+	return t.Helpful + t.Stale + t.Misleading + t.Unknown + t.Abstained + t.Unsupported
+}
+
+func (t TraceCounts) String() string {
+	return fmt.Sprintf("trace matched %d · inferred helpful %d / stale %d / misleading %d / unknown %d · unmatched abstained %d / unsupported %d", t.Total()-t.Abstained-t.Unsupported, t.Helpful, t.Stale, t.Misleading, t.Unknown, t.Abstained, t.Unsupported)
+}
+
+func (t *TraceCounts) add(verdict string) {
+	switch verdict {
+	case "helpful":
+		t.Helpful++
+	case "stale":
+		t.Stale++
+	case "misleading":
+		t.Misleading++
+	case "unknown":
+		t.Unknown++
+	case "abstained":
+		t.Abstained++
+	case "unsupported":
+		t.Unsupported++
+	}
+}
+
+func (e Effect) String() string {
+	if e.Step == 0 {
+		return fmt.Sprintf("trace %s@%s · unmatched (%s)", e.Name, e.Version, e.Verdict)
+	}
+	line := fmt.Sprintf("trace %s@%s step %d", e.Name, e.Version, e.Step)
+	if e.Recovery > 0 {
+		line += fmt.Sprintf(" → %d", e.Recovery)
+	}
+	return line + " · inferred " + e.Verdict
+}
+
+// RecordEffects is independent of votes and curation. A retry or a manual
+// review of the same observation cannot reinforce a previous inference.
+func (f *Feedback) RecordEffects(turn string, effects []Effect) (string, error) {
+	if len(effects) == 0 || turn == "" {
+		return "", nil
+	}
+	today := time.Now().UTC().Format(time.DateOnly)
+	var lines []string
+	id := skill.Revision([]byte(turn))
+	err := f.update(func(all counters) {
+		for _, e := range effects {
+			k := e.Name + "@" + e.Version
+			c, ok := all[k]
+			if !ok || c.Read == 0 || slices.Contains(c.Assessed, id) {
+				continue
+			}
+			if c.Days == nil {
+				c.Days = map[string]Day{}
+			}
+			d := c.Days[today]
+			c.Trace.add(e.Verdict)
+			d.Trace.add(e.Verdict)
+			c.LastEffect = &e
+			c.Assessed = append(c.Assessed, id)
+			c.Days[today] = d
+			all[k] = c
+			lines = append(lines, e.String())
+		}
+	})
+	return strings.Join(lines, " · "), err
 }
