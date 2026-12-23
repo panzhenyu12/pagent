@@ -33,6 +33,7 @@ type learningController struct {
 	catalog                            *skill.Catalog
 	signals                            learn.Signals
 	ready                              *learn.Proposal
+	offer                              bool // one automatic prompt per usable draft
 	cancel                             context.CancelFunc
 	generation                         uint64
 }
@@ -62,6 +63,7 @@ func (l *learningController) clear() {
 	l.generation++
 	l.signals = learn.Signals{}
 	l.ready = nil
+	l.offer = false
 	l.recent = nil
 	l.focus, l.target = "", ""
 	l.feedbackReason = ""
@@ -279,6 +281,7 @@ func (l *learningController) manual(ctx context.Context, args string) (func() le
 			return nil, fmt.Errorf("no pending learning proposal%s", l.otherReviews())
 		}
 		proposal := l.ready
+		l.offer = false
 		l.ready = nil
 		return func() learnResult { return learnResult{prop: proposal} }, nil
 	}
@@ -372,7 +375,8 @@ func (l *learningController) receive(r autoResult) string {
 	if r.prop.Blocked != "" {
 		return line + " · conflict · " + r.prop.SkillName + " · /learn --review for details or /learn --dismiss" + hint
 	}
-	return line + "\n" + r.prop.Action + " " + r.prop.SkillName + " · /learn --review or /learn --dismiss" + hint
+	l.offer = true
+	return line + "\n" + r.prop.Action + " " + r.prop.SkillName + hint
 }
 
 func refreshSkills(sess *agent.Session, catalog *skill.Catalog, base string, skills []skill.Skill, prop *learn.Proposal) {

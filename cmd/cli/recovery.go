@@ -36,6 +36,7 @@ func (l *learningController) forgetReview() error {
 	}
 	if err = file.Save(nil); err == nil {
 		l.ready = nil
+		l.offer = false
 	}
 	return err
 }
@@ -58,6 +59,12 @@ func (l *learningController) notice() string {
 	}
 	if r == nil || r.State == "skipped" {
 		return l.otherReviews()
+	}
+	// Only restore a usable draft from the active session on an interactive
+	// launch or explicit switch. Pipes and one-shot runs have Auto disabled.
+	if r.Automatic && r.State == "pending" && l.cfg.Auto != nil && *l.cfg.Auto {
+		l.ready, l.offer = r.Candidate, true
+		return "\nRSI · restored local draft · " + r.Candidate.SkillName
 	}
 	return "\n" + l.status(r)
 }
@@ -86,7 +93,7 @@ func (l *learningController) otherReviews() string {
 		if err != nil || r == nil || r.Candidate == nil {
 			continue
 		}
-		fmt.Fprintf(&b, "\nRSI · %s in this workspace · /sessions %s then /learn --review", r.State, log.ID)
+		fmt.Fprintf(&b, "\nRSI · %s in this workspace · /sessions %s", r.State, log.ID)
 		shown++
 		if shown == 3 {
 			break
@@ -148,6 +155,7 @@ func (l *learningController) retry(ctx context.Context, r *learn.Review) (func()
 	if conflict {
 		r.Target = r.Candidate.SkillName
 		l.ready = nil
+		l.offer = false
 	}
 	return l.reviewJob(ctx, snap, existing, *r), "", nil
 }

@@ -468,6 +468,10 @@ func main() {
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 
 	for {
+		if isInteractiveTTY && learner.offer && learner.ready != nil {
+			learner.offer = false
+			confirmLearning(scanner, learner, skillCatalog, h.SystemPrompt, *rootDir, *skillsDirs, learnSkillsDir, learnedCasesDir, learner.ready, ui)
+		}
 		ui.PrintPrompt(sess.Provider())
 		if !scanner.Scan() {
 			fmt.Println()
@@ -632,42 +636,7 @@ func handleCommand(
 			ui.PrintInfo("learn skipped: " + prop.SkipReason)
 			return false
 		}
-		targetPath := filepath.Join(learnSkillsDir, prop.SkillName, "SKILL.md")
-		ui.PrintInfo(learn.FormatPreview(prop, targetPath))
-		if prop.Blocked != "" {
-			return false
-		}
-		fmt.Printf("Confirm %s of %s? [y/N]: ", prop.Action, targetPath)
-		if scanner == nil || !scanner.Scan() {
-			ui.PrintInfo(learner.previewClosed(prop))
-			return false
-		}
-		ans := strings.ToLower(strings.TrimSpace(scanner.Text()))
-		if ans != "y" && ans != "yes" {
-			ui.PrintInfo(learner.previewClosed(prop))
-			return false
-		}
-		res, err := learn.Apply(learnSkillsDir, learnedCasesDir, prop)
-		if err != nil {
-			ui.PrintError(fmt.Errorf("save learned skill failed: %w", err))
-			return false
-		}
-		if err := learner.tagApplied(prop, res); err != nil {
-			ui.PrintInfo("Skill saved · curation warning: " + err.Error())
-		}
-		if err := learner.forgetReview(); err != nil {
-			ui.PrintError(err)
-		}
-		if refreshed, rerr := discoverAllSkills(rootDir, skillsFlag, learnSkillsDir); rerr == nil {
-			refreshSkills(sess, skillCatalog, basePrompt, refreshed, prop)
-		} else {
-			ui.PrintError(fmt.Errorf("skill saved but index refresh failed: %w", rerr))
-		}
-		msg := fmt.Sprintf("%s · %s v%d · %s", prop.Action, prop.SkillName, res.Version, res.SkillPath)
-		if res.CasePath != "" {
-			msg += fmt.Sprintf(" (abstract case -> %s)", res.CasePath)
-		}
-		ui.PrintSuccess(msg)
+		confirmLearning(scanner, learner, skillCatalog, basePrompt, rootDir, skillsFlag, learnSkillsDir, learnedCasesDir, prop, ui)
 	case "/tools":
 		ui.PrintTools(reg)
 	case "/model":
@@ -763,4 +732,44 @@ func webSearchStatus(sess *agent.Session) string {
 	default:
 		return fmt.Sprintf("web search: on, but %s has no native search — switch with /model responses or /model claude", p.Name())
 	}
+}
+
+// Automatic and manual reviews use the same explicit, local approval step.
+func confirmLearning(scanner *bufio.Scanner, learner *learningController, skillCatalog *skill.Catalog, basePrompt, rootDir, skillsFlag, learnSkillsDir, learnedCasesDir string, prop *learn.Proposal, ui *TerminalUI) {
+	targetPath := filepath.Join(learnSkillsDir, prop.SkillName, "SKILL.md")
+	ui.PrintInfo(learn.FormatPreview(prop, targetPath))
+	if prop.Blocked != "" {
+		return
+	}
+	fmt.Printf("Confirm %s of %s? [y/N]: ", prop.Action, targetPath)
+	if scanner == nil || !scanner.Scan() {
+		ui.PrintInfo(learner.previewClosed(prop))
+		return
+	}
+	ans := strings.ToLower(strings.TrimSpace(scanner.Text()))
+	if ans != "y" && ans != "yes" {
+		ui.PrintInfo(learner.previewClosed(prop))
+		return
+	}
+	res, err := learn.Apply(learnSkillsDir, learnedCasesDir, prop)
+	if err != nil {
+		ui.PrintError(fmt.Errorf("save learned skill failed: %w", err))
+		return
+	}
+	if err := learner.tagApplied(prop, res); err != nil {
+		ui.PrintInfo("Skill saved · curation warning: " + err.Error())
+	}
+	if err := learner.forgetReview(); err != nil {
+		ui.PrintError(err)
+	}
+	if refreshed, rerr := discoverAllSkills(rootDir, skillsFlag, learnSkillsDir); rerr == nil {
+		refreshSkills(learner.sess, skillCatalog, basePrompt, refreshed, prop)
+	} else {
+		ui.PrintError(fmt.Errorf("skill saved but index refresh failed: %w", rerr))
+	}
+	msg := fmt.Sprintf("%s · %s v%d · %s", prop.Action, prop.SkillName, res.Version, res.SkillPath)
+	if res.CasePath != "" {
+		msg += fmt.Sprintf(" (abstract case -> %s)", res.CasePath)
+	}
+	ui.PrintSuccess(msg)
 }

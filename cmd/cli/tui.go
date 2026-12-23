@@ -202,6 +202,7 @@ type tuiModel struct {
 	reasonInput     textinput.Model
 
 	pendingLearn *learn.Proposal
+	autoConfirm  bool
 
 	modelPickerItems  []modelPickerItem
 	modelPickerCursor int
@@ -404,6 +405,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// 窗口宽度变化时清掉缓存 renderer 并重新 glamourize 所有已渲染 block
 		m.glamourRenderer = nil
 		m.reglamourizeAll()
+		m.offerLearning(false)
 		m.syncViewport(true)
 		return m, nil
 
@@ -455,6 +457,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.statusText = "canceling..."
 				return m, nil
 			}
+			return m, nil
+
+		case tea.KeyCtrlL:
+			m.offerLearning(true)
 			return m, nil
 
 		case tea.KeyCtrlT:
@@ -624,12 +630,14 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, func() tea.Msg { return job() }
 			}
 		}
+		m.offerLearning(false)
 		return m, nil
 
 	case autoResult:
 		if text := m.cfg.learner.receive(msg); text != "" {
 			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: text})
 			m.syncViewport(m.viewport.AtBottom())
+			m.offerLearning(false)
 		}
 		return m, nil
 
@@ -657,6 +665,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			})
 		}
 		m.syncViewport(true)
+		m.offerLearning(false)
 		return m, nil
 
 	case tuiLearnDone:
@@ -697,24 +706,14 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.syncViewport(true)
 			return m, nil
 		}
-		m.pendingLearn = msg.prop
-		m.state = stateLearnConfirm
-		m.statusText = fmt.Sprintf("Confirm /learn · %s (%s)", msg.prop.SkillName, msg.prop.Action)
-		m.input.Blur()
-		targetPath := filepath.Join(m.cfg.learnSkillsDir, msg.prop.SkillName, "SKILL.md")
-		m.blocks = append(m.blocks, chatBlock{
-			kind:  blkAlert,
-			title: fmt.Sprintf("📚 /learn Proposal: %s (%s)", msg.prop.SkillName, strings.ToUpper(msg.prop.Action)),
-			text:  learn.FormatPreview(msg.prop, targetPath),
-		})
-		m.resizeLayout()
-		m.syncViewport(true)
+		m.showLearnPreview(msg.prop, false)
 		return m, nil
 	}
 
 	if m.state == stateIdle {
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg)
+		m.offerLearning(false)
 		if cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -1073,9 +1072,43 @@ func (m *tuiModel) startLearn(guidance string) tea.Cmd {
 	return tea.Batch(runCmd, tickElapsedCmd())
 }
 
+// Leave an active turn, approval, picker or partially composed prompt alone.
+// Ctrl+L explicitly opens a deferred draft without consuming the input.
+func (m *tuiModel) offerLearning(explicit bool) {
+	l := m.cfg.learner
+	if l == nil || l.ready == nil || l.ready.Blocked != "" || m.state != stateIdle || m.pendingApproval != nil || m.pendingLearn != nil {
+		return
+	}
+	if !explicit && (!l.offer || m.input.Value() != "") {
+		return
+	}
+	l.offer = false
+	m.showLearnPreview(l.ready, true)
+}
+
+func (m *tuiModel) showLearnPreview(prop *learn.Proposal, auto bool) {
+	m.autoConfirm = auto
+	m.pendingLearn = prop
+	m.state = stateLearnConfirm
+	m.statusText = fmt.Sprintf("Confirm /learn · %s (%s)", prop.SkillName, prop.Action)
+	m.input.Blur()
+	targetPath := filepath.Join(m.cfg.learnSkillsDir, prop.SkillName, "SKILL.md")
+	m.blocks = append(m.blocks, chatBlock{
+		kind:  blkAlert,
+		title: fmt.Sprintf("📚 /learn Proposal: %s (%s)", prop.SkillName, strings.ToUpper(prop.Action)),
+		text:  learn.FormatPreview(prop, targetPath),
+	})
+	m.resizeLayout()
+	m.syncViewport(true)
+}
+
 func (m tuiModel) handleLearnConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	prop := m.pendingLearn
+	if msg.Paste {
+		return m, nil
+	}
 	closeLearn := func() {
+		m.autoConfirm = false
 		m.pendingLearn = nil
 		m.state = stateIdle
 		m.statusText = ""
@@ -1096,6 +1129,10 @@ func (m tuiModel) handleLearnConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.viewport.HalfPageDown()
 		return m, nil
 	case tea.KeyEnter:
+		// Enter may be queued for a chat message when a background result arrives.
+		if m.autoConfirm {
+			return m, nil
+		}
 		return m.commitPendingLearn(prop)
 	}
 	if msg.Type == tea.KeyRunes && len(msg.Runes) == 1 {
@@ -1113,6 +1150,7 @@ func (m tuiModel) handleLearnConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) {
+	m.autoConfirm = false
 	m.pendingLearn = nil
 	m.state = stateIdle
 	m.statusText = ""
@@ -1174,9 +1212,13 @@ func (m tuiModel) renderLearnCard() string {
 	for _, w := range prop.Warnings {
 		lines = append(lines, styleWarn.Render("⚠ "+truncateRunes(w, max(20, innerW-4))))
 	}
+	yes, no := "[Y]/Enter", "cancel"
+	if m.autoConfirm {
+		yes, no = "[Y]", "later"
+	}
 	actions := strings.Join([]string{
-		styleOK.Render("[Y]/Enter") + " confirm " + prop.Action,
-		styleErr.Render("[N]/Esc") + " cancel",
+		styleOK.Render(yes) + " confirm " + prop.Action,
+		styleErr.Render("[N]/Esc") + " " + no,
 		styleDim.Render("PgUp/Dn scroll full preview above"),
 	}, "  ·  ")
 	lines = append(lines, actions)
@@ -1334,6 +1376,9 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 			m.statusText = ""
 		}
 		m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: msg})
+		if switched {
+			m.offerLearning(false)
+		}
 	case "/history":
 		h := m.cfg.sess.History()
 		if len(h) == 0 {
@@ -1597,6 +1642,7 @@ func (m *tuiModel) closeModelPicker() {
 	m.statusText = ""
 	m.input.Focus()
 	m.resizeLayout()
+	m.offerLearning(false)
 }
 
 // handleModelPickerKey 处理模型选择列表激活时的按键交互。
@@ -1758,12 +1804,16 @@ func (m tuiModel) renderStatusBar() string {
 	case m.pendingApproval != nil:
 		left = firstFit(room, "HITL Approval: [Y]/Enter once · [A] session · [N] deny · [R] reason · PgUp/Dn scroll · Esc cancel",
 			"[Y] once · [A] session · [N] deny · [R] reason", "Y/A/N/R")
+	case m.pendingLearn != nil && m.autoConfirm:
+		left = firstFit(room, "RSI · Y apply · N/Esc later · PgUp/Dn scroll preview", "Y apply · N later", "Y/N")
 	case m.pendingLearn != nil:
 		left = firstFit(room, "/learn Confirm: [Y]/Enter confirm · [N]/Esc cancel · PgUp/Dn scroll preview",
 			"Y save · N cancel", "Y/N")
 	case m.state != stateIdle:
 		elapsed := fmt.Sprintf("%s %.1fs", m.spinner.View(), time.Since(m.opStartedAt).Seconds())
 		left = firstFit(room, elapsed+" · "+m.statusText+" · Esc cancel", elapsed+" · Esc cancel", elapsed, m.spinner.View())
+	case m.cfg.learner != nil && m.cfg.learner.ready != nil && m.cfg.learner.ready.Blocked == "":
+		left = firstFit(room, "Ctrl+L review Skill draft · Enter send · Ctrl+C quit", "Ctrl+L review draft", "Ctrl+L")
 	default:
 		thinkHint := "Ctrl+T hide thinking"
 		if m.hideThinking {

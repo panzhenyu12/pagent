@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"os"
@@ -81,8 +82,8 @@ func TestM3gBackgroundProposalAndReview(t *testing.T) {
 		t.Fatal("blocking or duplicate auto learning")
 	}
 	updated, _ = updated.Update(cmd())
-	if c.ready == nil || updated.(tuiModel).pendingLearn != nil || len(p.requests) != 3 {
-		t.Fatal("expected one nonmodal candidate")
+	if c.ready == nil || updated.(tuiModel).pendingLearn != c.ready || !updated.(tuiModel).autoConfirm || len(p.requests) != 3 {
+		t.Fatal("expected immediate approval preview")
 	}
 	if len(c.catalog.List()) != 0 {
 		t.Fatal("saved before confirmation")
@@ -91,16 +92,11 @@ func TestM3gBackgroundProposalAndReview(t *testing.T) {
 	if req.ThinkingLevel != provider.ThinkingMedium || req.MaxTokens != 5000 || req.SystemPrompt != p.requests[1].SystemPrompt || !reflect.DeepEqual(req.Tools, p.requests[1].Tools) || req.DisableToolUse != p.requests[1].DisableToolUse || !reflect.DeepEqual(req.Messages[:len(history)], history) || !reflect.DeepEqual(c.sess.History(), history) {
 		t.Fatal("branch drift")
 	}
-	m = updated.(tuiModel)
-	m.input.SetValue("/learn --review")
-	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd == nil {
-		t.Fatal("no review")
-	}
-	cmds := cmd().(tea.BatchMsg)
-	updated, _ = updated.Update(cmds[0]())
-	if updated.(tuiModel).state != stateLearnConfirm {
-		t.Fatal("missing approval")
+	for _, key := range []tea.KeyMsg{{Type: tea.KeyEnter}, {Type: tea.KeyRunes, Runes: []rune("y"), Paste: true}} {
+		updated, _ = updated.Update(key)
+		if updated.(tuiModel).state != stateLearnConfirm || len(c.catalog.List()) != 0 {
+			t.Fatal("accidental confirmation")
+		}
 	}
 	updated, _ = updated.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
 	if _, err := os.Stat(filepath.Join(root, "personal/job-trace/SKILL.md")); err != nil {
@@ -266,5 +262,88 @@ func TestM3hLocalHistoryDisableRollback(t *testing.T) {
 	notice := msgs[len(msgs)-2].Content
 	if strings.Count(notice, "job-trace:") != 1 || strings.Contains(notice, "disabled") {
 		t.Fatal("conflicting index updates", notice)
+	}
+}
+
+func TestAutomaticPreviewDefersAndReopens(t *testing.T) {
+	for _, state := range []tuiRunState{stateIdle, stateThinking, stateApproval, stateCompacting, stateModelPicker} {
+		t.Run(string(state), func(t *testing.T) {
+			c, p, turn := newLearningFixture(t)
+			m := newTUIModel(tuiConfig{rootCtx: t.Context(), sess: c.sess, learner: c, rootDir: t.TempDir()})
+			update := func(msg tea.Msg) { next, _ := m.Update(msg); m = next.(tuiModel) }
+			update(tea.WindowSizeMsg{Width: 120, Height: 32})
+			m.state = state
+			if state == stateIdle {
+				m.input.SetValue("next task")
+			}
+			if state == stateApproval {
+				m.pendingApproval = &tuiApprovalReqMsg{}
+			}
+			job := c.automatic(t.Context(), &turn)
+			update(job())
+			if m.pendingLearn != nil || m.state != state || !c.offer {
+				t.Fatal("draft interrupted foreground work")
+			}
+			switch state {
+			case stateIdle:
+				update(tea.KeyMsg{Type: tea.KeyCtrlL})
+			case stateModelPicker:
+				update(tea.KeyMsg{Type: tea.KeyEsc})
+			case stateCompacting:
+				update(tuiCompactDone{})
+			default:
+				update(tuiTurnDone{res: turn})
+			}
+			if m.pendingLearn == nil || !m.autoConfirm || m.state != stateLearnConfirm {
+				t.Fatal("missing deferred preview")
+			}
+			update(tea.KeyMsg{Type: tea.KeyEsc})
+			update(tea.WindowSizeMsg{Width: 119, Height: 30})
+			if m.pendingLearn != nil || m.state != stateIdle || c.ready == nil || len(c.catalog.List()) > 0 {
+				t.Fatal("dismissal lost draft or reopened")
+			}
+			if state == stateIdle && m.input.Value() != "next task" {
+				t.Fatal("lost user input")
+			}
+			update(tea.KeyMsg{Type: tea.KeyCtrlL})
+			if m.pendingLearn == nil || len(p.requests) != 3 {
+				t.Fatal("cannot reopen locally")
+			}
+		})
+	}
+}
+
+func TestResumeAutomaticPreviewAndLineApproval(t *testing.T) {
+	store, _, err := agent.NewDailyStore(filepath.Join(t.TempDir(), "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, p, turn := learningFixture(t, store)
+	root := t.TempDir()
+	c.workspace, c.reviewRoot = root, filepath.Join(root, "personal")
+	r := c.automatic(t.Context(), &turn)()
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	c.clear()
+	m := newTUIModel(tuiConfig{rootCtx: t.Context(), sess: c.sess, learner: c, rootDir: root, learnSkillsDir: c.reviewRoot})
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 110, Height: 30})
+	if next.(tuiModel).pendingLearn == nil || c.ready == nil {
+		t.Fatal("saved draft not shown on resume")
+	}
+	out, err := os.CreateTemp(root, "ui")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	ui := NewTerminalUI(out)
+	for _, ans := range []string{"n", "yes"} {
+		confirmLearning(bufio.NewScanner(strings.NewReader(ans+"\n")), c, c.catalog, "", root, "", c.reviewRoot, "", c.ready, ui)
+		if (c.ready == nil) != (ans == "yes") || len(p.requests) != 3 {
+			t.Fatal("line confirmation did not respect decision")
+		}
+	}
+	if len(c.catalog.List()) != 1 {
+		t.Fatal("not applied")
 	}
 }
