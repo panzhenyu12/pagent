@@ -637,6 +637,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if text := m.cfg.learner.receive(msg); text != "" {
 			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: text})
 			m.syncViewport(m.viewport.AtBottom())
+			if job := m.cfg.learner.nextAutomatic(m.cfg.rootCtx); job != nil {
+				return m, func() tea.Msg { return job() }
+			}
 			m.offerLearning(false)
 		}
 		return m, nil
@@ -1076,7 +1079,7 @@ func (m *tuiModel) startLearn(guidance string) tea.Cmd {
 // Ctrl+L explicitly opens a deferred draft without consuming the input.
 func (m *tuiModel) offerLearning(explicit bool) {
 	l := m.cfg.learner
-	if l == nil || l.ready == nil || l.ready.Blocked != "" || m.state != stateIdle || m.pendingApproval != nil || m.pendingLearn != nil {
+	if l == nil || l.cancel != nil || l.ready == nil || l.ready.Blocked != "" || m.state != stateIdle || m.pendingApproval != nil || m.pendingLearn != nil {
 		return
 	}
 	if !explicit && (!l.offer || m.input.Value() != "") {
@@ -1172,7 +1175,7 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 	if err := m.cfg.learner.tagApplied(prop, res); err != nil {
 		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Skill saved · curation warning", text: err.Error()})
 	}
-	if err := m.cfg.learner.forgetReview(); err != nil {
+	if err := m.cfg.learner.advanceReview(); err != nil {
 		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Checkpoint cleanup", text: err.Error()})
 	}
 	if refreshed, rerr := discoverAllSkills(m.cfg.rootDir, m.cfg.skillsFlag, m.cfg.learnSkillsDir); rerr == nil {
@@ -1189,6 +1192,7 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 		savedMsg += fmt.Sprintf("\n  Abstract regression pattern -> %s", res.CasePath)
 	}
 	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: savedMsg})
+	m.offerLearning(false)
 	m.syncViewport(true)
 	return m, nil
 }
@@ -1812,7 +1816,7 @@ func (m tuiModel) renderStatusBar() string {
 	case m.state != stateIdle:
 		elapsed := fmt.Sprintf("%s %.1fs", m.spinner.View(), time.Since(m.opStartedAt).Seconds())
 		left = firstFit(room, elapsed+" · "+m.statusText+" · Esc cancel", elapsed+" · Esc cancel", elapsed, m.spinner.View())
-	case m.cfg.learner != nil && m.cfg.learner.ready != nil && m.cfg.learner.ready.Blocked == "":
+	case m.cfg.learner != nil && m.cfg.learner.cancel == nil && m.cfg.learner.ready != nil && m.cfg.learner.ready.Blocked == "":
 		left = firstFit(room, "Ctrl+L review Skill draft · Enter send · Ctrl+C quit", "Ctrl+L review draft", "Ctrl+L")
 	default:
 		thinkHint := "Ctrl+T hide thinking"

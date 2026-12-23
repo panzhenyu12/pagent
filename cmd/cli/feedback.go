@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -172,24 +173,28 @@ func (l *learningController) rate(ctx context.Context, fields []string) (func() 
 		return nil, msg, nil
 	}
 	// An older unreviewed proposal for this skill may predate the correction.
+	if l.cancel != nil {
+		if err := l.cancelWork(); err != nil {
+			return nil, msg, err
+		}
+		msg += " · canceled earlier review"
+	}
 	saved, err := l.storedReview()
 	if err != nil {
 		return nil, msg, err
 	}
-	if l.ready != nil && l.ready.SkillName == name || saved != nil && saved.Candidate != nil && saved.Candidate.SkillName == name {
-		if err := l.forgetReview(); err != nil {
+	var kept []learn.Review
+	for _, r := range saved.Items() {
+		if r.Candidate != nil && r.Candidate.SkillName == name {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	if len(kept) != len(saved.Items()) || l.ready != nil && l.ready.SkillName == name {
+		if err := l.replaceQueue(learn.Queue(kept)); err != nil {
 			return nil, msg, err
 		}
 		msg += " · superseded previous suggestion"
-	}
-	if l.cancel != nil {
-		l.cancel()
-		if err := l.forgetReview(); err != nil {
-			return nil, msg, err
-		}
-		l.cancel = nil
-		l.generation++
-		msg += " · canceled earlier review"
 	}
 	l.focus = "User reports " + name + " " + verdict + ". Check the actual evidence against this skill; preserve validated steps. Skip if the correction is not supported."
 	if len(fields) > 3 && l.cfg.Auto != nil && *l.cfg.Auto && l.ready == nil {
@@ -232,5 +237,11 @@ func (l *learningController) tagApplied(p *learn.Proposal, result *learn.ApplyRe
 	if r.Turn.Seq == 0 && l.sess.LearningSnapshot().Digest() == r.Digest {
 		r.Turn, _ = l.sess.LastRecordedTurn()
 	}
-	return curation.Append(l.reviewRoot, l.workspace, l.sess.ID(), r.Turn, curation.Positive, p.SkillName, result.Revision, "", "")
+	var warnings []error
+	for _, ref := range r.References() {
+		if err := curation.Append(l.reviewRoot, l.workspace, l.sess.ID(), ref, curation.Positive, p.SkillName, result.Revision, "", ""); err != nil {
+			warnings = append(warnings, err)
+		}
+	}
+	return errors.Join(warnings...)
 }

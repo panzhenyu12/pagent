@@ -35,6 +35,7 @@ type ChangeNote struct {
 }
 
 type ReviewOptions struct {
+	EvidenceStart  int // earliest original message eligible as new evidence
 	RetryMaxTokens int // zero disables the single truncation retry
 	OnRetry        func(int)
 	Target         string // restrict a feedback review to the observed skill
@@ -57,7 +58,7 @@ func (opts ReviewOptions) evidence(history []provider.Message, guidance, quote s
 	if !opts.Automatic && strings.Contains(guidance, quote) {
 		return "manual notes #" + tag
 	}
-	for i := len(history) - 1; i >= 0; i-- {
+	for i := len(history) - 1; i >= max(0, opts.EvidenceStart); i-- {
 		msg := history[i]
 		if opts.Synthetic[i] {
 			continue
@@ -145,6 +146,21 @@ func (p *Proposal) prepareMerge(target skill.Skill, digest sourceStamp, history 
 }
 
 func applyChanges(old string, edits []Change, history []provider.Message, guidance string, opts ReviewOptions) (string, []ChangeNote, error) {
+	return materialize(old, edits, func(_ int, c Change) (string, error) {
+		if strings.Contains(old, strings.TrimSpace(c.Quote)) || strings.TrimSpace(c.Quote) == "" {
+			return "", &repairableError{"does not cite new evidence"}
+		}
+		evidence := opts.evidence(history, guidance, c.Quote)
+		if evidence == "" {
+			return "", &repairableError{"has no matching user or tool evidence"}
+		}
+		return evidence, nil
+	})
+}
+
+// Reuse the same structural checks when composing locally verified patches.
+// The model-facing path above always validates evidence against the transcript.
+func materialize(old string, edits []Change, evidence func(int, Change) (string, error)) (string, []ChangeNote, error) {
 	lines := strings.Split(old, "\n")
 	positions := make(map[string]int)
 	seen := make(map[string]bool)
@@ -160,7 +176,7 @@ func applyChanges(old string, edits []Change, history []provider.Message, guidan
 	merged := make(map[int]bool)
 	var notes []ChangeNote
 	var additions []string
-	for _, c := range edits {
+	for i, c := range edits {
 		fail := func(reason string) (string, []ChangeNote, error) {
 			return "", nil, errors.New(reason)
 		}
@@ -203,12 +219,10 @@ func applyChanges(old string, edits []Change, history []provider.Message, guidan
 		default:
 			return fail("has an unknown operation")
 		}
-		if strings.Contains(old, strings.TrimSpace(c.Quote)) || strings.TrimSpace(c.Quote) == "" {
-			return "", nil, &repairableError{"does not cite new evidence"}
-		}
-		n.Evidence = opts.evidence(history, guidance, c.Quote)
-		if n.Evidence == "" {
-			return "", nil, &repairableError{"has no matching user or tool evidence"}
+		var err error
+		n.Evidence, err = evidence(i, c)
+		if err != nil {
+			return "", nil, err
 		}
 		if c.Kind == "exception" {
 			text = fmt.Sprintf("- Exception (%s) — %s", c.Scope, text)

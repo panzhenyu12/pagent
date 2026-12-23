@@ -19,7 +19,7 @@ rsi export -format dpo -all-workspaces -trl \
 
 | 操作 | label | 含义 |
 | --- | --- | --- |
-| 确认创建或合并经验且写入成功 | `curated_positive` | 标记生成这份提案时最后完成的回合，延后确认也不会移到新回合 |
+| 确认创建或合并经验且写入成功 | `curated_positive` | 标记产生已采纳改动的原始回合。连续复盘合并后，各贡献回合分别引用同一个 Skill 版本，纯重复和被隔离的改动不新增正向标签 |
 | `/learn --feedback NAME helpful` | `feedback_helpful` | 肯定本轮读取的内容版本 |
 | `/learn --feedback NAME stale` 或 `misleading` | `feedback_negative` | 从 SFT 排除本轮，保留负面信号 |
 

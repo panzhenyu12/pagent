@@ -12,7 +12,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
-// One pending proposal per saved conversation. The transcript stays in the
+// One atomic queue per saved conversation. The transcript stays in the
 // session log. Never persist incomplete model output or raw provider errors.
 type Review struct {
 	State                   string
@@ -25,17 +25,23 @@ type Review struct {
 	Usage                   provider.NormalizedUsage
 	RetryLimit              int
 	Candidate               *Proposal
+	// Origins aligns with verified edits (or contributing drafts for create).
+	Origins       []agent.TurnRef `json:",omitempty"`
+	EvidenceStart int             `json:",omitempty"`
+	More          []Review        `json:"-"`
 }
 
 // Private merge metadata must survive restart, but must never be accepted
 // through Proposal's model-facing JSON decoder.
 type reviewDisk struct {
 	Review
+	Queue                                   []reviewDisk `json:",omitempty"`
 	Blocked, Source, Header, Path           string
 	Hash, History                           [sha256.Size]byte
 	Notes                                   []ChangeNote
 	Checks                                  []Check
 	Retryable                               *bool
+	Disputed                                bool `json:",omitempty"`
 	OriginalLines, NewLines, Added, Removed int
 	Diff                                    []string
 }
@@ -87,28 +93,46 @@ func (f *ReviewFile) Load() (*Review, error) {
 	}
 	var d reviewDisk
 	invalid := fmt.Errorf("invalid learning checkpoint; check local review storage")
-	if err = json.Unmarshal([]byte(raw), &d); err != nil || (d.Mode != Context && d.Mode != Independent) || d.Count < 0 || d.Digest == "" {
+	if err = json.Unmarshal([]byte(raw), &d); err != nil {
 		return nil, invalid
 	}
-	switch d.State {
-	case "running", "truncated", "failed", "canceled", "skipped":
-		if d.Candidate != nil {
+	if err = d.restore(); err != nil {
+		return nil, err
+	}
+	for i := range d.Queue {
+		item := &d.Queue[i]
+		if len(item.Queue) != 0 || item.restore() != nil {
 			return nil, invalid
+		}
+		d.More = append(d.More, item.Review)
+	}
+	return &d.Review, nil
+}
+func (d *reviewDisk) restore() error {
+	invalid := errors.New("invalid learning checkpoint; check local review storage")
+	if d.EvidenceStart < 0 || d.EvidenceStart > d.Count || (d.Mode != Context && d.Mode != Independent) || d.Count < 0 || d.Digest == "" {
+		return invalid
+	}
+	switch d.State {
+	case "running", "queued", "truncated", "failed", "canceled", "skipped":
+		if d.Candidate != nil {
+			return invalid
 		}
 	case "pending", "conflict":
 		p := d.Candidate
 		if p == nil || !validSlugRe.MatchString(p.SkillName) || (p.Action != "merge" && p.Action != "create") || (d.State == "conflict") != (d.Blocked != "") || (p.Action == "merge") != (d.Path != "") {
-			return nil, invalid
+			return invalid
 		}
 		p.Checks = d.Checks
 		p.retryable = d.Retryable
+		p.disputed = d.Disputed
 		p.Blocked, p.source, p.header, p.sourcePath = d.Blocked, d.Source, d.Header, d.Path
 		p.sourceHash, p.sourceHistory, p.prepared, p.notes = d.Hash, d.History, p.Action == "merge", d.Notes
 		p.ExistingLines, p.NewLines, p.LinesAdded, p.LinesRemoved, p.DiffPreview = d.OriginalLines, d.NewLines, d.Added, d.Removed, d.Diff
 	default:
-		return nil, invalid
+		return invalid
 	}
-	return &d.Review, nil
+	return nil
 }
 
 func (f *ReviewFile) Save(r *Review) error {
@@ -121,10 +145,29 @@ func (f *ReviewFile) Save(r *Review) error {
 	if r == nil {
 		return replaceLocal(f.path, "")
 	}
+	d, err := encodeReview(r)
+	if err != nil {
+		return err
+	}
+	for i := range r.More {
+		child, err := encodeReview(&r.More[i])
+		if err != nil {
+			return err
+		}
+		d.Queue = append(d.Queue, child)
+	}
+	data, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	return replaceLocal(f.path, string(data)+"\n")
+}
+
+func encodeReview(r *Review) (reviewDisk, error) {
 	d := reviewDisk{Review: *r}
 	if p := r.Candidate; p != nil {
 		if p.restore != nil {
-			return errors.New("cannot checkpoint a rollback")
+			return d, errors.New("cannot checkpoint a rollback")
 		}
 		candidate := *p
 		// Keep conflict details for review, without duplicating raw evidence.
@@ -135,13 +178,10 @@ func (f *ReviewFile) Save(r *Review) error {
 		d.Candidate = &candidate
 		d.Checks = p.Checks
 		d.Retryable = p.retryable
+		d.Disputed = p.disputed
 		d.Blocked, d.Source, d.Header, d.Path = p.Blocked, p.source, p.header, p.sourcePath
 		d.Hash, d.History, d.Notes = p.sourceHash, p.sourceHistory, p.notes
 		d.OriginalLines, d.NewLines, d.Added, d.Removed, d.Diff = p.ExistingLines, p.NewLines, p.LinesAdded, p.LinesRemoved, p.DiffPreview
 	}
-	data, err := json.Marshal(d)
-	if err != nil {
-		return err
-	}
-	return replaceLocal(f.path, string(data)+"\n")
+	return d, nil
 }

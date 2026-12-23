@@ -23,28 +23,65 @@ func (l *learningController) invalidateReview() {
 	l.reviewMu.Unlock()
 }
 
-// Reset and explicit dismissal invalidate any in-flight worker before unlink.
-// Normal exit or session switching leaves the checkpoint available on resume.
+// Only a session reset drops the entire queue. Approval and dismissal
+// consume the displayed item, leaving unrelated work and failures intact.
 func (l *learningController) forgetReview() error {
 	if l == nil {
 		return nil
 	}
+	return l.replaceQueue(nil)
+}
+
+func (l *learningController) replaceQueue(q *learn.Review) error {
 	l.invalidateReview()
-	file, err := l.reviewFile()
+	f, err := l.reviewFile()
 	if err != nil {
 		return err
 	}
-	if err = file.Save(nil); err == nil {
-		l.ready = nil
-		l.offer = false
+	if err = f.Save(q); err != nil {
+		return err
 	}
-	return err
+	if f == nil {
+		l.memory = q
+	}
+	l.ready, l.offer = nil, false
+	if q != nil {
+		l.ready = q.Candidate
+		l.offer = q.State == "pending"
+	}
+	return nil
+}
+
+func (l *learningController) advanceReview() error {
+	q, err := l.storedReview()
+	if err != nil {
+		return err
+	}
+	if q == nil {
+		return l.replaceQueue(nil)
+	}
+	return l.replaceQueue(learn.Queue(q.More))
+}
+
+func (l *learningController) cancelWork() error {
+	l.cancel()
+	l.invalidateReview()
+	l.cancel = nil
+	l.generation++
+	l.waiting = nil
+	l.lastAuto = ""
+	prior := l.before
+	l.before = nil
+	return l.replaceQueue(prior)
 }
 
 func (l *learningController) storedReview() (*learn.Review, error) {
 	file, err := l.reviewFile()
 	if err != nil {
 		return nil, err
+	}
+	if file == nil {
+		return l.memory, nil
 	}
 	return file.Load()
 }
@@ -111,7 +148,7 @@ func (l *learningController) previewClosed(p *learn.Proposal) string {
 
 func (l *learningController) status(r *learn.Review) string {
 	if l.cancel != nil {
-		return "Learning in progress."
+		return fmt.Sprintf("Learning in progress · %d waiting turns · %d earlier reviews", len(l.waiting), len(l.before.Items()))
 	}
 	if r == nil {
 		if l.ready != nil {
@@ -121,7 +158,7 @@ func (l *learningController) status(r *learn.Review) string {
 	}
 	state := r.State
 	switch state {
-	case "running":
+	case "running", "queued":
 		state = "interrupted"
 	case "pending", "conflict":
 		state += " · " + r.Candidate.SkillName
@@ -135,6 +172,13 @@ func (l *learningController) status(r *learn.Review) string {
 	}
 	if r.Candidate == nil && r.State != "skipped" {
 		state += " · /learn --retry or /learn --dismiss"
+	}
+	for i, v := range r.More {
+		name := v.Target
+		if v.Candidate != nil {
+			name = v.Candidate.SkillName
+		}
+		state += fmt.Sprintf("\n  #%d · %s · %s", i+2, v.State, name)
 	}
 	return "RSI · " + state + " · " + learnUsage(learnResult{mode: r.Mode, usage: r.Usage, retryLimit: r.RetryLimit})
 }
@@ -157,5 +201,20 @@ func (l *learningController) retry(ctx context.Context, r *learn.Review) (func()
 		l.ready = nil
 		l.offer = false
 	}
-	return l.reviewJob(ctx, snap, existing, *r), "", nil
+	rest := learn.Queue(r.More)
+	r.More = nil
+	run := l.reviewJob(ctx, snap, existing, *r, rest)
+	return func() learnResult {
+		result := run()
+		// Never send a raw retry for approval if the queue held or
+		// filtered some of its edits against an unresolved conflict.
+		if result.err == nil && result.prop != nil && result.prop.Action != "skip" && result.prop.Blocked == "" {
+			if result.queue == nil || result.queue.State != "pending" {
+				result.err = fmt.Errorf("changes held for review · /learn --status")
+			} else {
+				result.prop = result.queue.Candidate
+			}
+		}
+		return result
+	}, "", nil
 }

@@ -76,6 +76,7 @@ type Proposal struct {
 	// Local evidence only, never accepted from model output.
 	notes         []ChangeNote
 	retryable     *bool
+	disputed      bool // local conflict between drafts, never model-supplied
 	source        string
 	restore       *restorePlan
 	header        string

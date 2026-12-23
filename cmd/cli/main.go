@@ -468,7 +468,7 @@ func main() {
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 
 	for {
-		if isInteractiveTTY && learner.offer && learner.ready != nil {
+		for isInteractiveTTY && learner.offer && learner.ready != nil {
 			learner.offer = false
 			confirmLearning(scanner, learner, skillCatalog, h.SystemPrompt, *rootDir, *skillsDirs, learnSkillsDir, learnedCasesDir, learner.ready, ui)
 		}
@@ -759,7 +759,7 @@ func confirmLearning(scanner *bufio.Scanner, learner *learningController, skillC
 	if err := learner.tagApplied(prop, res); err != nil {
 		ui.PrintInfo("Skill saved · curation warning: " + err.Error())
 	}
-	if err := learner.forgetReview(); err != nil {
+	if err := learner.advanceReview(); err != nil {
 		ui.PrintError(err)
 	}
 	if refreshed, rerr := discoverAllSkills(rootDir, skillsFlag, learnSkillsDir); rerr == nil {
