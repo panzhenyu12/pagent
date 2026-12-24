@@ -149,12 +149,12 @@ func TestReviewIncludesFullProposedContent(t *testing.T) {
 func TestReviewDraftCannotSubstantiateLesson(t *testing.T) {
 	h := []provider.Message{
 		provider.NewUserMessage("find missing items"),
-		provider.NewToolResultsMessage([]provider.ToolResult{{ToolName: "list", Content: "observed item"}}),
+		provider.Message{Role: provider.RoleAssistant, ToolCalls: []provider.ToolCall{{ID: "e", Name: "list"}}}, provider.NewToolResultsMessage([]provider.ToolResult{{CallID: "e", ToolName: "list", Content: "observed item"}}),
 		{Role: provider.RoleAssistant, Content: "draft assertion"},
 		provider.NewUserMessage("review hint"),
 		{Role: provider.RoleAssistant, Content: "revised assertion"},
 	}
-	opts := ReviewOptions{Automatic: true, Synthetic: map[int]bool{3: true}}
+	opts := ReviewOptions{Automatic: true, Synthetic: map[int]bool{4: true}}
 	for _, q := range []string{"draft assertion", "review hint", "revised assertion"} {
 		if opts.evidence(h, "", q) != "" {
 			t.Fatal("self-confirmation", q)

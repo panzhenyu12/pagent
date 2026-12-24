@@ -13,6 +13,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/harness/hooks"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 )
 
 const devGenericNote = "Review your draft once against the request and available evidence. Correct supported mistakes within the user's permission, keep correct parts, and return just the final answer in the requested format."
@@ -52,7 +53,7 @@ func readDevCases() ([]devCase, string, error) {
 	}
 	seen := map[string]bool{}
 	for _, t := range cases {
-		if !domainName.MatchString(t.Name) || seen[t.Name] || seen[t.Prompt] || !agent.DevelopmentEvidence(t.Prompt, nil).Required {
+		if !domainName.MatchString(t.Name) || seen[t.Name] || seen[t.Prompt] || !review.DevelopmentEvidence(t.Prompt, nil).Required {
 			return nil, "", fmt.Errorf("invalid or duplicate developer case")
 		}
 		seen[t.Name], seen[t.Prompt] = true, true
@@ -104,9 +105,9 @@ func (j devJob) collect(ctx context.Context, cfg RunConfig) error {
 	if j.generic {
 		pipe = genericRepair{}
 	}
-	s, err := agent.NewSession(agent.SessionConfig{
+	s, err := (review.Options{ReviewDevelopment: !j.generic}).NewSession(agent.SessionConfig{
 		ID: filepath.Base(j.path), Provider: p, Registry: reg, RootDir: root, Store: store, ApprovalMode: agent.ModeYOLO,
-		ReviewDevelopment: !j.generic, Pipeline: pipe, DisableExtraTools: true, SystemPrompt: cfg.Harness.SystemPrompt,
+		Pipeline: pipe, DisableExtraTools: true, SystemPrompt: cfg.Harness.SystemPrompt,
 		HarnessFingerprint: cfg.Harness.Fingerprint, GuardConfig: loopGuardFromConfig(cfg), ThinkingLevel: cfg.ThinkingLevel,
 		MaxOutputTokens: cfg.MaxOutputTokens,
 	})

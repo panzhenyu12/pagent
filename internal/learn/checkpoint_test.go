@@ -28,7 +28,7 @@ func TestReviewPreservesMergeAndVersionGuards(t *testing.T) {
 		t.Fatal("copied raw evidence or changed original")
 	}
 	restored, err := file.Load()
-	if err != nil || restored.Candidate == nil || !strings.Contains(FormatPreview(restored.Candidate, ""), "logs[1]") {
+	if err != nil || restored.Candidate == nil || !strings.Contains(FormatPreview(restored.Candidate, ""), "logs[2]") {
 		t.Fatal(restored, err)
 	}
 	saveVersion(t, root, "", restored.Candidate, 2)

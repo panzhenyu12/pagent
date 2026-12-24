@@ -18,3 +18,7 @@
   - `go build -o ./bin/pagent ./cmd/cli && go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server`
   - `install -m 755 ./bin/pagent ~/.local/bin/pagent && install -m 755 ./bin/demo-mcp-server ~/.local/bin/demo-mcp-server`
   - Keep `~/.config/pagent/.env` (`chmod 600`) synced for cross-directory execution.
+
+## RSI design principle
+- The model chooses how to solve each task and judges what it learned. Give it a usable execution environment, relevant context and general guidance. Enforce deterministic constraints such as authorization, budgets, evidence provenance and revision integrity.
+- Keep domain procedures in scoped Skills and examples in Cases. Keep benchmark solvers and task-specific checks out of the default agent path. A matched quote, tool exit or repeated keyword alone does not establish task success or the value of a method.

@@ -81,11 +81,11 @@ func TestFeedbackAfterDeniedSiblingAndTargetedReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.observe(&next)
-	if info, _ := c.feedback.Report(""); !strings.Contains(info, "reminders 1") || c.target != "example" {
-		t.Fatal(info, c.target)
+	if info, _ := c.feedback.Report(""); !strings.Contains(info, "reminders 1") {
+		t.Fatal(info)
 	}
 	c.clear()
-	if c.recent != nil || c.target != "" {
+	if c.recent != nil {
 		t.Fatal("feedback survived reset")
 	}
 }

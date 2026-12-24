@@ -86,7 +86,7 @@ func TestMethodEvidenceStaysWithUnchangedLine(t *testing.T) {
 	}
 	mark("prior turn")
 	mark("prior turn")
-	if m := f.Methods(); m.state("trace", correction.Target) != "verify" || m.state("trace", stable) != "" || m.Recheck([]MethodPath{path}) != "trace" {
+	if m := f.Methods(); m["trace/"+bad].Stale != 1 || m["trace/"+good].Helpful != 1 || m.Recheck([]MethodPath{path}) != "trace" {
 		t.Fatal(m)
 	}
 	if err = f.Observe(nil, TurnCost{}, nil, u); err != nil {
@@ -104,35 +104,43 @@ func TestMethodEvidenceStaysWithUnchangedLine(t *testing.T) {
 	}
 	mark("another turn")
 	m := f.Methods()
-	if m.state("trace", stable) != "prefer" || m.state("trace", correction.Target) != "suspend" || m.state("other", stable) != "" || m.state("trace", correction.Text) != "" {
+	if m["trace/"+good].Helpful != 2 || m["trace/"+bad].Stale != 2 || m.summary("other", stable) != "" || m.summary("trace", correction.Text) != "" {
 		t.Fatal(m)
 	}
 	report, _ := f.Report("trace")
-	if !strings.Contains(report, "suspend") || !strings.Contains(report, "prefer") || !strings.Contains(report, "later user clues 1") {
+	if !strings.Contains(report, "stale 2") || !strings.Contains(report, "helpful 2") || !strings.Contains(report, "later user clues 1") {
 		t.Fatal(report)
 	}
 	if raw := readVersion(t, filepath.Join(f.dir, "usage.json")); strings.Contains(raw, "prior turn") || strings.Contains(raw, stable) || strings.Contains(raw, correction.Target) {
 		t.Fatal("persisted raw evidence")
 	}
 	guide := f.Guide(u.Name, before)
-	if !strings.Contains(guide, "Do not rely") || !strings.Contains(guide, "Preserve") || !strings.Contains(guide, stable) {
+	if !strings.Contains(guide, "stale 2") || !strings.Contains(guide, "helpful 2") || !strings.Contains(guide, stable) {
 		t.Fatal(guide)
 	}
 	orig := readVersion(t, first.SkillPath)
 	reply, _ := json.Marshal(Proposal{Action: "merge", SkillName: u.Name, Changes: []Change{correction}})
 	model := &stubProvider{reply: string(reply)}
-	req := provider.TurnRequest{Messages: []provider.Message{provider.NewUserMessage("check trace"), provider.NewToolResultsMessage([]provider.ToolResult{{ToolName: "find", Content: proof}})}}
+	req := provider.TurnRequest{Messages: []provider.Message{provider.NewUserMessage("check trace"), provider.Message{Role: provider.RoleAssistant, ToolCalls: []provider.ToolCall{{ID: "e", Name: "find"}}}, provider.NewToolResultsMessage([]provider.ToolResult{{CallID: "e", ToolName: "find", Content: proof}})}}
 	candidate, _, err := DistillWithOptions(t.Context(), model, req, skills, "trace", Context, ReviewOptions{Automatic: true, Methods: m})
-	if err != nil || len(model.reqs) != 1 || !strings.Contains(model.lastReq.Messages[2].Content, "Prioritize correction") || candidate.Blocked != "" || strings.Contains(candidate.MarkdownBody, "# Evidence:") || readVersion(t, first.SkillPath) != orig {
+	if err != nil || len(model.reqs) != 1 || !strings.Contains(model.lastReq.Messages[3].Content, "stale 2") || candidate.Blocked != "" || strings.Contains(candidate.MarkdownBody, "# Evidence:") || readVersion(t, first.SkillPath) != orig {
 		t.Fatal("revision failed", err)
 	}
 	saveVersion(t, root, "", candidate, 3)
 	revised := f.Guide(u.Name, readVersion(t, first.SkillPath))
-	if strings.Contains(revised, "Do not rely") || !strings.Contains(revised, correction.Text) || !strings.Contains(revised, "Preserve") {
+	if strings.Contains(revised, "stale 2") || !strings.Contains(revised, correction.Text) || !strings.Contains(revised, "helpful 2") {
 		t.Fatal(revised)
 	}
-	if _, err = f.RecordEffects("contrary", []Effect{{Name: u.Name, Version: u.Version, RuleHash: bad, Step: 3, Verdict: "helpful"}}); err != nil || f.Methods().state(u.Name, correction.Target) != "mixed" {
+	if _, err = f.RecordEffects("contrary", []Effect{{Name: u.Name, Version: u.Version, RuleHash: bad, Step: 3, Verdict: "helpful"}}); err != nil || !strings.Contains(f.Methods().summary(u.Name, correction.Target), "helpful 1 · stale 2") {
 		t.Fatal("counterexample ignored", err)
+	}
+	path.Version = u.Version
+	if _, err := f.RecordEffects("completed review", []Effect{{Name: u.Name, Version: u.Version, Verdict: "abstained"}}, path); err != nil || f.Methods().Recheck([]MethodPath{path}) != "" {
+		t.Fatal("same counterexample triggered twice", err)
+	}
+	mark("new negative evidence")
+	if f.Methods().Recheck([]MethodPath{path}) != "trace" {
+		t.Fatal("new evidence ignored")
 	}
 }
 
@@ -218,7 +226,7 @@ func TestMethodSuspensionDoesNotAuthorizeRetirement(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := model.reqs[0]
-	if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "Prioritize correction") || strings.Contains(p.Body(), bad) || !strings.Contains(p.Body(), "Check UTC timestamps.") {
+	if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "stale 2") || strings.Contains(p.Body(), bad) || !strings.Contains(p.Body(), "Check UTC timestamps.") {
 		t.Fatal("incorrect retirement", p.Body())
 	}
 	saveVersion(t, root, "", p, 2)

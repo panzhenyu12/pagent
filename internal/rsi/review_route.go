@@ -3,8 +3,8 @@ package rsi
 import (
 	"fmt"
 
-	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 )
 
 // RouteDecision contains only audit labels. Neither ID nor block participates
@@ -34,7 +34,7 @@ func decideRoutes(rows []TrialResult, block int, omitted bool, gate string) ([]R
 		if d.messages[0].Role != provider.RoleUser {
 			return nil, fmt.Errorf("invalid draft boundary")
 		}
-		reasons := agent.ReviewTriggers(gate, d.messages[0].Content, row.Answer, d.messages)
+		reasons := review.ReviewTriggers(gate, d.messages[0].Content, row.Answer, d.messages)
 		out[i] = RouteDecision{TaskID: row.TaskID, Block: block + 1, Reasons: reasons}
 	}
 	return out, nil

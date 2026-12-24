@@ -1,4 +1,4 @@
-package agent
+package review
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
@@ -76,19 +77,19 @@ func TestDevRepairPreservesPermissionAndStops(t *testing.T) {
 		provider.TurnResponse{Text: "PASS", StopReason: provider.StopEndTurn},
 		provider.TurnResponse{StopReason: provider.StopToolUse, ToolCalls: []provider.ToolCall{{Name: "write_file", ID: "edit", Arguments: json.RawMessage(`{"path":"a.go"}`)}}},
 		provider.TurnResponse{Text: "PASS", StopReason: provider.StopEndTurn})
-	s, err := NewSession(SessionConfig{Provider: p, Registry: reg, ReviewDevelopment: true, ApprovalMode: ModeReadOnly})
+	s, err := (Options{ReviewDevelopment: true}).NewSession(agent.SessionConfig{Provider: p, Registry: reg, ApprovalMode: agent.ModeReadOnly})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
 	r, err := s.RunTurn(context.Background(), "Update files: a.go\nVerify: go test ./...")
-	if err != nil || r.Answer != devUnverified || writes != 0 || len(p.requests) != 3 || s.ApprovalMode() != ModeReadOnly {
+	if err != nil || r.Answer != devUnverified || writes != 0 || len(p.requests) != 3 || s.ApprovalMode() != agent.ModeReadOnly {
 		t.Fatal(r, err, writes)
 	}
 	if !strings.Contains(p.requests[1].Messages[2].Content, "required file") {
 		t.Fatal("missing advice")
 	}
-	if _, err = NewSession(SessionConfig{Provider: p, ReviewDevelopment: true, ReviewOnDemand: true}); err == nil {
+	if _, err = (Options{ReviewOnDemand: true, ReviewDevelopment: true}).NewSession(agent.SessionConfig{Provider: p}); err == nil {
 		t.Fatal("overlapping reviews")
 	}
 }

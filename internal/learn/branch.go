@@ -44,10 +44,10 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	if opts.StepLimited {
 		// Recompute the evidence boundary on retry, including after compaction.
 		opts.EvidenceStart = opts.turnStart(history)
-		opts.observations = stepObservations(history, opts.EvidenceStart)
-		if len(opts.observations) == 0 {
-			return &Proposal{Action: "skip", SkipReason: "no observations from incomplete turn"}, usage, nil
-		}
+	}
+	opts.observations = stepObservations(history, opts.EvidenceStart)
+	if opts.StepLimited && len(opts.observations) == 0 {
+		return &Proposal{Action: "skip", SkipReason: "no observations from incomplete turn"}, usage, nil
 	}
 	if mode == Independent {
 		base.SystemPrompt = learnSystemPrompt
@@ -121,7 +121,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 				text += "\nReturn only the requested JSON object or skip."
 				continue
 			}
-			text += "\n\n## Format Repair Reminder\nFor create, return the three tagged blocks <learn_meta>, <learn_markdown> and <learn_case> with raw Markdown. For merge return a single JSON object containing action, skill_name and changes, with no tags. Escape double quotes inside JSON strings."
+			text += "\nFormat Repair Reminder: Return a single JSON object with action and evidence-backed changes or skip."
 		}
 	}
 	var force map[string]bool
@@ -161,7 +161,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			}
 			readCount++
 			target = name
-			prompt += fmt.Sprintf("\nAdditional pages of %q. Merge only into this skill or skip.\n%s", name, opts.Methods.annotate(name, part, true))
+			prompt += fmt.Sprintf("\nAdditional pages of %q. Merge only into this skill or skip.\n%s", name, opts.Methods.annotate(name, part))
 		}
 	}
 	var prop *Proposal
@@ -217,61 +217,61 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	if prop.Action == "create" || prop.Action == "merge" {
 		stamp := loaded[prop.SkillName]
 		prop.selectCase(stamp.cases, history, opts)
-		if old, ok := findSkillByName(existing, prop.SkillName); ok {
-			repair := func(items []repairItem, partial *Proposal) (map[int]editRepair, error) {
-				if len(partial.Changes) > 0 && opts.OnPartial != nil {
-					if err := validateAndAnnotate(partial, existing); err != nil {
-						return nil, err
-					}
-					if err := opts.OnPartial(partial, usage); err != nil {
-						return nil, err
-					}
+		repair := func(items []repairItem, partial *Proposal) (map[int]editRepair, error) {
+			if len(partial.Changes) > 0 && opts.OnPartial != nil {
+				if err := validateAndAnnotate(partial, existing); err != nil {
+					return nil, err
 				}
-				if ctx.Err() != nil {
-					return nil, ctx.Err()
+				if err := opts.OnPartial(partial, usage); err != nil {
+					return nil, err
 				}
-				// A single batch call, no tools, continuations or recursive repairs.
-				text := repairInstruction(items)
-				if priorPages != "" {
-					text = "Existing rules (reference only, never evidence):\n" + priorPages + "\n" + text
-				}
-				if mode == Independent {
-					text = formatHistoryForLearn(history, opts.Synthetic) + "\n" + text
-				}
-				if notes != "" && !opts.Automatic {
-					text = "Original user notes:\n" + notes + "\n" + text
-				}
-				req := base
-				if mode == Independent {
-					req.SystemPrompt = ""
-				}
-				req.Messages = append(base.Messages[:len(base.Messages):len(base.Messages)], provider.NewUserMessage(text))
-				resp, err := p.Complete(ctx, req)
-				usage = usage.Add(resp.Usage)
-				var warning string
-				switch {
-				case err != nil:
-					warning = "provider request failed"
-				case resp.StopReason == provider.StopMaxTokens:
-					err = ErrTruncated
-					warning = "output limit reached"
-				case len(resp.ToolCalls) > 0 || resp.StopReason == provider.StopToolUse:
-					warning = "unexpected tool call"
-				default:
-					if fixes := decodeRepairs(resp.Text); fixes != nil {
-						return fixes, nil
-					}
-					warning = "invalid repair response"
-				}
-				if len(partial.Changes) > 0 {
-					prop.Warnings = append(prop.Warnings, "Evidence review incomplete: "+warning+". Kept previously verified edits.")
-					return nil, nil
-				}
-				if err == nil {
-					err = errors.New(warning)
-				}
-				return nil, fmt.Errorf("learn: evidence review: %w", err)
 			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			// A single batch call, no tools, continuations or recursive repairs.
+			text := repairInstruction(items)
+			if priorPages != "" {
+				text = "Existing rules (reference only, never evidence):\n" + priorPages + "\n" + text
+			}
+			if mode == Independent {
+				text = formatHistoryForLearn(history, opts.Synthetic) + "\n" + text
+			}
+			if notes != "" && !opts.Automatic {
+				text = "Original user notes:\n" + notes + "\n" + text
+			}
+			req := base
+			if mode == Independent {
+				req.SystemPrompt = ""
+			}
+			req.Messages = append(base.Messages[:len(base.Messages):len(base.Messages)], provider.NewUserMessage(text))
+			resp, err := p.Complete(ctx, req)
+			usage = usage.Add(resp.Usage)
+			var warning string
+			switch {
+			case err != nil:
+				warning = "provider request failed"
+			case resp.StopReason == provider.StopMaxTokens:
+				err = ErrTruncated
+				warning = "output limit reached"
+			case len(resp.ToolCalls) > 0 || resp.StopReason == provider.StopToolUse:
+				warning = "unexpected tool call"
+			default:
+				if fixes := decodeRepairs(resp.Text); fixes != nil {
+					return fixes, nil
+				}
+				warning = "invalid repair response"
+			}
+			if len(partial.Changes) > 0 {
+				prop.Warnings = append(prop.Warnings, "Evidence review incomplete: "+warning+". Kept previously verified edits.")
+				return nil, nil
+			}
+			if err == nil {
+				err = errors.New(warning)
+			}
+			return nil, fmt.Errorf("learn: evidence review: %w", err)
+		}
+		if old, ok := findSkillByName(existing, prop.SkillName); ok {
 			if err := prop.prepareMerge(old, loaded[prop.SkillName], history, notes, opts, repair); err != nil {
 				return nil, usage, err
 			}
@@ -297,6 +297,18 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			for _, note := range notes {
 				prop.Checks = append(prop.Checks, Check{"verified", note.Evidence})
 			}
+		} else if prop.Action == "create" && (!opts.legacyAppend || len(prop.Changes) > 0) {
+			// Construct the body exclusively from supported additions. Reuse the
+			// same per-item repair as merge, including partial checkpoints.
+			prop.MarkdownBody, prop.AbstractCase = "", nil
+			if err := prop.reviewBatch("", nil, history, notes, opts, repair); err != nil {
+				return nil, usage, err
+			}
+			if len(prop.Changes) == 0 || prop.Blocked != "" {
+				prop = &Proposal{Action: "skip", SkipReason: "no supported methods for new skill", Checks: prop.Checks}
+			} else {
+				prop.Changes = nil
+			}
 		} else if prop.Action == "merge" || len(prop.Changes) > 0 {
 			return nil, usage, fmt.Errorf("learn: unknown merge target %q", prop.SkillName)
 		}
@@ -305,8 +317,11 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	if err := validateAndAnnotate(prop, existing); err != nil {
 		return nil, usage, err
 	}
+	if !opts.legacyAppend {
+		prop.AbstractCase = nil
+	}
 	if len(effects) > 0 && ctx.Err() == nil {
-		opts.OnEffects(effects)
+		opts.OnEffects(effects, methodPaths(candidates, true))
 	}
 	return prop, usage, nil
 }

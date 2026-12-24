@@ -1,9 +1,10 @@
-package agent
+package review
 
 import (
 	"slices"
 	"testing"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
@@ -70,8 +71,8 @@ func TestOnlyOneConflictBounce(t *testing.T) {
 		return provider.TurnResponse{Text: value, StopReason: provider.StopEndTurn}
 	}
 	p := newMockProvider("stub", "offline", answer("extra\nline"), answer("still\nwrong"), answer("ok"))
-	note := ReviewPrompt("Check the output shape.")
-	s, err := NewSession(SessionConfig{Provider: p, ReviewOnDemand: true, ConflictGate: "contract", SelfReviewPrompt: note})
+	note := agent.ReviewPrompt("Check the output shape.")
+	s, err := (Options{ReviewOnDemand: true, ConflictGate: "contract"}).NewSession(agent.SessionConfig{Provider: p, SelfReviewPrompt: note})
 	if err != nil {
 		t.Fatal(err)
 	}

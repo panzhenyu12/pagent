@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 )
 
 func TestReviewMembership(t *testing.T) {
@@ -30,12 +30,12 @@ func TestReviewMembership(t *testing.T) {
 }
 
 func TestReviewFrozenContrast(t *testing.T) {
-	rules := []reviewRule{{Name: "generic"}, {Name: "prior", Rule: "Inspect the key."}, {Name: "located", Rule: "Inspect the key. " + agent.OutcomeEvidence, OnDemand: true, ConflictsOnly: true, CheckOutcomes: true, CheckPages: true}}
+	rules := []reviewRule{{Name: "generic"}, {Name: "prior", Rule: "Inspect the key."}, {Name: "located", Rule: "Inspect the key. " + review.OutcomeEvidence, OnDemand: true, ConflictsOnly: true, CheckOutcomes: true, CheckPages: true}}
 	if err := checkLocatedRules(rules); err != nil {
 		t.Fatal(err)
 	}
 	for _, change := range []func(*reviewRule){
-		func(r *reviewRule) { r.Rule = "Different prompt. " + agent.OutcomeEvidence },
+		func(r *reviewRule) { r.Rule = "Different prompt. " + review.OutcomeEvidence },
 		func(r *reviewRule) { r.CheckPages = false },
 		func(r *reviewRule) { r.CheckOutcomes = false },
 		func(r *reviewRule) { r.OnDemand = false },

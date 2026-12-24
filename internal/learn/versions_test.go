@@ -45,7 +45,7 @@ func patchProposal(t *testing.T, root string, mode Mode, auto bool, changes ...C
 	p := &stubProvider{replies: []string{"<learn_meta>" + string(raw) + "</learn_meta><learn_markdown></learn_markdown><learn_case>{}</learn_case>", `{"repairs":[]}`}}
 	req := provider.TurnRequest{Messages: []provider.Message{
 		provider.NewUserMessage("investigate trace"),
-		provider.NewToolResultsMessage([]provider.ToolResult{{ToolName: "logs", Content: proof + "; local workers use UTC; a retry may arrive late"}}),
+		provider.Message{Role: provider.RoleAssistant, ToolCalls: []provider.ToolCall{{ID: "e", Name: "logs"}}}, provider.NewToolResultsMessage([]provider.ToolResult{{CallID: "e", ToolName: "logs", Content: proof + "; local workers use UTC; a retry may arrive late"}}),
 	}}
 	prop, _, err := DistillWithOptions(t.Context(), p, req, skills, "trace", mode, ReviewOptions{Automatic: auto})
 	if err != nil || len(p.reqs) < 1 || len(p.reqs) > 2 {
@@ -106,7 +106,7 @@ func TestIncrementalLifecycle(t *testing.T) {
 	}
 	saveVersion(t, root, cases, restore(1), 6)
 	h, err := History(root, cases, "trace", 0)
-	if err != nil || !strings.Contains(h, "auto/context") || !strings.Contains(h, "logs[1]") || !strings.Contains(h, "v6") || !strings.Contains(h, "← v1") || strings.Contains(h, proof) {
+	if err != nil || !strings.Contains(h, "auto/context") || !strings.Contains(h, "logs[2]") || !strings.Contains(h, "v6") || !strings.Contains(h, "← v1") || strings.Contains(h, proof) {
 		t.Fatal(h, err)
 	}
 	h, err = History(root, cases, "trace", 2)

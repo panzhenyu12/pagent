@@ -10,6 +10,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
+	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
 const stepPrompt = `The step limit interrupted an UNFINISHED task. Extract reusable intermediate lessons only.
@@ -68,7 +69,11 @@ func stepObservations(history []provider.Message, start int) []stepObservation {
 			if !ok || r.CallID == "" || call.Name == "" || call.Name != r.ToolName || r.ToolName == "read_skill" || r.ToolName == "read_case" {
 				continue
 			}
-			o := stepObservation{tool: r.ToolName, text: r.Content, index: i, failed: r.IsError}
+			text, status := tool.Observe(r)
+			if status == tool.Unknown {
+				continue
+			}
+			o := stepObservation{tool: r.ToolName, text: text, index: i, failed: status == tool.Failed}
 			if r.ToolName == "read_artifact" {
 				var args struct {
 					ID string `json:"artifact_id"`
@@ -87,30 +92,7 @@ func stepObservations(history []provider.Message, start int) []stepObservation {
 			} else {
 				o.args = argumentText(string(call.Arguments))
 			}
-			var failure struct {
-				Error string `json:"error"`
-			}
-			if r.IsError && json.Unmarshal([]byte(r.Content), &failure) == nil {
-				switch failure.Error {
-				case "user_denied", "ai_reviewer_denied", "read_only_mode", "repeated_call_blocked", "guard_blocked", "timeout", "canceled":
-					continue
-				}
-			}
 			id := agent.SkillArtifactID(r.Content)
-			if id != "" {
-				_, o.text, _ = strings.Cut(o.text, "--- HEAD PREVIEW ---\n")
-				o.text = strings.Replace(o.text, "\n\n--- TAIL PREVIEW ---\n", "\n", 1)
-			} else if strings.HasPrefix(o.text, "[output truncated (") {
-				_, o.text, _ = strings.Cut(o.text, "--- HEAD ---\n")
-				o.text = strings.Replace(o.text, "\n--- TAIL ---\n", "\n", 1)
-			}
-			if r.ToolName == "exec" {
-				line, rest, _ := strings.Cut(o.text, "\n")
-				o.failed = o.failed || line != "exit_code: 0"
-				if strings.HasPrefix(line, "exit_code: ") {
-					o.text = rest
-				}
-			}
 			if id != "" {
 				artifacts[id] = o
 			}

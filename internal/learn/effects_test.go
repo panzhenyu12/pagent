@@ -49,7 +49,7 @@ func TestTraceEvidenceInOriginalReview(t *testing.T) {
 		var got []Effect
 		opts := ReviewOptions{}
 		if tc.enabled {
-			opts.OnEffects = func(es []Effect) { got = es }
+			opts.OnEffects = func(es []Effect, _ []MethodPath) { got = es }
 		}
 		p, _, err := DistillWithOptions(t.Context(), model, base, nil, "", tc.mode, opts)
 		if err != nil || len(model.reqs) != 1 || p.Effects != nil {
@@ -90,7 +90,7 @@ func TestTraceRejectsWeakOrUnpairedEvidence(t *testing.T) {
 		{"error", func(m []provider.Message, c *effectClaim) { m[4].ToolResults[0].IsError = true }, "unknown"},
 		{"citation alone", func(m []provider.Message, c *effectClaim) {
 			m[3].ToolCalls[0].Arguments = json.RawMessage(`{"query":"weather","skill_use":"trace|legacy_column"}`)
-		}, ""},
+		}, "unsupported"},
 		{"mismatch", func(m []provider.Message, c *effectClaim) { m[4].ToolResults[0].CallID = "wrong" }, ""},
 		{"duplicate", func(m []provider.Message, c *effectClaim) {
 			m[4].ToolResults = append(m[4].ToolResults, m[4].ToolResults[0])
@@ -133,7 +133,11 @@ func TestTraceNegativeRequiresSpecificRecovery(t *testing.T) {
 		m[4].ToolResults[0].IsError = tc.verdict == "stale"
 		m = append(m, tracePair("mcp__search", `{"query":"`+tc.scope+` delivery_column"}`, "new evidence confirmed_delay", false)...)
 		m = append(m, provider.Message{Role: provider.RoleAssistant, Content: tc.answer + ". Found confirmed_delay"})
-		got := evaluate(t, m, effectClaim{ID: 1, Rule: ruleExcerpt, Finding: "confirmed_delay", Verdict: tc.verdict, Recovery: tc.step})
+		counter := tc.first
+		if tc.verdict == "misleading" {
+			counter = "legacy_column was misleading"
+		}
+		got := evaluate(t, m, effectClaim{Counter: counter, ID: 1, Rule: ruleExcerpt, Finding: "confirmed_delay", Verdict: tc.verdict, Recovery: tc.step})
 		if len(got) != 1 || got[0].Verdict != tc.want {
 			t.Fatal(tc, got)
 		}
@@ -210,7 +214,7 @@ func TestEffectDoesNotReplaceMergeEvidence(t *testing.T) {
 	m[2].ToolResults[0].Content = "# Revision: " + currentRevision(ss[0]) + "\n- " + ruleExcerpt
 	model := &stubProvider{reply: `{"action":"merge","skill_name":"trace","changes":[{"kind":"add","scope":"queue","text":"- Verify the consumer lag.","reason":"recovery","quote":"delayed_delivery"}],"effects":[{"id":1,"rule":"Run inspect-jobs using legacy_column","verdict":"helpful","finding":"delayed_delivery"}]}`}
 	var effects []Effect
-	p, _, err := DistillWithOptions(t.Context(), model, provider.TurnRequest{Messages: m}, ss, "", Context, ReviewOptions{Automatic: true, OnEffects: func(es []Effect) { effects = es }})
+	p, _, err := DistillWithOptions(t.Context(), model, provider.TurnRequest{Messages: m}, ss, "", Context, ReviewOptions{Automatic: true, OnEffects: func(es []Effect, _ []MethodPath) { effects = es }})
 	if err != nil || p.Blocked != "" || len(model.reqs) != 1 || len(p.Changes) != 1 || len(effects) != 1 || effects[0].Verdict != "helpful" {
 		t.Fatal(err, p, effects)
 	}

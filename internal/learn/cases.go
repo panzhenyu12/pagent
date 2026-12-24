@@ -12,9 +12,9 @@ import (
 )
 
 const casePrompt = `
-Keep the primary Skill concise: methods, checks, conditions and counterexamples. Prefer improving existing sections over appending incident narratives. Make an explicit case decision in the merge JSON or create's learn_meta. If an unexpected contrast or disproved hypothesis led to a verified fix or diagnostic breakthrough, capture that reasoning path as one example alongside the general rule. Otherwise write "example":null. Shape:
-"example":{"title":"short distinct label","clue":"symptoms to match","turn":"wrong assumption and the observation that changed direction","check":"how to verify independently","except":"when this analogy breaks","quote":"6+ characters copied from this turn's successful tool output","replace":"exact prior title only if improving or superseding it"}
-A case alone may justify merge with empty changes. Prefer contrasting causes over repeats. Omit routine successes, identifiers, private logs, secrets and speculative outcomes. Keep each field brief. Omit the replace key unless actually replacing a listed case. At most %d active cases, never evict by age. An old example is not fresh evidence. This local example is separate from learn_case.
+Keep the primary Skill concise: methods, checks, conditions and counterexamples. Prefer improving existing sections over appending incident narratives. If a concrete example helps distinguish when to change a decision, include it in the proposal. Otherwise omit it. Shape:
+"example":{"title":"short distinct label","clue":"when to recall","turn":"wrong assumption and the observation that changed direction","check":"how to verify independently","except":"when this analogy breaks","quote":"6+ characters copied from this turn's successful tool output","replace":"exact prior title only if improving or superseding it"}
+A case alone may justify merge with empty changes. Prefer contrasting decisions over repeats. Omit routine successes, identifiers, private logs, secrets and speculative outcomes. Keep each field brief. Omit the replace key unless actually replacing a listed case. At most %d active cases, never evict by age. An old example is not fresh evidence.
 `
 
 // Cases belong to a Skill revision. Only the lookup cues enter read_skill.

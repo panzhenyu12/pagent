@@ -25,7 +25,7 @@ func (p *caseProvider) Complete(ctx context.Context, req provider.TurnRequest) (
 	if strings.Contains(req.Messages[len(req.Messages)-1].Content, "ENTIRE numbered Skill") {
 		return provider.TurnResponse{Text: `{"action":"merge","markdown_body":"- Check clock.\n- Check queue.","layout":[{"method":"compare queue times","blocks":[2,1]}]}`}, nil
 	}
-	return provider.TurnResponse{Text: `{"action":"create","skill_name":"demo","description":"debug queue","markdown_body":"- Check queue.\n\n- Check clock.","example":{"title":"Retry","clue":"Job replay","turn":"lost offset","check":"verify saved key","except":"clock skew","quote":"tool evidence"}}`}, nil
+	return provider.TurnResponse{Text: `{"action":"create","skill_name":"demo","description":"debug queue","changes":[{"kind":"add","text":"- Check queue.","quote":"tool evidence","scope":"queue","reason":"observed"},{"kind":"add","text":"- Check clock.","quote":"tool evidence","scope":"time","reason":"observed"}],"example":{"title":"Retry","clue":"Job replay","turn":"lost offset","check":"verify saved key","except":"clock skew","quote":"tool evidence"}}`}, nil
 }
 func TestLearnAndRetrieveCase(t *testing.T) {
 	c, _, turn := newLearningFixture(t)

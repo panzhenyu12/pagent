@@ -1,4 +1,4 @@
-package agent
+package review
 
 import (
 	"encoding/json"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
@@ -134,7 +135,7 @@ func TestLocatedReviewInSession(t *testing.T) {
 		provider.TurnResponse{StopReason: provider.StopEndTurn, Text: "91,87"},
 		provider.TurnResponse{StopReason: provider.StopEndTurn, Text: "91"},
 		provider.TurnResponse{StopReason: provider.StopEndTurn, Text: "91,87"})
-	s, err := NewSession(SessionConfig{Provider: p, Registry: reg, ApprovalMode: ModeReadOnly, ReviewOnDemand: true, ConflictGate: "outcome-pages", SelfReviewPrompt: ReviewPrompt("Check. " + OutcomeEvidence)})
+	s, err := (Options{ReviewOnDemand: true, ConflictGate: "outcome-pages"}).NewSession(agent.SessionConfig{Provider: p, Registry: reg, ApprovalMode: agent.ModeReadOnly, SelfReviewPrompt: agent.ReviewPrompt("Check. " + OutcomeEvidence)})
 	if err != nil {
 		t.Fatal(err)
 	}

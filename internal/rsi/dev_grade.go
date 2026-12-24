@@ -10,6 +10,7 @@ import (
 
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 )
 
 type devPoint struct {
@@ -208,7 +209,7 @@ func (j devJob) grade(ctx context.Context, plan devPlan) (devPair, error) {
 			}
 		}
 		if e.OriginSubtype == agent.SubtypeBeforeComplete {
-			evidence := agent.DevelopmentEvidence(j.task.Prompt, history)
+			evidence := review.DevelopmentEvidence(j.task.Prompt, history)
 			expected := evidence.Advice()
 			if !j.compact {
 				expected = evidence.VerboseAdvice()

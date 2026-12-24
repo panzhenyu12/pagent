@@ -41,7 +41,7 @@ type ReviewOptions struct {
 	StepLimited             bool // allow only locally evidenced intermediate lessons
 	observations            []stepObservation
 
-	OnEffects      func([]Effect)
+	OnEffects      func([]Effect, []MethodPath)
 	EvidenceStart  int // earliest original message eligible as new evidence
 	RetryMaxTokens int // zero disables the single truncation retry
 	OnRetry        func(int)
@@ -73,16 +73,11 @@ func (opts ReviewOptions) evidence(history []provider.Message, guidance, quote s
 		if msg.Role == provider.RoleUser && strings.Contains(msg.Content, quote) {
 			return fmt.Sprintf("user[%d] #%s", i, tag)
 		}
-		if msg.Role != provider.RoleTool {
-			continue
-		}
-		for _, tr := range msg.ToolResults {
-			if !tr.IsError && tr.ToolName != "read_skill" && tr.ToolName != "read_case" && strings.Contains(tr.Content, quote) {
-				return fmt.Sprintf("%s[%d] #%s", tr.ToolName, i, tag)
-			}
-		}
 	}
-	return ""
+	if opts.observations == nil {
+		opts.observations = stepObservations(history, opts.EvidenceStart)
+	}
+	return opts.stepEvidence(Change{Quote: quote})
 }
 
 type sourceStamp struct {
@@ -271,7 +266,11 @@ func materialize(old string, edits []Change, evidence func(int, Change) (string,
 	}
 	body := strings.Join(lines, "\n")
 	if len(additions) > 0 {
-		body += "\n\n" + strings.Join(additions, "\n")
+		if body == "" {
+			body = strings.Join(additions, "\n\n")
+		} else {
+			body += "\n\n" + strings.Join(additions, "\n")
+		}
 	}
 	return body, notes, nil
 }

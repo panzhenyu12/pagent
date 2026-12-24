@@ -14,12 +14,14 @@ import (
 
 	"github.com/mattn/go-isatty"
 	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/curation"
 	"github.com/panzhenyu12/pagent/internal/experience"
 	iharness "github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/harness/substrate"
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/mcp"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
@@ -39,6 +41,7 @@ func main() {
 		learnMode    = flag.String("learn-mode", "", "learning mode: context | independent (default from harness)")
 		trackSkills  = flag.Bool("skill-feedback", false, "contextual skill suggestions and local feedback (default from harness in interactive sessions)")
 		autoLearn    = flag.Bool("auto-learn", false, "suggest learning after evidence in interactive sessions (default from harness)")
+		learnScope   = flag.String("learn-scope", "workspace", "personal Skill library: workspace or global (legacy library)")
 		learnDir     = flag.String("learn-dir", "", "personal directory for /learn skills (default ~/.config/pagent/skills; outside git repos)")
 		mcpConfig    = flag.String("mcp", "", "optional path to mcp.json for bridging external stdio/HTTP MCP servers")
 		autoSession  = flag.Bool("auto-session", false, "save local plaintext session traces (default on for interactive terminals, off for -p and pipes)")
@@ -96,13 +99,13 @@ func main() {
 		os.Exit(2)
 	}
 	if *verifyCSV {
-		if !*onDemand || (*journal != "" && (conflictGate != "outcome-pages" || !strings.Contains(*reviewRule, agent.OutcomeEvidence))) {
+		if !*onDemand || (*journal != "" && (conflictGate != "outcome-pages" || !strings.Contains(*reviewRule, review.OutcomeEvidence))) {
 			fmt.Fprintln(os.Stderr, "-verify-outcomes requires -review-on-demand or an active located experience")
 			os.Exit(2)
 		}
 		conflictGate = "outcome-pages"
-		if !strings.Contains(*reviewRule, agent.OutcomeEvidence) {
-			*reviewRule = strings.TrimSpace(*reviewRule + " " + agent.OutcomeEvidence)
+		if !strings.Contains(*reviewRule, review.OutcomeEvidence) {
+			*reviewRule = strings.TrimSpace(*reviewRule + " " + review.OutcomeEvidence)
 		}
 	}
 	if *selfReview && *onDemand {
@@ -196,12 +199,18 @@ func main() {
 	if learnDirOverride == "" {
 		learnDirOverride = strings.TrimSpace(os.Getenv("PAGENT_LEARN_DIR"))
 	}
-	learnSkillsDir, learnedCasesDir, err := learn.DefaultDirs(learnDirOverride)
+	learnRoot, learnedCasesDir, err := learn.DefaultDirs(learnDirOverride)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: resolve learn dir failed: %v\n", err)
+		ui.PrintError(err)
+		os.Exit(1)
+	}
+	learnSkillsDir, learnedCasesDir, err := scopedLibrary(learnRoot, learnedCasesDir, *rootDir, *learnScope)
+	if err != nil {
+		ui.PrintError(err)
+		os.Exit(1)
 	}
 
-	// 发现 Skills（工作区 -skills + 个人全局 ~/.config/pagent/skills；仅加载元数据拼入 SystemPrompt）
+	// 发现 Skills（工作区 -skills + 当前作用域的个人库；仅加载元数据拼入 SystemPrompt）
 	discoveredSkills, err := discoverAllSkills(*rootDir, *skillsDirs, learnSkillsDir)
 	if err != nil {
 		ui.PrintError(fmt.Errorf("discover skills failed: %w", err))
@@ -214,7 +223,7 @@ func main() {
 	var feedback *learn.Feedback
 	var recall agent.RecallSkills
 	if *trackSkills && strings.TrimSpace(*oneShot) == "" {
-		feedback, err = learn.NewFeedback(learnSkillsDir, *rootDir, skillCatalog)
+		feedback, err = learn.NewFeedback(learnRoot, *rootDir, skillCatalog)
 		if err != nil {
 			ui.PrintError(err)
 			os.Exit(1)
@@ -343,7 +352,7 @@ func main() {
 	var reviewPrompt string
 	if *selfReview || *onDemand {
 		if *onDemand && strings.TrimSpace(*reviewRule) == "" {
-			*reviewRule = agent.EvidenceRule
+			*reviewRule = review.EvidenceRule
 		}
 		reviewPrompt = agent.ReviewPrompt(*reviewRule)
 		// Both frontends render the final TurnResult when there are no deltas.
@@ -352,25 +361,23 @@ func main() {
 	if *reviewDev {
 		onDelta = nil
 	}
-	sess, err := agent.NewSession(agent.SessionConfig{
+	sess, err := (review.Options{ReviewDevelopment: *reviewDev, VerifyOutcomes: *verifyCSV, ReviewOnDemand: *onDemand, ConflictGate: conflictGate}).NewSession(agent.SessionConfig{
 		EvidenceReviewMinTools: *reviewMin,
 
-		RecallSkills:      recall,
-		ReviewDevelopment: *reviewDev,
-		VerifyOutcomes:    *verifyCSV,
-		SelfReviewPrompt:  reviewPrompt,
-		ReviewOnDemand:    *onDemand,
-		ConflictGate:      conflictGate,
-		ID:                sessionID,
-		SystemPrompt:      systemPrompt,
-		Provider:          p,
-		Registry:          reg,
-		OutputGuard:       guardCfg,
-		Artifacts:         artifacts,
-		Store:             store,
-		RootDir:           *rootDir,
-		Approver:          approver,
-		ApprovalMode:      parsedMode,
+		RecallSkills: recall,
+
+		SelfReviewPrompt: reviewPrompt,
+
+		ID:           sessionID,
+		SystemPrompt: systemPrompt,
+		Provider:     p,
+		Registry:     reg,
+		OutputGuard:  guardCfg,
+		Artifacts:    artifacts,
+		Store:        store,
+		RootDir:      *rootDir,
+		Approver:     approver,
+		ApprovalMode: parsedMode,
 		GuardConfig: agent.LoopGuardConfig{
 			MaxSteps:          *maxSteps,
 			MaxWeightedBudget: *budget,
@@ -428,7 +435,7 @@ func main() {
 	}
 	learner := &learningController{feedback: feedback, cfg: lc, sess: sess, catalog: skillCatalog}
 	if store != nil {
-		learner.reviewRoot, learner.workspace = learnSkillsDir, *rootDir
+		learner.reviewRoot, learner.workspace, learner.curationRoot = learnSkillsDir, *rootDir, learnRoot
 		learner.restoreRecent()
 		if picker != nil {
 			learner.sessionsDir = picker.dir
@@ -529,6 +536,23 @@ func main() {
 		if job := learner.automatic(ctx, &res); job != nil {
 			ui.PrintInfo(learner.receive(job()))
 		}
+	}
+}
+
+// Keep usage and export sidecars at their established workspace keys. Each
+// library owns its Skill revisions, examples and pending review checkpoints.
+func scopedLibrary(root, cases, workspace, scope string) (string, string, error) {
+	switch scope {
+	case "global":
+		return root, cases, nil
+	case "workspace":
+		hash, err := curation.WorkspaceHash(workspace)
+		if err != nil {
+			return "", "", err
+		}
+		return filepath.Join(root, ".workspaces", hash[:32]), filepath.Join(cases, ".workspaces", hash[:32]), nil
+	default:
+		return "", "", fmt.Errorf("invalid -learn-scope %q (workspace or global)", scope)
 	}
 }
 

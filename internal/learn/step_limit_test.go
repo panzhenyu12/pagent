@@ -53,7 +53,7 @@ func TestStepLimitIntermediateEvidence(t *testing.T) {
 		}
 		for _, mode := range []Mode{Context, Independent} {
 			m := &stubProvider{reply: string(data)}
-			opt := ReviewOptions{StepLimited: true, Automatic: true, Synthetic: map[int]bool{len(history) - 2: true}, OnEffects: func([]Effect) { t.Fatal("credited an incomplete task") }}
+			opt := ReviewOptions{StepLimited: true, Automatic: true, Synthetic: map[int]bool{len(history) - 2: true}, OnEffects: func([]Effect, []MethodPath) { t.Fatal("credited an incomplete task") }}
 			p, _, err := DistillWithOptions(t.Context(), m, base, existing, "trace", mode, opt)
 			if err != nil {
 				t.Fatal(err)

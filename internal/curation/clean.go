@@ -10,6 +10,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	tools "github.com/panzhenyu12/pagent/internal/tool"
 )
 
 // ChatML is a separate projection. Provider-private replay state, signatures,
@@ -108,18 +109,14 @@ func classify(r provider.ToolResult, trace agent.TraceToolResult) step {
 		}
 		return step{source: hitl, reason: reason}
 	case agent.ToolResultExecuted, "":
-		if !r.IsError {
+		_, status := tools.Observe(r)
+		if status == tools.Succeeded {
 			return step{success: true}
 		}
+		if status == tools.Unknown {
+			return step{}
+		}
 		if !timeout.MatchString(r.Content) && !timeout.MatchString(trace.Reason) {
-			var data struct {
-				Error string `json:"error"`
-			}
-			_ = json.Unmarshal([]byte(r.Content), &data)
-			switch data.Error {
-			case "canceled", "cancelled", "user_denied", "approval_denied", "guard_blocked", "ai_reviewer_denied", "read_only_mode":
-				return step{}
-			}
 			return step{source: retry, reason: "tool_error"}
 		}
 	}
@@ -192,6 +189,7 @@ func (t *trajectory) batch(a message, calls []provider.ToolCall, e agent.Session
 		normalized, _ := json.Marshal(fields)
 		a.Calls = append(a.Calls, call{ID: c.ID, Type: "function", Function: function{c.Name, string(normalized)}})
 		tools = append(tools, message{Role: "tool", CallID: c.ID, Content: r.Content})
+		r.ToolName = c.Name
 		s := classify(r, traces[c.ID])
 		if !s.success {
 			st.success = false

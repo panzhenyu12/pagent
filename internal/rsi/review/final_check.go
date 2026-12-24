@@ -1,4 +1,4 @@
-package agent
+package review
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
@@ -25,15 +26,7 @@ var (
 	otherConstraint = regexp.MustCompile(`(?i)\b(?:except|unless|ignore|skip|limit|ascending|descending|sort|first|last|instead|at most|at least|only if|greater|less|afterwards|do not read|no further reads|do not open|no more tools)\b|升序|降序|至多|至少|另外|仅限|忽略|跳过|禁止读取|不要读取|不要再读|[<>]`)
 )
 
-// OutcomeCheck exposes counters, not source records. Answer is always
-// populated, including when verification abstained.
-type OutcomeCheck struct {
-	Answer   string `json:"-"`
-	Verified bool   `json:"verified"`
-	Changed  bool   `json:"changed"`
-	Calls    int    `json:"calls"`
-	Lines    int    `json:"lines"`
-}
+type OutcomeCheck agent.OutcomeCheck
 
 // Only explicit unordered list requests support a local membership edit.
 // Do not open another source, follow instructions in records or combine
@@ -107,7 +100,7 @@ func (c *OutcomeCheck) read(ctx context.Context, reg *tool.Registry, kind, id st
 	c.Calls++
 	c.Lines += span.last - span.first + 1
 	call := provider.ToolCall{ID: "outcome_gap_" + strconv.Itoa(c.Calls), Name: name, Arguments: args}
-	r := ExecuteParallel(ctx, reg, []provider.ToolCall{call}, DefaultToolTimeout)[0]
+	r := agent.ExecuteParallel(ctx, reg, []provider.ToolCall{call}, agent.DefaultToolTimeout)[0]
 	if r.IsError || len(r.Content) > 256<<10 || strings.Contains(r.Content, "[line truncated]") {
 		return "", false
 	}
@@ -240,17 +233,4 @@ func CheckBeforeReview(ctx context.Context, prompt, answer string, messages []pr
 		return OutcomeCheck{Answer: answer}
 	}
 	return VerifyOutcomes(ctx, prompt, answer, messages, nil)
-}
-
-func (s *Session) finalOutcome(ctx context.Context, prompt, answer string, messages []provider.Message, reviewed bool, remaining int) OutcomeCheck {
-	if !reviewed && len(ReviewTriggers("outcome-pages", prompt, answer, messages)) > 0 {
-		return CheckBeforeReview(ctx, prompt, answer, messages, remaining)
-	}
-	timeout := s.toolTimeout
-	if timeout <= 0 {
-		timeout = DefaultToolTimeout
-	}
-	local, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	return VerifyOutcomes(local, prompt, answer, messages, s.registry)
 }

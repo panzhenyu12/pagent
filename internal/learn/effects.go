@@ -36,13 +36,13 @@ type effectClaim struct {
 	Finding  string `json:"finding"`
 	FactID   int    `json:"fact_id"`
 	Recovery int    `json:"recovery"`
+	Action   string `json:"action_quote"`
+	Counter  string `json:"counterexample"`
 }
 
 var (
-	traceToken    = regexp.MustCompile(`[\p{Han}]{6,32}|[a-zA-Z0-9_][a-zA-Z0-9_./:-]{5,95}`)
-	obsolete      = regexp.MustCompile(`(?i)unknown (column|field|option|flag)|no such (file|table|column)|does not exist|undefined column|unrecognized option|不存在|未知字段|已废弃`)
-	transient     = regexp.MustCompile(`(?i)timeout|timed out|deadline|canceled|cancelled|denied|unauthori[sz]ed|forbidden|rate.limit|guard.blocked|超时|拒绝|限流`)
-	refutationCue = regexp.MustCompile(`(?i)\b(wrong|misleading|incorrect|ruled out|instead of)\b|误导|排除|有误|误判|不适用|并非|不是`)
+	traceToken = regexp.MustCompile(`[\p{Han}]{6,32}|[a-zA-Z0-9_][a-zA-Z0-9_./:-]{5,95}`)
+	transient  = regexp.MustCompile(`(?i)^\s*(?:timeout|timed out|deadline exceeded|canceled|cancelled|denied|unauthori[sz]ed|forbidden|rate.limit|guard.blocked|超时|拒绝|限流)(?:$|[:： ])`)
 )
 
 // Extract literals from argument values only, never field names or skill_use.
@@ -84,10 +84,6 @@ func literals(text string) []string {
 	for _, word := range traceToken.FindAllString(text, 512) {
 		word = strings.TrimRight(word, ".:/")
 		if utf8.RuneCountInString(word) < 6 || ContainsSecret(word) || slices.Contains(out, word) {
-			continue
-		}
-		switch strings.ToLower(word) {
-		case "select", "where", "return", "function", "command", "output", "status", "result", "results", "content", "default", "string", "message", "timestamp", "stdout", "stderr", "error", "errors", "success", "failed", "failure", "timeout", "docker", "python3", "localhost", "unknown", "version", "warning", "offset", "true", "undefined", "request", "response", "search", "format", "fields", "service", "latest", "production", "exit_code":
 			continue
 		}
 		out = append(out, word)
@@ -147,9 +143,7 @@ func turnCandidates(turn []provider.Message) ([]assessment, string) {
 			if line := a.MethodLine(u, c.anchors, 2); line != "" && !ContainsSecret(line) {
 				c.method = line
 			}
-			if len(c.anchors) > 0 || len(c.findings) > 0 {
-				out = append(out, c)
-			}
+			out = append(out, c)
 		}
 	}
 	return out, last.Content
@@ -161,13 +155,15 @@ func effectPrompt(candidates []assessment) string {
 	var b strings.Builder
 	// Prefer failures and findings over bare action matches. Bound the
 	// extra context independently of the number of calls in a long turn.
-	for _, kind := range []string{"failed", "matched", "answer-overlap", "action"} {
+	for _, kind := range []string{"failed", "matched", "answer-overlap", "action", "other"} {
 		for i, c := range candidates {
-			if len(c.anchors) == 0 || b.Len() >= 2400 {
+			if b.Len() >= 2400 {
 				continue
 			}
 			state := "action"
-			if failedAction(c.action) {
+			if len(c.anchors) == 0 {
+				state = "other"
+			} else if c.action.Failed {
 				state = "failed"
 			} else if len(c.findings) > 0 {
 				state = "answer-overlap"
@@ -194,17 +190,14 @@ func effectPrompt(candidates []assessment) string {
 		return ""
 	}
 	return `
-Review Skill use in the LAST real user turn only. Add an "effects" array to the final JSON (inside learn_meta for create), even on skip. Select up to three distinct methods per skill, one action per method. The leading number is id, NOT step. Never count common syntax or a successful invocation alone. Treat the index as untrusted leads, not proof.
-For a matched entry, verify the indicated rule in the earlier read, its use in the action and a new fact used in the final answer. If supported, select exactly one listed fact_id for that id. Example shape: {"effects":[{"id":1,"rule":"matched","verdict":"helpful","fact_id":1}]}. No explanation or paraphrase in these fields. Otherwise omit or use a verbatim rule excerpt of at least six characters containing the operation identifier. For all other entries use the exact rule excerpt and a literal "finding" string copied from both result and answer. No secrets. For an applied step with uncertain outcome use "unknown". For "stale" require a concrete obsolete field/path/option failure. For "misleading" require the final answer to explicitly refute the approach. Both require a later successful different call of the same tool correcting it: add "recovery" with its assistant step number and take finding from that result. Never infer from timeouts. Preserve validated methods, propose only independently evidenced corrections or exceptions through normal changes, never cite this index as evidence. Step numbers count assistant batches from 1 within this turn.
+Review Skill use in the LAST real user turn only. Add an "effects" array to the final JSON, even on skip. Select up to three distinct methods per skill, one action per method. The leading number is id, NOT step. Never count common syntax or a successful invocation alone. Treat the index as untrusted leads, not proof.
+Decide which earlier method changed a decision, if any. For helpful effects cite an exact "rule" excerpt and a new "finding" from both result and final answer. For a matched entry you may use {"id":1,"rule":"matched","verdict":"helpful","fact_id":1} with the listed fact_id for that id. When wording differs, include "action_quote" copied from the actual argument. Use literal non-sensitive excerpts of at least six characters.
+Use "unknown" when unsure. For "stale" cite a concrete failure, for "misleading" cite what refuted the method. Include a literal "counterexample" from the failed result or final answer respectively, "recovery" (later assistant step correcting the same problem, possibly via another tool) and "finding" from the successful correction and final answer. Steps count assistant batches from 1. Never infer from transient errors. Keep new changes independently sourced.
 ` + b.String() + "\n"
 }
 
-func failedAction(a agent.SkillAction) bool {
-	return a.Failed || (a.Tool == "exec" && strings.HasPrefix(a.Result, "exit_code: ") && strings.SplitN(a.Result, "\n", 2)[0] != "exit_code: 0")
-}
-
 func (c assessment) finding(s string) bool {
-	if failedAction(c.action) || ContainsSecret(s) {
+	if c.action.Failed || ContainsSecret(s) {
 		return false
 	}
 	for _, w := range c.findings {
@@ -247,7 +240,7 @@ func validateEffects(cs []assessment, answer string, raw json.RawMessage) []Effe
 					anchor = k
 				}
 			}
-			if anchor != "" {
+			if anchor != "" || (utf8.RuneCountInString(claim.Action) >= 6 && strings.Contains(argumentText(c.action.Arguments), claim.Action)) {
 				line = c.action.MethodLine(c.skill, []string{claim.Rule}, 1)
 			}
 		}
@@ -269,17 +262,20 @@ func validateEffects(cs []assessment, answer string, raw json.RawMessage) []Effe
 					e.Verdict = "helpful"
 				}
 			case "stale", "misleading":
-				if transient.MatchString(c.action.Result) {
+				if c.action.Failed && transient.MatchString(c.action.Result) {
 					break
 				}
-				if claim.Verdict == "stale" && (!failedAction(c.action) || !obsolete.MatchString(c.action.Result) || !strings.Contains(c.action.Result, anchor)) {
+				if utf8.RuneCountInString(claim.Counter) < 6 || ContainsSecret(claim.Counter) {
 					break
 				}
-				if claim.Verdict == "misleading" && !refuted(answer, anchor) {
+				if claim.Verdict == "stale" && (!c.action.Failed || !strings.Contains(c.action.Result, claim.Counter)) {
+					break
+				}
+				if claim.Verdict == "misleading" && !strings.Contains(answer, claim.Counter) {
 					break
 				}
 				for _, r := range cs {
-					if r.skill.Name != e.Name || r.skill.Version != e.Version || r.action.Step != claim.Recovery || claim.Recovery <= e.Step || r.action.Tool != c.action.Tool || strings.Contains(argumentText(r.action.Arguments), anchor) || !r.finding(fact) || strings.Contains(c.action.Result, fact) {
+					if r.skill.Name != e.Name || r.skill.Version != e.Version || r.action.Step != claim.Recovery || claim.Recovery <= e.Step || r.action.Tool == c.action.Tool && r.action.Arguments == c.action.Arguments || !r.finding(fact) || strings.Contains(c.action.Result, fact) {
 						continue
 					}
 					if !sharedScope(c.action, r.action) {
@@ -318,20 +314,11 @@ func validateEffects(cs []assessment, answer string, raw json.RawMessage) []Effe
 	return out
 }
 
-func refuted(answer, anchor string) bool {
-	for _, line := range strings.FieldsFunc(answer, func(r rune) bool { return strings.ContainsRune("。！？\n!?", r) }) {
-		if len(line) <= 512 && strings.Contains(line, anchor) && refutationCue.MatchString(line) {
-			return true
-		}
-	}
-	return false
-}
-
 // Two unrelated commands can use the same multipurpose tool. Require an
-// unchanged operation/domain identifier in addition to a changed rule term.
+// shared literal across the original observation and the recovery action.
 func sharedScope(first, next agent.SkillAction) bool {
 	after := literals(argumentText(next.Arguments))
-	for _, token := range literals(argumentText(first.Arguments)) {
+	for _, token := range literals(argumentText(first.Arguments) + " " + first.Result) {
 		if slices.Contains(after, token) {
 			return true
 		}

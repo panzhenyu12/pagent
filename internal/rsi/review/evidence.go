@@ -1,4 +1,4 @@
-package agent
+package review
 
 import (
 	"encoding/json"
@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
@@ -117,11 +118,11 @@ func scanReview(gate, prompt, draft string, messages []provider.Message, hint *s
 				if gate == "outcome-pages" && !r.IsError {
 					switch c.Name {
 					case "rg_search", "read_file":
-						if m := artifactMarker.FindStringSubmatch(r.Content); m != nil {
-							if pagesByID[m[1]] != nil {
+						if id := agent.SkillArtifactID(r.Content); id != "" {
+							if pagesByID[id] != nil {
 								conflict.ambiguous = true
 							}
-							pagesByID[m[1]] = &outcomePages{tool: c.Name, file: args.Path, pattern: args.Pattern}
+							pagesByID[id] = &outcomePages{tool: c.Name, file: args.Path, pattern: args.Pattern}
 						} else {
 							conflict.captureOutcome(prompt, c.Name, args.Path, args.Pattern, r.Content)
 						}
@@ -161,8 +162,8 @@ func scanReview(gate, prompt, draft string, messages []provider.Message, hint *s
 			if r.IsError {
 				continue
 			}
-			if id := artifactMarker.FindStringSubmatch(r.Content); id != nil {
-				artifacts["artifact:"+id[1]] = true
+			if id := agent.SkillArtifactID(r.Content); id != "" {
+				artifacts["artifact:"+id] = true
 				continue
 			}
 			if strings.HasPrefix(r.Content, "[output truncated (") {

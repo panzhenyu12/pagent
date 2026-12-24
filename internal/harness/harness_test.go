@@ -446,3 +446,15 @@ func TestEvidenceReviewOverrides(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbeddedPromptHasNoTrialInstructions(t *testing.T) {
+	h, err := harness.LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, term := range []string{"INDEX.md", "full key", "group by", "retry-origin", "replay-series", "CSV"} {
+		if strings.Contains(h.SystemPrompt, term) {
+			t.Errorf("trial instruction in default prompt: %q", term)
+		}
+	}
+}

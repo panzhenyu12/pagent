@@ -224,3 +224,12 @@ func TestTrailUsesOnlyPreviouslyDeliveredPages(t *testing.T) {
 		t.Fatal("accepted same-batch read")
 	}
 }
+
+func TestCitedExitDoesNotRequireKnownCommand(t *testing.T) {
+	h := useBatch("read_skill", `{"name":"demo"}`, "# Revision: 0123456789abcdef\n- Inspect the collection")
+	h = append(h, useBatch("exec", `{"command":"catalogue --compare","skill_use":"demo|Inspect the collection"}`, "exit_code: 0")...)
+	h = append(h, useBatch("exec", `{"command":"pwd"}`, "exit_code: 0")...)
+	if got := skillActivity(h, nil)[0]; !got.Adopted || got.Check != "passed" {
+		t.Fatal(got)
+	}
+}

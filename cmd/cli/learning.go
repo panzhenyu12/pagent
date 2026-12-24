@@ -22,12 +22,12 @@ const learnHelp = "/learn [--context|--independent] [notes] | /learn --organize 
 // waiting checkpoint metadata under reviewMu, never dispatch tools or apply skills.
 type learningController struct {
 	reviewRoot, workspace, sessionsDir string
+	curationRoot                       string
 	reviewMu                           sync.Mutex
 	epoch                              uint64
 	feedback                           *learn.Feedback
 	recent                             map[string]skill.Use
 	focus                              string
-	target                             string
 	feedbackReason                     string
 	cfg                                harness.LearningConfig
 	sess                               *agent.Session
@@ -82,7 +82,7 @@ func (l *learningController) clear() {
 	l.ready = nil
 	l.offer = false
 	l.recent = nil
-	l.focus, l.target = "", ""
+	l.focus = ""
 	l.feedbackReason = ""
 }
 
@@ -133,9 +133,10 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 			options.OrganizeEvery = *l.cfg.OrganizeEvery
 		}
 		var effects []learn.Effect
+		var reviewed []learn.MethodPath
 		if l.feedback != nil {
 			options.Methods = l.feedback.Methods()
-			options.OnEffects = func(es []learn.Effect) { effects = es }
+			options.OnEffects = func(es []learn.Effect, paths []learn.MethodPath) { effects, reviewed = es, paths }
 		}
 		options.Recheck = recheck
 		if record.Automatic {
@@ -196,7 +197,7 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 					digest = record.Digest
 				}
 				var effectErr error
-				summary, effectErr = l.feedback.RecordEffects(digest, effects)
+				summary, effectErr = l.feedback.RecordEffects(digest, effects, reviewed...)
 				if effectErr != nil {
 					summary = "trace feedback not saved"
 				}
@@ -420,7 +421,7 @@ func (l *learningController) automatic(ctx context.Context, turn *agent.TurnResu
 	l.signals = learn.Signals{}
 	l.lastAuto = digest
 	ref, _ := l.sess.LastRecordedTurn()
-	work := autoWork{snap: snap, reason: reason, record: learn.Review{Turn: ref, Mode: l.mode(), Automatic: true, Target: l.target, Focus: l.focus}}
+	work := autoWork{snap: snap, reason: reason, record: learn.Review{Turn: ref, Mode: l.mode(), Automatic: true, Focus: l.focus}}
 	if l.catalog != nil {
 		work.existing = l.catalog.List()
 	}
@@ -429,7 +430,7 @@ func (l *learningController) automatic(ctx context.Context, turn *agent.TurnResu
 	}
 	l.feedbackReason = ""
 	work.record.Count, work.record.Digest = len(snap.Request.Messages), digest
-	work.record.Guidance = "Automatic review. Consider only new evidence since prior learning. Skip unless a future task would benefit. A tool succeeding is not evidence that the user's task succeeded. Do not infer a root cause from an unverified claim."
+	work.record.Guidance = "Automatic review. Consider only new evidence since prior learning. Skip unless a future task would benefit. A tool succeeding is not evidence that the user's task succeeded. Distinguish reusable decisions from observations limited to this instance."
 	if limited {
 		work.record.Turn.StepLimited = true
 		work.record.EvidenceStart = snap.LastTurn

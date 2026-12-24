@@ -27,8 +27,8 @@ type learningProvider struct {
 
 func (p *learningProvider) Complete(ctx context.Context, req provider.TurnRequest) (provider.TurnResponse, error) {
 	p.requests = append(p.requests, req)
-	if strings.Contains(req.Messages[len(req.Messages)-1].Content, "<learn_meta>") || strings.Contains(req.SystemPrompt, "<learn_meta>") {
-		return provider.TurnResponse{Text: `{"action":"create","skill_name":"job-trace","description":"Track a retry","markdown_body":"Use the stable ID."}`, Usage: provider.NormalizedUsage{CacheRead: 800, UncachedInput: 200, Output: 60}}, nil
+	if strings.Contains(req.Messages[len(req.Messages)-1].Content, "[Learn]") || strings.Contains(req.SystemPrompt, "[Learn]") {
+		return provider.TurnResponse{Text: `{"action":"create","skill_name":"job-trace","description":"Track a retry","changes":[{"kind":"add","text":"Use the stable ID.","scope":"jobs","reason":"verified","quote":"tool evidence"}]}`, Usage: provider.NormalizedUsage{CacheRead: 800, UncachedInput: 200, Output: 60}}, nil
 	}
 	if req.Messages[len(req.Messages)-1].Role == provider.RoleUser {
 		return provider.TurnResponse{StopReason: provider.StopToolUse, ToolCalls: []provider.ToolCall{{Name: "logs", ID: "lookup", Arguments: json.RawMessage(`{}`)}}}, nil

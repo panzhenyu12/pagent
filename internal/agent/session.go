@@ -42,11 +42,9 @@ type SessionConfig struct {
 	EvidenceReviewMinTools int // zero disables automatic draft review
 
 	RecallSkills      RecallSkills
-	ReviewDevelopment bool   // One bounded repair attempt under the original approval policy.
-	VerifyOutcomes    bool   // Opt-in local postcheck for on-demand outcome reviews.
-	SelfReviewPrompt  string // Optional one-shot, read-only BeforeComplete review.
-	ConflictGate      string // Restrict on-demand review to direct contradictions.
-	ReviewOnDemand    bool   // Gate this review on the current turn's evidence.
+	SelfReviewPrompt  string
+	CheckDraft        DraftCheck
+	ReviewAdvice      DraftAdvice
 	Pipeline          hooks.Pipeline
 	OutputGuard       tool.OutputGuardConfig
 	DisableExtraTools bool
@@ -88,42 +86,40 @@ type SessionConfig struct {
 type Session struct {
 	evidenceReviewMinTools int
 
-	recall            RecallSkills
-	reviewDevelopment bool
-	verifyOutcomes    bool
-	reviewOnDemand    bool
-	conflictGate      string
-	selfReview        bool
-	pipeline          hooks.Pipeline
-	outputGuard       tool.OutputGuardConfig
-	turnInput         string
-	origins           []Origin
-	mu                sync.RWMutex
-	id                string
-	nextSkillPrompt   string
-	skillUpdates      []string
-	systemPrompt      string
-	provider          provider.Provider
-	registry          *tool.Registry
-	artifacts         *tool.ArtifactStore
-	store             *SessionStore
-	approvalGate      *ApprovalGate
-	guardCfg          LoopGuardConfig
-	toolTimeout       time.Duration
-	compactionCfg     CompactionConfig
-	onEvent           func(TurnEvent)
-	onDelta           func(provider.StreamDelta)
-	history           []provider.Message
-	totalUsage        provider.NormalizedUsage
-	turnSteps         []provider.NormalizedUsage // completed main-loop calls in the most recent turn
-	lastInputTokens   int
-	maxOutputTokens   int
-	thinkingLevel     provider.ThinkingLevel
-	temperature       *float64
-	maxContinuations  int
-	harnessFP         string
-	turnSeq           atomic.Uint64
-	webSearch         atomic.Bool
+	recall           RecallSkills
+	checkDraft       DraftCheck
+	reviewAdvice     DraftAdvice
+	selfReview       bool
+	pipeline         hooks.Pipeline
+	outputGuard      tool.OutputGuardConfig
+	turnInput        string
+	origins          []Origin
+	mu               sync.RWMutex
+	id               string
+	nextSkillPrompt  string
+	skillUpdates     []string
+	systemPrompt     string
+	provider         provider.Provider
+	registry         *tool.Registry
+	artifacts        *tool.ArtifactStore
+	store            *SessionStore
+	approvalGate     *ApprovalGate
+	guardCfg         LoopGuardConfig
+	toolTimeout      time.Duration
+	compactionCfg    CompactionConfig
+	onEvent          func(TurnEvent)
+	onDelta          func(provider.StreamDelta)
+	history          []provider.Message
+	totalUsage       provider.NormalizedUsage
+	turnSteps        []provider.NormalizedUsage // completed main-loop calls in the most recent turn
+	lastInputTokens  int
+	maxOutputTokens  int
+	thinkingLevel    provider.ThinkingLevel
+	temperature      *float64
+	maxContinuations int
+	harnessFP        string
+	turnSeq          atomic.Uint64
+	webSearch        atomic.Bool
 }
 
 // NewSession 创建或从 JSONL 恢复一个会话。

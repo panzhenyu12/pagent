@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 )
 
 type prefix struct {
@@ -37,13 +37,13 @@ func run() error {
 		}
 		expanded := make([]string, len(rows))
 		for i, row := range rows {
-			expanded[i] = agent.OutcomeReview(*note, row.Prompt, row.Draft, row.Messages)
+			expanded[i] = review.OutcomeReview(*note, row.Prompt, row.Draft, row.Messages)
 		}
 		return json.NewEncoder(os.Stdout).Encode(expanded)
 	}
 	decisions := make([][]string, len(rows))
 	for i, row := range rows {
-		decisions[i] = agent.ReviewTriggers(*gate, row.Prompt, row.Draft, row.Messages)
+		decisions[i] = review.ReviewTriggers(*gate, row.Prompt, row.Draft, row.Messages)
 	}
 	if *gate != "" {
 		return json.NewEncoder(os.Stdout).Encode(decisions)
@@ -51,7 +51,7 @@ func run() error {
 	return json.NewEncoder(os.Stdout).Encode(struct {
 		Rule      string     `json:"rule"`
 		Decisions [][]string `json:"decisions"`
-	}{agent.EvidenceRule, decisions})
+	}{review.EvidenceRule, decisions})
 }
 
 func main() {

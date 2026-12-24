@@ -312,10 +312,10 @@ func (c Counts) Status() string {
 		return "reported stale"
 	case c.Helpful > 0:
 		return "user confirmed helpful"
-	case c.Failed > 0 || c.Reminders > 0:
-		return "review needed"
+	case c.Failed > 0:
+		return "command failed, usefulness unknown"
 	case c.Passed > 0:
-		return "check passed, usefulness unknown"
+		return "command exited successfully, usefulness unknown"
 	case c.Irrelevant > 0:
 		return "weak match"
 	}
@@ -348,13 +348,13 @@ func (f *Feedback) Report(name string) (string, error) {
 			mark = " · current"
 			raw, _ := readLocal(s.AbsPath)
 			for i, line := range strings.Split(raw, "\n") {
-				if state := methods.state(n, line); state != "" {
+				if state := methods.summary(n, line); state != "" {
 					states = append(states, fmt.Sprintf("L%d %s", i+1, state))
 				}
 			}
 		}
 		c := all[k]
-		lines = append(lines, fmt.Sprintf("%s%s · %s\nsuggested %d · requested %d · read %d (partial %d, revisited %d) · explicitly cited actions %d · checks passed %d / failed %d / stale %d · reminders %d\nhelpful %d · misleading %d · outdated %d · irrelevant %d", k, mark, c.Status(), c.Suggested, c.Requested, c.Read, c.Partial, c.Revisited, c.Adopted, c.Passed, c.Failed, c.StaleCheck, c.Reminders, c.Helpful, c.Misleading, c.Outdated, c.Irrelevant))
+		lines = append(lines, fmt.Sprintf("%s%s · %s\nsuggested %d · requested %d · read %d (partial %d, revisited %d) · explicitly cited actions %d · cited commands passed %d / failed %d / stale %d · reminders %d\nhelpful %d · misleading %d · outdated %d · irrelevant %d", k, mark, c.Status(), c.Suggested, c.Requested, c.Read, c.Partial, c.Revisited, c.Adopted, c.Passed, c.Failed, c.StaleCheck, c.Reminders, c.Helpful, c.Misleading, c.Outdated, c.Irrelevant))
 		if len(states) > 0 {
 			lines = append(lines, "unchanged methods across revisions · "+strings.Join(states, " · "))
 		}
@@ -476,12 +476,9 @@ func (f *Feedback) Recall(query string) []skill.Suggestion {
 				if c.Trace.Stale+c.Trace.Misleading >= 2 {
 					score *= 0.85
 				}
-			} else if c.Trace.Helpful >= 2 && c.Reminders == 0 {
+			} else if c.Trace.Helpful >= 2 {
 				score *= 1.1
 			}
-		}
-		if c.Reminders > 0 && advice == "" {
-			advice = "(previously needed a reminder; check relevant steps now)"
 		}
 		if explicit {
 			score += 2
@@ -540,7 +537,7 @@ func (e Effect) String() string {
 
 // RecordEffects is independent of votes and curation. A retry or a manual
 // review of the same observation cannot reinforce a previous inference.
-func (f *Feedback) RecordEffects(turn string, effects []Effect) (string, error) {
+func (f *Feedback) RecordEffects(turn string, effects []Effect, reviewed ...MethodPath) (string, error) {
 	if len(effects) == 0 || turn == "" {
 		return "", nil
 	}
@@ -548,6 +545,22 @@ func (f *Feedback) RecordEffects(turn string, effects []Effect) (string, error) 
 	var lines []string
 	id := skill.Revision([]byte(turn))
 	err := f.update(func(all counters) {
+		// Consume only pre-existing counterexamples observed in a completed review.
+		// A fresh negative assessment below can open a new recheck.
+		for _, p := range reviewed {
+			if slices.Contains(all[p.Name+"@"+p.Version].Assessed, id) {
+				continue
+			}
+			for k, c := range all {
+				if !strings.HasPrefix(k, p.Name+"@") {
+					continue
+				}
+				if m, ok := c.Methods[p.Hash]; ok {
+					m.Reviewed = m.Stale + m.Misleading
+					c.Methods[p.Hash] = m
+				}
+			}
+		}
 		seen := map[string]bool{}
 		// Keep one conservative verdict per Skill per turn for existing ranking.
 		// Different methods in the same turn have independent histories.

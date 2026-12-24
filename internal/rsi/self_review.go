@@ -14,6 +14,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
@@ -226,7 +227,7 @@ func readDraft(row TrialResult, note string, omitted bool) (*draftReplay, error)
 		// Never replay the unmodified final response by ID or retain its reasoning.
 		*last = provider.Message{Role: provider.RoleAssistant, Content: row.Answer}
 	}
-	p.note = agent.OutcomeReview(note, p.messages[0].Content, row.Answer, p.messages)
+	p.note = review.OutcomeReview(note, p.messages[0].Content, row.Answer, p.messages)
 	return p, nil
 }
 

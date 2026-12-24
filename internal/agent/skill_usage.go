@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
+	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
 type RecallSkills func(string) []skill.Suggestion
@@ -378,7 +380,11 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 				continue
 			}
 			if trail != nil && len(byName) > 0 && supportsCitation(c.Name) && c.ID != "" {
-				action := SkillAction{Step: stepNo, Tool: c.Name, Arguments: string(withoutCitation(c.Name, c.Arguments)), Result: res.Content, Failed: res.IsError, visible: make(map[string]reading)}
+				body, status := tool.Observe(res)
+				if status == tool.Unknown {
+					continue
+				}
+				action := SkillAction{Step: stepNo, Tool: c.Name, Arguments: string(withoutCitation(c.Name, c.Arguments)), Result: body, Failed: status == tool.Failed, visible: make(map[string]reading)}
 				// Snapshot the slice headers. Visible text is append-only.
 				for name, r := range byName {
 					if r.use.Read && r.use.Version != "" {
@@ -388,7 +394,7 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 				trail.Actions = append(trail.Actions, action)
 			}
 			batch = append(batch, paired{a, res})
-			if res.ToolName == "write_file" && !res.IsError || res.ToolName == "exec" && !isCheck(a.Command) {
+			if res.ToolName == "write_file" && !res.IsError {
 				edited = true
 			}
 		}
@@ -419,7 +425,7 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 				}
 				cited.use.Adopted = true
 			}
-			if res.ToolName != "exec" || !isCheck(a.Command) {
+			if res.ToolName != "exec" || strings.TrimSpace(a.Command) == "" {
 				continue
 			}
 			workdir := a.Workdir
@@ -427,14 +433,14 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 				workdir = "."
 			}
 			id := workdir + "\x00" + strings.TrimSpace(a.Command)
-			first, _, _ := strings.Cut(res.Content, "\n")
+			_, outcome := tool.Observe(res)
 			status := "unknown"
-			if !res.IsError && first == "exit_code: 0" {
+			if outcome == tool.Succeeded {
 				status = "passed"
 				if edited {
 					status = "stale"
 				}
-			} else if strings.HasPrefix(first, "exit_code: ") {
+			} else if outcome == tool.Failed {
 				status = "failed"
 			}
 			if status == "failed" {
@@ -507,6 +513,25 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 	return out
 }
 
-func isCheck(cmd string) bool {
-	return !strings.ContainsAny(cmd, ";&|$<>\\\n\r\x60") && (testCommand.MatchString(cmd) || buildCommand.MatchString(cmd))
+var pageHeader = regexp.MustCompile(`^\[(file|artifact) (.+) \| lines (\d+)-(\d+) of (\d+)\]$`)
+
+type lineRange struct{ first, last int }
+
+type pages struct {
+	total int
+	spans []lineRange
+}
+
+func (p *pages) covers(start int) bool {
+	if p == nil {
+		return false
+	}
+	slices.SortFunc(p.spans, func(a, b lineRange) int { return a.first - b.first })
+	for _, span := range p.spans {
+		if span.first > start {
+			return false
+		}
+		start = max(start, span.last+1)
+	}
+	return start > p.total
 }

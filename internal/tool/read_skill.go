@@ -35,7 +35,7 @@ func NewReadSkillTool(lookup SkillLookup, listNames SkillListNames) ToolDef {
 			"properties": {
 				"name": {
 					"type": "string",
-					"description": "Exact skill name from the Available Skills section (e.g. 'go-test-debug')."
+					"description": "Exact skill name from the Available Skills section."
 				},
 				"topic": {"type":"integer","minimum":1,"description":"Optional number from the operational reference index returned by read_skill."}
 			},
@@ -73,7 +73,7 @@ func NewReadSkillTool(lookup SkillLookup, listNames SkillListNames) ToolDef {
 				return "", fmt.Errorf("read skill %q: %w", name, err)
 			}
 			guide, refs := skill.SplitReferences(string(raw))
-			header := fmt.Sprintf("# Skill: %s\n# Source: %s", name, absPath)
+			header := fmt.Sprintf("# Skill: %s\n# Source: read_skill", name)
 			if len(refs) > 0 {
 				header += "\n# Revision: " + skill.Revision(raw)
 			}

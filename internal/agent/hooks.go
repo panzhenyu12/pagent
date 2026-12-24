@@ -114,28 +114,7 @@ func (p reviewPipeline) BeforeComplete(_ context.Context, v hooks.CompleteView) 
 
 func (s *Session) setupHooks(cfg SessionConfig) error {
 	note := strings.TrimSpace(cfg.SelfReviewPrompt)
-	if cfg.ReviewDevelopment {
-		if cfg.ReviewOnDemand || note != "" || cfg.OnDelta != nil {
-			return fmt.Errorf("development review requires a separate non-streamed turn")
-		}
-		s.reviewDevelopment = true
-	}
-	if cfg.ConflictGate != "" && (cfg.ConflictGate != "rows" && cfg.ConflictGate != "contract" && cfg.ConflictGate != "filtered" && cfg.ConflictGate != "outcomes" && cfg.ConflictGate != "outcome-pages" || !cfg.ReviewOnDemand || note == "") {
-		return fmt.Errorf("conflict review requires on-demand guidance")
-	}
-	if cfg.VerifyOutcomes {
-		if cfg.ConflictGate != "outcome-pages" || !strings.Contains(note, OutcomeEvidence) || cfg.OnDelta != nil {
-			return fmt.Errorf("outcome verification requires a non-streamed on-demand located review")
-		}
-		s.verifyOutcomes = true
-	}
-	s.conflictGate = cfg.ConflictGate
-	if cfg.ReviewOnDemand {
-		s.reviewOnDemand = true
-		if note == "" {
-			note = ReviewPrompt(EvidenceRule)
-		}
-	}
+	s.checkDraft, s.reviewAdvice = cfg.CheckDraft, cfg.ReviewAdvice
 	if len(note) > 4096 {
 		return fmt.Errorf("self-review prompt exceeds BeforeComplete limit")
 	}
@@ -259,4 +238,19 @@ func (s *Session) postProcess(ctx context.Context, result provider.ToolResult) p
 	}
 	result.Content = replacement
 	return result
+}
+
+// Explicit offline evaluation modes can check a draft or request a bounded
+// revision. Normal turns leave both callbacks nil.
+type DraftCheck func(ctx context.Context, prompt, answer string, history []provider.Message, remaining int, reviewed, stopping bool) (OutcomeCheck, OriginSubtype)
+type DraftAdvice func(prompt, answer, note string, history []provider.Message, remaining, bounces int) string
+
+// OutcomeCheck exposes counters, not source records. Only Changed permits
+// an explicit evaluation to replace the draft with Answer.
+type OutcomeCheck struct {
+	Answer   string `json:"-"`
+	Verified bool   `json:"verified"`
+	Changed  bool   `json:"changed"`
+	Calls    int    `json:"calls"`
+	Lines    int    `json:"lines"`
 }

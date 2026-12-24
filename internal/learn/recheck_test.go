@@ -38,7 +38,7 @@ func TestBatchPreservesVerifiedEditsAndRepairsOnlyFailures(t *testing.T) {
 			raw, _ := json.Marshal(Proposal{Action: "merge", SkillName: "trace", Changes: edits, AbstractCase: &LearnedCase{Pattern: "unverified"}})
 			stub := &stubProvider{replies: []string{string(raw), tc.reply}}
 			req := provider.TurnRequest{SystemPrompt: "stable", ThinkingLevel: provider.ThinkingHigh, Messages: []provider.Message{
-				provider.NewToolResultsMessage([]provider.ToolResult{{ToolName: "logs", Content: proof + "; late deliveries observed"}}),
+				provider.Message{Role: provider.RoleAssistant, ToolCalls: []provider.ToolCall{{ID: "e", Name: "logs"}}}, provider.NewToolResultsMessage([]provider.ToolResult{{CallID: "e", ToolName: "logs", Content: proof + "; late deliveries observed"}}),
 			}}
 			file, _ := NewReviewFile(root, root, "batch")
 			opts := ReviewOptions{Automatic: true, OnPartial: func(p *Proposal, u provider.NormalizedUsage) error {
@@ -52,7 +52,7 @@ func TestBatchPreservesVerifiedEditsAndRepairsOnlyFailures(t *testing.T) {
 				t.Fatal(err, len(stub.reqs), u)
 			}
 			second := stub.reqs[1]
-			if second.ThinkingLevel != req.ThinkingLevel || second.SystemPrompt != req.SystemPrompt || len(second.Messages) != 2 || strings.Contains(second.Messages[1].Content, "method 2") || !strings.Contains(second.Messages[1].Content, "method 4") {
+			if second.ThinkingLevel != req.ThinkingLevel || second.SystemPrompt != req.SystemPrompt || len(second.Messages) != 3 || strings.Contains(second.Messages[2].Content, "method 2") || !strings.Contains(second.Messages[2].Content, "method 4") {
 				t.Fatal("incorrect repair request")
 			}
 			if p.Blocked != "" || len(p.Changes) != tc.ready || len(p.notes) != tc.ready || len(p.Checks) != 6 || p.AbstractCase != nil || !strings.Contains(p.MarkdownBody, "method 2") || strings.Contains(p.MarkdownBody, "Fake rule") || strings.Contains(p.MarkdownBody, "overwrite trusted") {

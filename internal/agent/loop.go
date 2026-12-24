@@ -10,6 +10,7 @@ import (
 
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
+	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
 // TurnResult 是单次 RunTurn 交还给外层循环的最终结构化结果。
@@ -137,23 +138,15 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		}
 
 		var tag messageTag
-		if s.reviewDevelopment && len(resp.ToolCalls) == 0 && resp.StopReason != provider.StopMaxTokens && answerPrefix.Len() == 0 {
+		if s.checkDraft != nil && len(resp.ToolCalls) == 0 && resp.StopReason != provider.StopMaxTokens && answerPrefix.Len() == 0 {
 			stop, _ := guard.ShouldStop()
-			if (bounces > 0 || stop || guard.cfg.MaxSteps-stepNo < 2) && unsupportedDevPass(userMessage.Content, resp.Text, s.History()[turnOffset:]) {
-				resp.Text, resp.ProviderMeta = devUnverified, nil
-				tag = messageTag{origin: OriginHook, originSubtype: SubtypeDevCheck}
-			}
-		}
-		if s.verifyOutcomes && len(resp.ToolCalls) == 0 && resp.StopReason != provider.StopMaxTokens && answerPrefix.Len() == 0 {
-			current := s.History()[turnOffset:]
-			check := s.finalOutcome(ctx, userMessage.Content, resp.Text, current, bounces > 0, guard.cfg.MaxSteps-stepNo)
+			check, subtype := s.checkDraft(ctx, userMessage.Content, resp.Text, s.History()[turnOffset:], guard.cfg.MaxSteps-stepNo, bounces > 0, stop)
 			if check.Verified || check.Calls > 0 {
 				result.OutcomeCheck = &check
 			}
 			if check.Changed {
-				// Never chain a provider response ID for a locally edited answer.
 				resp.Text, resp.ProviderMeta = check.Answer, nil
-				tag = messageTag{origin: OriginHook, originSubtype: SubtypeOutcomeCheck}
+				tag = messageTag{origin: OriginHook, originSubtype: subtype}
 			}
 		}
 		if err := s.appendTaggedMessage(provider.NewAssistantMessage(resp), tag); err != nil {
@@ -191,18 +184,10 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		// 模型不再请求工具调用，正常收口返回
 		if len(resp.ToolCalls) == 0 {
 			answer := answerPrefix.String() + resp.Text
-			if stop, _ := guard.ShouldStop(); !stop && !truncated && tag.originSubtype != SubtypeOutcomeCheck && (!s.reviewOnDemand ||
-				(bounces == 0 && len(ReviewTriggers(s.conflictGate, userMessage.Content, answer, s.History()[turnOffset:])) > 0)) {
-				var note string
-				if s.reviewDevelopment {
-					if bounces == 0 && guard.cfg.MaxSteps-stepNo >= 2 {
-						note = DevelopmentEvidence(userMessage.Content, s.History()[turnOffset:]).Advice()
-					}
-				} else {
-					note = s.reviewAnswer(ctx, stepNo, bounces, answer)
-				}
-				if s.selfReview && strings.Contains(note, OutcomeEvidence) {
-					note = OutcomeReview(note, userMessage.Content, answer, s.History()[turnOffset:])
+			if stop, _ := guard.ShouldStop(); !stop && !truncated && tag.originSubtype == "" {
+				note := s.reviewAnswer(ctx, stepNo, bounces, answer)
+				if s.reviewAdvice != nil {
+					note = s.reviewAdvice(userMessage.Content, answer, note, s.History()[turnOffset:], guard.cfg.MaxSteps-stepNo, bounces)
 				}
 				if note != "" && len(note) <= 4096 {
 					if err := s.appendTaggedMessage(provider.NewUserMessage(note), messageTag{origin: OriginHook, originSubtype: SubtypeBeforeComplete}); err != nil {
@@ -227,7 +212,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			}
 			if review {
 				if stop, _ := guard.ShouldStop(); !stop && !truncated && answer != "" {
-					answer, result.EvidenceReview, err = s.reviewEvidence(ctx, guard, anchor, answer, turnOffset, toolSpecs)
+					answer, result.EvidenceReview, err = s.reviewEvidence(ctx, guard, anchor, answer, toolSpecs)
 					if err != nil {
 						return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations, err)
 					}
@@ -358,7 +343,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		toolStart := time.Now()
 		executed := executeParallel(ctx, s.registry, approved, s.toolTimeout, s.postProcess)
 		for _, tr := range executed {
-			if !tr.IsError && tr.ToolName != "read_skill" && tr.ToolName != "read_case" {
+			if tool.Successful(tr) && tr.ToolName != "read_skill" && tr.ToolName != "read_case" {
 				observations++
 			}
 		}
@@ -406,7 +391,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 				if tr.ToolName == "read_skill" || tr.ToolName == "read_case" || tr.ToolName == "read_artifact" {
 					continue
 				}
-				if tr.IsError || tr.ToolName == "exec" && strings.HasPrefix(tr.Content, "exit_code: ") && !strings.HasPrefix(tr.Content, "exit_code: 0\n") {
+				if !tool.Successful(tr) {
 					if err := s.suggest(tr.Content[:min(len(tr.Content), 1024)], &suggested); err != nil {
 						return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, err)
 					}
@@ -539,7 +524,7 @@ func (s *Session) finishWithoutTools(
 		}
 
 		if attempt == 0 && strings.TrimSpace(resp.Text) == "" {
-			fallback := fmt.Sprintf("已触发护栏熔断（%s），模型在收尾阶段未能输出有效文字总结；已收集的上下文仍保留在当前会话中，你可以直接发送「总结以上排查结论」继续。", reason)
+			fallback := fmt.Sprintf("已触发护栏熔断（%s），模型在收尾阶段未能输出有效文字总结；已收集的上下文仍保留在当前会话中，你可以直接发送「总结已有进展」继续。", reason)
 			resp.Text = fallback
 			if s.onDelta != nil {
 				s.onDelta(provider.StreamDelta{Kind: provider.DeltaText, Text: fallback})
@@ -547,9 +532,12 @@ func (s *Session) finishWithoutTools(
 		}
 
 		var tag messageTag
-		if s.reviewDevelopment && attempt == 0 && resp.StopReason != provider.StopMaxTokens && unsupportedDevPass(s.turnInput, resp.Text, s.History()[turnOffset:]) {
-			resp.Text, resp.ProviderMeta = devUnverified, nil
-			tag = messageTag{origin: OriginHook, originSubtype: SubtypeDevCheck}
+		if s.checkDraft != nil && attempt == 0 && resp.StopReason != provider.StopMaxTokens {
+			check, subtype := s.checkDraft(ctx, s.turnInput, resp.Text, s.History()[turnOffset:], 0, false, true)
+			if check.Changed {
+				resp.Text, resp.ProviderMeta = check.Answer, nil
+				tag = messageTag{origin: OriginHook, originSubtype: subtype}
+			}
 		}
 		if err := s.appendTaggedMessage(provider.NewAssistantMessage(resp), tag); err != nil {
 			return fail(err)
@@ -629,9 +617,9 @@ func formatGuardPlainSummaryPrompt(history []provider.Message, reason string) st
 		transcript = head + "\n\n...(middle steps omitted for summary budget)...\n\n" + tail
 	}
 	return fmt.Sprintf(
-		"The previous investigation stopped due to guard stop (%s). "+
+		"Work stopped at a configured limit (%s). "+
 			"Based ONLY on the conversation transcript below, write a clear, structured final summary in the user's language covering:\n"+
-			"1. Key findings and confirmed facts/root causes (with concrete evidence).\n"+
+			"1. Supported findings and their evidence.\n"+
 			"2. Actions already taken or verified.\n"+
 			"3. Remaining open questions or recommended next steps.\n"+
 			"Do NOT call any tools or emit any tool-call/DSML markup.\n\n"+

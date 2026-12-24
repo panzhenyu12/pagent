@@ -164,9 +164,13 @@ func FormatPromptSection(skills []Skill) string {
 	}
 	var b strings.Builder
 	b.WriteString("\n\n## Available Skills (Progressive Disclosure)\n")
-	b.WriteString("When the user's request matches a skill below, call read_skill(name) (or read_file on its workspace path) first and follow its instructions:\n")
+	b.WriteString("Use read_skill(name) or read_file on a workspace path when relevant. Check applicability against current evidence.\n")
 	for _, s := range skills {
-		fmt.Fprintf(&b, "- %s (%s): %s\n", s.Name, s.RelPath, s.Description)
+		if filepath.IsAbs(s.RelPath) {
+			fmt.Fprintf(&b, "- %s: %s\n", s.Name, s.Description)
+		} else {
+			fmt.Fprintf(&b, "- %s (%s): %s\n", s.Name, s.RelPath, s.Description)
+		}
 	}
 	return b.String()
 }

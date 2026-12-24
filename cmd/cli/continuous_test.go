@@ -24,7 +24,7 @@ type patchProvider struct {
 }
 
 func (p *patchProvider) Complete(ctx context.Context, r provider.TurnRequest) (provider.TurnResponse, error) {
-	if !strings.Contains(r.Messages[len(r.Messages)-1].Content, "<learn_meta>") {
+	if !strings.Contains(r.Messages[len(r.Messages)-1].Content, "[Learn]") {
 		return p.learningProvider.Complete(ctx, r)
 	}
 	p.reviews = append(p.reviews, r)

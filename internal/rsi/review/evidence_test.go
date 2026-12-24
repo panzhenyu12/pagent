@@ -1,4 +1,4 @@
-package agent
+package review
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
@@ -92,7 +93,7 @@ func TestDemandOnlyCurrentTurn(t *testing.T) {
 		return provider.TurnResponse{Text: text, StopReason: provider.StopEndTurn}
 	}
 	p := newMockProvider("mock", "offline", answer("tests passed"), answer("not verified"), answer("plain"), answer("guess"), answer("unclear"))
-	s, err := NewSession(SessionConfig{Provider: p, ReviewOnDemand: true})
+	s, err := (Options{ReviewOnDemand: true}).NewSession(agent.SessionConfig{Provider: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestDemandOnlyCurrentTurn(t *testing.T) {
 			t.Fatal(res, err)
 		}
 	}
-	if len(p.requests) != 5 || p.requests[1].Messages[2].Content != ReviewPrompt(EvidenceRule) {
+	if len(p.requests) != 5 || p.requests[1].Messages[2].Content != agent.ReviewPrompt(EvidenceRule) {
 		t.Fatal("review missing or repeated")
 	}
 }

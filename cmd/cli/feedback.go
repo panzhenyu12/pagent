@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -77,7 +78,7 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 	}
 	prior := l.recent
 	l.recent = map[string]skill.Use{}
-	l.feedbackReason, l.focus, l.target = "", "", ""
+	l.feedbackReason, l.focus = "", ""
 	if turn == nil {
 		return ""
 	}
@@ -90,9 +91,8 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 	repeat := repeatedGuidance.MatchString(prompt)
 	if repeat || correctionCue.MatchString(prompt) {
 		if u, ok := priorUse(prompt, prior); ok {
-			l.focus = fmt.Sprintf("Recheck %s against the latest user correction. Preserve unrelated steps. Correct only if new evidence disproves an existing step, otherwise skip.", u.Name)
-			l.target = u.Name
-			l.feedbackReason = "user correction"
+			l.focus = fmt.Sprintf("Consider whether the user corrected %s or introduced a new requirement. Preserve unrelated steps. Correct only if new evidence disproves an existing step, otherwise skip.", u.Name)
+			l.feedbackReason = "possible user correction"
 			if repeat {
 				l.feedbackReason = "possible repeated guidance"
 				uses = append(uses, skill.Use{Name: u.Name, Version: u.Version, Reminder: true})
@@ -116,13 +116,12 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 			state += " · cited action"
 		}
 		if u.Check != "" {
-			state += " · check " + u.Check
+			state += " · command " + u.Check
 		}
 		if l.focus == "" || u.Check == "failed" && l.feedbackReason == "" {
-			l.focus = fmt.Sprintf("Review the use of %s (%s). A citation or a passing check alone does not establish usefulness.", u.Name, state)
+			l.focus = fmt.Sprintf("Review the use of %s (%s). A citation or a zero exit status alone does not establish usefulness.", u.Name, state)
 			if u.Check == "failed" {
-				l.target = u.Name
-				l.feedbackReason = "cited check failed"
+				l.feedbackReason = "cited command failed"
 			}
 		}
 		lines = append(lines, u.Name+" · "+state)
@@ -145,11 +144,10 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 	var paths []learn.MethodPath
 	if len(lines) > 0 && !turn.StoppedByGuard && !turn.Truncated {
 		paths = learn.TracePaths(recent)
-		if len(paths) > 0 && l.feedbackReason == "" {
+		if len(paths) > 0 && l.feedbackReason == "" && l.mode() == learn.Context {
 			if name := l.feedback.Methods().Recheck(paths); name != "" {
-				l.target = name
 				l.feedbackReason = "method recheck"
-				l.focus = "Recheck the flagged method against this turn's observations. If new evidence supports it, record its effect. Correct a disproved step, narrow its scope for mixed evidence, or skip."
+				l.focus = "Prior counterexample in " + name + ". Assess relevance to this task independently."
 			}
 		}
 	}
@@ -208,7 +206,7 @@ func (l *learningController) rate(ctx context.Context, fields []string) (func() 
 		if verdict == "helpful" {
 			kind = curation.Helpful
 		}
-		if err := curation.Append(l.reviewRoot, l.workspace, l.sess.ID(), ref, kind, name, use.Version, verdict, strings.Join(fields[3:], " ")); err != nil {
+		if err := curation.Append(cmp.Or(l.curationRoot, l.reviewRoot), l.workspace, l.sess.ID(), ref, kind, name, use.Version, verdict, strings.Join(fields[3:], " ")); err != nil {
 			msg += " · curation warning: " + err.Error()
 		}
 	}
@@ -289,7 +287,7 @@ func (l *learningController) tagApplied(p *learn.Proposal, result *learn.ApplyRe
 		if ref.StepLimited {
 			continue
 		}
-		if err := curation.Append(l.reviewRoot, l.workspace, l.sess.ID(), ref, curation.Positive, p.SkillName, result.Revision, "", ""); err != nil {
+		if err := curation.Append(cmp.Or(l.curationRoot, l.reviewRoot), l.workspace, l.sess.ID(), ref, curation.Positive, p.SkillName, result.Revision, "", ""); err != nil {
 			warnings = append(warnings, err)
 		}
 	}

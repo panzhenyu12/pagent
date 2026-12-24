@@ -10,6 +10,7 @@ import (
 
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
@@ -56,7 +57,7 @@ func CheckFinal(ctx context.Context, name string, trainingOnly bool) (*FinalRepo
 	return report, nil
 }
 
-func (a *finalArm) record(ctx context.Context, t TaskSpec, draft, row TrialResult, check agent.OutcomeCheck, stage int) (bool, error) {
+func (a *finalArm) record(ctx context.Context, t TaskSpec, draft, row TrialResult, check review.OutcomeCheck, stage int) (bool, error) {
 	passed := row.Grade.Passed
 	if check.Changed {
 		if t.Grader.Kind != "regex" || needsWorkspace(t.Grader) {
@@ -141,8 +142,8 @@ func finalMessages(row TrialResult) ([]provider.Message, bool, error) {
 }
 
 func (s *finalStage) add(ctx context.Context, t TaskSpec, x, y TrialResult, limit, stage int) error {
-	original := agent.OutcomeCheck{Answer: x.Answer}
-	located := agent.OutcomeCheck{Answer: y.Answer}
+	original := review.OutcomeCheck{Answer: x.Answer}
+	located := review.OutcomeCheck{Answer: y.Answer}
 	early := original
 	if x.TracePath != y.TracePath && limit-x.Steps <= 2 {
 		messages, ok, err := finalMessages(x)
@@ -150,7 +151,7 @@ func (s *finalStage) add(ctx context.Context, t TaskSpec, x, y TrialResult, limi
 			return err
 		}
 		if ok {
-			early = agent.CheckBeforeReview(ctx, t.Prompt, x.Answer, messages, limit-x.Steps)
+			early = review.CheckBeforeReview(ctx, t.Prompt, x.Answer, messages, limit-x.Steps)
 		}
 	}
 	after, filled := located, located
@@ -159,14 +160,14 @@ func (s *finalStage) add(ctx context.Context, t TaskSpec, x, y TrialResult, limi
 		return err
 	}
 	if ok {
-		after = agent.VerifyOutcomes(ctx, t.Prompt, y.Answer, messages, nil)
+		after = review.VerifyOutcomes(ctx, t.Prompt, y.Answer, messages, nil)
 		filled = after
 		if !after.Verified && !t.ToolFree {
 			reg, e := finalRegistry(t, y)
 			if e != nil {
 				return e
 			}
-			filled = agent.VerifyOutcomes(ctx, t.Prompt, y.Answer, messages, reg)
+			filled = review.VerifyOutcomes(ctx, t.Prompt, y.Answer, messages, reg)
 		}
 	}
 	if err = ctx.Err(); err != nil {
@@ -181,7 +182,7 @@ func (s *finalStage) add(ctx context.Context, t TaskSpec, x, y TrialResult, limi
 	for _, arm := range []struct {
 		a     *finalArm
 		row   TrialResult
-		check agent.OutcomeCheck
+		check review.OutcomeCheck
 	}{
 		{&s.Draft, x, original}, {&s.Located, y, located}, {&s.After, y, after}, {&s.Filled, y, filled}, {&s.Reserved, last, selected},
 	} {

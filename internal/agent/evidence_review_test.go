@@ -53,7 +53,7 @@ func TestEvidenceReviewPreservesScopeAndReplacesDraft(t *testing.T) {
 	}
 	snap := sess.LearningSnapshot()
 	h := snap.Request.Messages
-	if len(h) != 7 || snap.LastTurn != 1 || !snap.Synthetic[0] || !snap.Synthetic[5] || snap.Synthetic[1] || h[4].Content != "one item" || !strings.HasPrefix(h[5].Content, h[0].Content) || !strings.Contains(h[5].Content, "#1 2024-02-01T00:00:00Z") || h[6].Content != res.Answer {
+	if len(h) != 7 || snap.LastTurn != 1 || !snap.Synthetic[0] || !snap.Synthetic[5] || snap.Synthetic[1] || h[4].Content != "one item" || !strings.HasPrefix(h[5].Content, h[0].Content) || !strings.Contains(h[5].Content, checkDraft) || h[6].Content != res.Answer {
 		t.Fatal("lost original observations or revision boundary")
 	}
 	events := loadAllEvents(t, path)
@@ -101,15 +101,15 @@ func TestEvidenceReviewBoundaries(t *testing.T) {
 	}
 }
 
-func TestReviewHints(t *testing.T) {
+func TestReviewScope(t *testing.T) {
 	start := time.Date(2025, 1, 2, 1, 0, 0, 0, time.FixedZone("east", 8*3600))
 	if !strings.Contains(taskAnchor(start), "2025-01-01T17:00:00Z") {
 		t.Fatal("UTC reference lost")
 	}
-	m := provider.NewAssistantMessage(observed())
-	hints := reviewHints([]provider.Message{provider.NewUserMessage("check"), m, m}, "tests passed")
-	if strings.Count(hints, "2024-02-01") != 1 || strings.Contains(hints, "blue") || !strings.Contains(hints, "unverified_claim") {
-		t.Fatal(hints)
+	for _, term := range []string{"join key", "subtotal", "timestamp", "group", "deduplicate"} {
+		if strings.Contains(checkDraft, term) {
+			t.Fatal("task-specific instruction", term)
+		}
 	}
 }
 

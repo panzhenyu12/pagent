@@ -16,6 +16,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 )
 
 // An intervention is a continuation of a shared draft. Selection compares
@@ -158,7 +159,7 @@ func checkLocatedRules(r []reviewRule) error {
 		return err
 	}
 	if len(r) != 3 || r[1].OnDemand || !r[2].OnDemand || !r[2].CheckPages ||
-		strings.Contains(r[1].Rule, agent.OutcomeEvidence) || r[2].Rule != r[1].Rule+" "+agent.OutcomeEvidence {
+		strings.Contains(r[1].Rule, review.OutcomeEvidence) || r[2].Rule != r[1].Rule+" "+review.OutcomeEvidence {
 		return fmt.Errorf("expected the original generic, prior and located review rules")
 	}
 	return nil

@@ -16,6 +16,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/harness/hooks"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
@@ -353,10 +354,9 @@ func runSingleTrial(parentCtx context.Context, cfg RunConfig, j trialJob) TrialR
 	if v := cfg.Harness.Config.ToolTimeoutSecs; v != nil {
 		timeout = time.Duration(*v) * time.Second
 	}
-	sess, err := agent.NewSession(agent.SessionConfig{
+	sess, err := (review.Options{ReviewOnDemand: onDemand, ConflictGate: conflictGate}).NewSession(agent.SessionConfig{
 		SelfReviewPrompt: reviewPrompt,
-		ReviewOnDemand:   onDemand,
-		ConflictGate:     conflictGate,
+
 		MaxContinuations: continuations, ToolTimeout: timeout,
 		ID:                 trialName,
 		SystemPrompt:       sys,

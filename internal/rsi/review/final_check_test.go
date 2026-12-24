@@ -1,4 +1,4 @@
-package agent
+package review
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
@@ -151,9 +152,9 @@ func TestFinalCheckLiveLoop(t *testing.T) {
 			provider.TurnResponse{StopReason: provider.StopToolUse, ToolCalls: []provider.ToolCall{call}},
 			provider.TurnResponse{StopReason: provider.StopEndTurn, Text: "5"},
 			provider.TurnResponse{StopReason: provider.StopEndTurn, Text: "6"})
-		s, err := NewSession(SessionConfig{Provider: p, Registry: reg, ApprovalMode: ModeReadOnly, ReviewOnDemand: true,
-			SelfReviewPrompt: ReviewPrompt(OutcomeEvidence), ConflictGate: "outcome-pages", VerifyOutcomes: tc.enabled,
-			GuardConfig: LoopGuardConfig{MaxSteps: tc.limit}})
+		s, err := (Options{ReviewOnDemand: true, ConflictGate: "outcome-pages", VerifyOutcomes: tc.enabled}).NewSession(agent.SessionConfig{Provider: p, Registry: reg, ApprovalMode: agent.ModeReadOnly,
+			SelfReviewPrompt: agent.ReviewPrompt(OutcomeEvidence),
+			GuardConfig:      agent.LoopGuardConfig{MaxSteps: tc.limit}})
 		if err != nil {
 			t.Fatal(err)
 		}

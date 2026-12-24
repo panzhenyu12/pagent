@@ -11,6 +11,7 @@ import (
 
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/provider"
+	"github.com/panzhenyu12/pagent/internal/rsi/review"
 )
 
 // No free-form strings from a prompt, tool, model output, grader or trace
@@ -167,7 +168,7 @@ func auditBatch(ctx context.Context, dir, commit, fp string, tasks []TaskSpec, k
 					d.RetryStats = stats.RetryStats
 				}
 				if d.Truncations > 0 {
-					d.UnreadRange = slices.Contains(agent.ReviewReasons(t.Prompt, r.Answer, messages), "unread_range")
+					d.UnreadRange = slices.Contains(review.ReviewReasons(t.Prompt, r.Answer, messages), "unread_range")
 				}
 			}
 			if d.Passed && failure > 0 {

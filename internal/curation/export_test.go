@@ -113,7 +113,7 @@ func TestCleanChatML(t *testing.T) {
 	cont.OriginSubtype = agent.SubtypeContinuation
 	a := action(tool("example", "read_case", `{}`), tool("read", "read_skill", `{}`), tool("a", "exec", `{"skill_use":"demo|citation","n":9007199254740993}`), tool("b", "read_file", `{}`))
 	a.Message.ProviderMeta = &provider.ProviderMeta{ReasoningContent: "prepare", Model: "fixture", ResponseID: "hidden"}
-	rr := results(result("example", "private case content", false), result("b", "second", false), result("read", "scaffolding", false), result("a", "first", false))
+	rr := results(result("example", "private case content", false), result("b", "second", false), result("read", "scaffolding", false), result("a", "exit_code: 0\nfirst", false))
 	es := []event{user("request"), inject, a, rr, answer("ans"), cont, answer("wer"), end(1)}
 	raw, s := run(t, o, es...)
 	if s.Exported != 1 || s.AvgMessages != 5 || s.AvgChars <= 0 {
@@ -179,7 +179,7 @@ func TestStepPairs(t *testing.T) {
 	} {
 		bad := results(result("bad", tc.body, true))
 		bad.ToolResults = []agent.TraceToolResult{{CallID: "bad", Outcome: tc.outcome, Reason: "private correction"}}
-		good := results(result("good", "success", false))
+		good := results(result("good", "exit_code: 0\nsuccess", false))
 		good.ToolResults = []agent.TraceToolResult{{CallID: "good", Outcome: agent.ToolResultExecuted}}
 		es := []event{user("task"), action(tool("bad", "exec", `{"command":"before"}`)), bad, action(tool("good", "exec", `{"command":"after"}`)), good, answer("ok"), end(1)}
 		o := Options{Format: "dpo", Strip: true}
@@ -238,5 +238,18 @@ func TestEvidenceReviewExportsOnlyFinalAnswer(t *testing.T) {
 	raw, s := run(t, Options{Format: "sft", Strip: true}, anchor, user("question"), answer("draft"), review, answer("corrected"), end(1))
 	if s.Exported != 1 || s.AvgMessages != 2 || !strings.Contains(raw, "corrected") || strings.Contains(raw, "draft") || strings.Contains(raw, "audit") || strings.Contains(raw, "scope") {
 		t.Fatal(s, raw)
+	}
+}
+
+func TestDPONonzeroExitCannotBeARecovery(t *testing.T) {
+	bad := results(result("bad", "denied", true))
+	bad.ToolResults = []agent.TraceToolResult{{CallID: "bad", Outcome: agent.ToolResultDeniedUser}}
+	for _, code := range []string{"1", "0"} {
+		good := results(result("good", "[output truncated: large]\n--- HEAD PREVIEW ---\nexit_code: "+code+"\nreport", false))
+		good.ToolResults = []agent.TraceToolResult{{CallID: "good", Outcome: agent.ToolResultExecuted}}
+		_, s := run(t, Options{Format: "dpo", Strip: true}, user("task"), action(tool("bad", "exec", `{"command":"before"}`)), bad, action(tool("good", "exec", `{"command":"after"}`)), good, answer("ok"), end(1))
+		if (s.Exported == 1) != (code == "0") {
+			t.Fatal(code, s)
+		}
 	}
 }
