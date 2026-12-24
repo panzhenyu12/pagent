@@ -49,6 +49,7 @@ type ReviewOptions struct {
 	Target         string // restrict a feedback review to the observed skill
 	Focus          string // runtime observations, never accepted as evidence
 	Automatic      bool
+	routing        bool // task review is complete, choose destinations
 	legacyAppend   bool
 	Recheck        *Proposal // a saved blocked patch, never model-supplied
 	OnPartial      func(*Proposal, provider.NormalizedUsage) error

@@ -85,6 +85,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M4e 通用化与架构精简](docs/M4e.md) 将具体操作留在 Skill 和 Case 中。模型决定怎样解决问题和何时修正经验，程序核对执行状态、引文和版本。个人库默认按 `-root` 隔离。升级后用 `pagent -learn-scope global` 访问原共享库及旧待审记录。用 `-skills` 额外加载选定的共享目录。
 
+[M4f 任务复盘](docs/M4f.md) 先还原用户目标、成功标准和解决方法，再决定经验归属。一轮可同时新建和修订多份 Skill，分别核验、确认，并独立查漏。复盘和查漏会增加模型调用。可用 `learning.task_review: false` 切回单提案流程。
+
 排障完成后输入 `/learn`，也可以用 `/learn 重点记下如何排除重复投递` 指明方向。默认复用当前会话前缀，`/learn --independent` 保留独立整理模式。两种方式都沿用会话的模型和思考配置。
 
 交互终端默认会在多步调查、工具报错后恢复或压缩前有证据时自动发起复盘，会产生额外模型费用。提案就绪后会直接展示预览，确认后才写入个人 Skill。TUI 中按 `Y` 确认、`N` 或 `Esc` 暂缓、`Ctrl+L` 重新打开，也可用 `/learn --review` 查看。暂缓确认后，后续符合条件的回合仍会自动复盘。同一会话内对同一 Skill 的兼容修订会在本地合并、去重，冲突项单独保留。不同 Skill 分别确认。学习输出默认上限为 32,768 Token，截断后立即重试一次。用 `/learn --status` 查状态，`/learn --retry` 从原上下文恢复失败任务，`/learn --dismiss` 取消或丢弃。用 `pagent -auto-learn=false` 只保留手动学习。详见 [M3g 会话学习](docs/M3g.md)。

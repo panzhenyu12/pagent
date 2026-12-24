@@ -157,42 +157,79 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 			queue, _ := learn.Combine(prior, marker)
 			return l.saveWithWaiting(file, queue)
 		}
-		prop, usage, runErr := learn.DistillWithOptions(ctx, snap.Provider, req, existing, record.Guidance, record.Mode, options)
+		var proposals []*learn.Proposal
+		var usage provider.NormalizedUsage
+		var runErr error
+		if l.cfg.TaskReview != nil && *l.cfg.TaskReview {
+			proposals, usage, runErr = learn.DistillBatch(ctx, snap.Provider, req, existing, record.Guidance, record.Mode, options)
+		} else {
+			var single *learn.Proposal
+			single, usage, runErr = learn.DistillWithOptions(ctx, snap.Provider, req, existing, record.Guidance, record.Mode, options)
+			if single != nil {
+				proposals = []*learn.Proposal{single}
+			}
+		}
 		snap.RecordUsage(usage)
 		if runErr == nil {
 			runErr = ctx.Err()
 		}
 		record.Usage = record.Usage.Add(usage)
-		switch {
-		case runErr != nil && partial != nil:
-			record.State, record.Candidate = "pending", partial
-		case runErr != nil && recheck != nil:
-			record.State, record.Candidate = "conflict", recheck
-		case errors.Is(runErr, learn.ErrTruncated):
-			record.State = "truncated"
-		case errors.Is(runErr, context.Canceled):
-			record.State = "canceled"
-		case runErr != nil:
-			record.State = "failed"
-		case prop.Action == "skip":
-			record.State = "skipped"
-		default:
-			record.State, record.Candidate = "pending", prop
-			if prop.Blocked != "" {
-				record.State = "conflict"
+		queue, detail := prior, ""
+		if runErr != nil {
+			failed := record
+			switch {
+			case partial != nil && len(proposals) == 0:
+				failed.State, failed.Candidate, failed.Guidance, failed.Focus = "pending", partial, "", ""
+			case recheck != nil:
+				failed.State, failed.Candidate = "conflict", recheck
+			case errors.Is(runErr, learn.ErrTruncated):
+				failed.State = "truncated"
+			case errors.Is(runErr, context.Canceled):
+				failed.State = "canceled"
+			default:
+				failed.State = "failed"
+			}
+			if len(proposals) > 0 {
+				failed.Usage = provider.NormalizedUsage{}
+			}
+			queue, detail = learn.Combine(queue, failed)
+		}
+		// Combine prepends unrelated work. Preserve the model's order while
+		// keeping each target independently approvable. Bill the branch once.
+		var prop *learn.Proposal
+		for i := len(proposals) - 1; i >= 0; i-- {
+			item := record
+			if i > 0 {
+				item.Usage = provider.NormalizedUsage{}
+			}
+			prop = proposals[i]
+			switch {
+			case prop.Action == "skip":
+				item.State, item.Guidance, item.Focus = "skipped", "", ""
+			case prop.Blocked != "":
+				item.State, item.Candidate = "conflict", prop
+			default:
+				item.State, item.Candidate, item.Guidance, item.Focus = "pending", prop, "", ""
+			}
+			queue, detail = learn.Combine(queue, item)
+		}
+		if prop != nil && prop.Action != "skip" && queue != nil && queue.State == "pending" {
+			prop = queue.Candidate
+			if runErr != nil && ctx.Err() == nil {
+				detail = fmt.Sprintf("partial review · %v · /learn --status for remaining work", runErr)
+				runErr = nil
 			}
 		}
-		if record.State == "pending" || record.State == "skipped" {
-			record.Guidance, record.Focus = "", ""
-		}
-		queue, detail := learn.Combine(prior, record)
 		var summary string
 		l.reviewMu.Lock()
 		if l.epoch == epoch {
 			if e := l.saveWithWaiting(file, queue); e != nil {
 				queue = nil
 				runErr = errors.Join(runErr, fmt.Errorf("learning checkpoint: %w", e))
-			} else if runErr == nil && len(effects) > 0 {
+			} else if file == nil && !record.Automatic {
+				l.memory = queue
+			}
+			if runErr == nil && len(effects) > 0 {
 				digest := record.Turn.Digest
 				if digest == "" {
 					digest = record.Digest
@@ -205,10 +242,13 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 			}
 		}
 		l.reviewMu.Unlock()
-		if runErr != nil && record.Candidate != nil && file != nil {
+		if runErr != nil && queue != nil && queue.Candidate != nil && file != nil {
 			runErr = fmt.Errorf("%w · /learn --status or /learn --review", runErr)
 		} else if runErr != nil && file != nil {
 			runErr = fmt.Errorf("%w · /learn --status or /learn --retry", runErr)
+		}
+		if !record.Automatic && queue != nil && len(queue.More) > 0 {
+			summary = strings.TrimSpace(fmt.Sprintf("%s %s · %d review items · /learn --status", summary, detail, 1+len(queue.More)))
 		}
 		return learnResult{effectSummary: summary, queue: queue, detail: detail, prop: prop, usage: usage, mode: record.Mode, err: runErr, retryLimit: record.RetryLimit}
 	}

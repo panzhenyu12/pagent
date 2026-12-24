@@ -118,7 +118,9 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 		if u.Check != "" {
 			state += " · command " + u.Check
 		}
-		if l.focus == "" || u.Check == "failed" && l.feedbackReason == "" {
+		// Task-first review attributes prior Skill use in the effects section.
+		// Reading a Skill alone should not nominate it as the destination.
+		if (l.focus == "" && (l.cfg.TaskReview == nil || !*l.cfg.TaskReview)) || u.Check == "failed" && l.feedbackReason == "" {
 			l.focus = fmt.Sprintf("Review the use of %s (%s). A citation or a zero exit status alone does not establish usefulness.", u.Name, state)
 			if u.Check == "failed" {
 				l.feedbackReason = "cited command failed"

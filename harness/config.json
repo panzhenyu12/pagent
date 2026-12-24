@@ -25,6 +25,7 @@
     "mode": "context",
     "auto": true,
     "feedback": true,
+    "task_review": true,
     "review_changes": true,
     "min_tools": 6,
     "max_cases": 5,
