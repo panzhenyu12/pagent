@@ -802,7 +802,7 @@ func confirmLearning(scanner *bufio.Scanner, learner *learningController, skillC
 	if err := learner.tagApplied(prop, res); err != nil {
 		ui.PrintInfo("Skill saved · curation warning: " + err.Error())
 	}
-	if err := learner.advanceReview(); err != nil {
+	if err := learner.afterApproval(prop); err != nil {
 		ui.PrintError(err)
 	}
 	if refreshed, rerr := discoverAllSkills(rootDir, skillsFlag, learnSkillsDir); rerr == nil {

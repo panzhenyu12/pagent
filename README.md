@@ -89,6 +89,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M4g 统一个人经验库](docs/M4g.md) 默认同时加载当前工作区的私有经验和经用户确认的共享经验。用 `pagent skills list` 看范围和版本。用 `pagent skills share NAME` 预览，`pagent skills -apply share NAME` 共享整份 Skill、历史和案例。用 `unshare` 收回到当前工作区。用 `pagent skills -apply import NAME` 从旧库只导入最新快照，原件保留。`pagent -learn-scope global` 仍可访问旧库及原待审记录。
 
+[M4h 项目 Skill 来源与合并](docs/M4h.md) 将项目包、个人经验和衍生经验纳入同一目录。用 `pagent skills list` 或 `/skills` 查看来源，`pagent skills updates` 检查已安装项目原件的变更。`/learn --sync NAME` 会比较旧上游、个人版和新上游，由模型提出合并方案。确认后保留个人案例和版本历史，项目原件不变。
+
 排障完成后输入 `/learn`，也可以用 `/learn 重点记下如何排除重复投递` 指明方向。默认复用当前会话前缀，`/learn --independent` 保留独立整理模式。两种方式都沿用会话的模型和思考配置。
 
 交互终端默认会在多步调查、工具报错后恢复或压缩前有证据时自动发起复盘，会产生额外模型费用。提案就绪后会直接展示预览，确认后才写入个人 Skill。TUI 中按 `Y` 确认、`N` 或 `Esc` 暂缓、`Ctrl+L` 重新打开，也可用 `/learn --review` 查看。暂缓确认后，后续符合条件的回合仍会自动复盘。同一会话内对同一 Skill 的兼容修订会在本地合并、去重，冲突项单独保留。不同 Skill 分别确认。学习输出默认上限为 32,768 Token，截断后立即重试一次。用 `/learn --status` 查状态，`/learn --retry` 从原上下文恢复失败任务，`/learn --dismiss` 取消或丢弃。用 `pagent -auto-learn=false` 只保留手动学习。详见 [M3g 会话学习](docs/M3g.md)。

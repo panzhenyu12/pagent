@@ -28,7 +28,7 @@ pagent skills import old-guide
 pagent skills -apply import old-guide
 ```
 
-- `list` 按名称列出当前可见的个人 Skill、范围、版本和使用条件。`local` 表示未纳入版本记录的当前内容。项目包仍可在交互界面的 `/skills` 查看。
+- `list` 按名称列出当前可见的 Skill、范围、版本、来源和使用条件。`local` 表示未纳入版本记录的当前内容。[M4h](M4h.md) 已将项目包一并纳入目录。用 `-skills=` 仅列个人库。
 - `share` 把所选私有 Skill 移到本机共享目录。整个目录、历史版本和案例都会一起共享。确认前用 `/learn --history NAME [VERSION]` 检查旧内容是否适合跨项目使用。
 - `unshare` 把共享 Skill 收回到指定工作区，以后其他工作区无法通过目录再读取它。遇到同名目标时不覆盖。
 - `import` 从旧库按名复制当前正文和案例，作为私有 v1。旧库、历史和待审稿保持原状。已经存在同一快照或完整继承了旧历史的新版时直接跳过。遇到其他同名内容时停止并提示冲突。保留 `-learn-scope global` 显式进入原库，旧库独立维护。

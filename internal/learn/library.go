@@ -55,27 +55,6 @@ func lockLibrary(root string, exclusive bool) (*os.File, error) {
 	return lockDirectory(base, exclusive)
 }
 
-// LibraryVersion is for the offline inventory only. Startup still loads
-// metadata without reading every revision journal.
-func LibraryVersion(s skill.Skill) (string, error) {
-	j, err := readJournal(filepath.Join(filepath.Dir(s.AbsPath), historyFile), s.Name)
-	if err != nil {
-		return "", err
-	}
-	if len(j.Versions) == 0 {
-		return "local", nil
-	}
-	md, err := readLocal(s.AbsPath)
-	if err != nil {
-		return "", err
-	}
-	v := j.Versions[len(j.Versions)-1]
-	if v.Content.Markdown != md {
-		return "local", nil
-	}
-	return fmt.Sprintf("v%d", v.Number), nil
-}
-
 // ManageLibrary runs offline. Only the user can change visibility. A move
 // keeps the journal and all cases together. Legacy import copies only the
 // active snapshot and preserves the old library as a separate backup.
@@ -140,7 +119,7 @@ func ManageLibrary(root, cases, action, name string, apply bool) (string, error)
 	}
 	description := "current snapshot and cases only · private to this workspace"
 	if action != "import" {
-		description = fmt.Sprintf("entire history (%d versions) and cases · ", len(src.journal.Versions))
+		description = fmt.Sprintf("entire history (%d versions), upstream snapshots and cases · ", len(src.journal.Versions))
 		if action == "share" {
 			description += "visible to all workspaces"
 		} else {
@@ -172,6 +151,9 @@ func publishLibrarySkill(src *store, name, action, to, caseFile string) error {
 		defer os.RemoveAll(dir)
 		next := store{history: filepath.Join(dir, historyFile), journal: journal{Name: name}}
 		next.journal.add("import", "local", 0, nil, src.current)
+		if parent := src.journal.baseAt(len(src.journal.Versions)); parent != nil {
+			next.journal.recordBase(*parent)
+		}
 		if err = next.writeHistory(); err != nil {
 			return err
 		}

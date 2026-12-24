@@ -1175,7 +1175,7 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 	if err := m.cfg.learner.tagApplied(prop, res); err != nil {
 		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Skill saved · curation warning", text: err.Error()})
 	}
-	if err := m.cfg.learner.advanceReview(); err != nil {
+	if err := m.cfg.learner.afterApproval(prop); err != nil {
 		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Checkpoint cleanup", text: err.Error()})
 	}
 	if refreshed, rerr := discoverAllSkills(m.cfg.rootDir, m.cfg.skillsFlag, m.cfg.learnSkillsDir); rerr == nil {
@@ -1333,7 +1333,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 			var lines []string
 			lines = append(lines, "Discovered Skills (Progressive Disclosure):")
 			for _, s := range m.cfg.skills {
-				lines = append(lines, fmt.Sprintf("  • %-12s (%s): %s", s.Name, s.Location(), s.Description))
+				lines = append(lines, fmt.Sprintf("  • %-12s (%s): %s", s.Name, skillLabel(s), s.Description))
 			}
 			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: strings.Join(lines, "\n")})
 		}

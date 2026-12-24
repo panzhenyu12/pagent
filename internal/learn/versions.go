@@ -36,9 +36,10 @@ type revision struct {
 }
 
 type journal struct {
-	Name     string     `json:"name"`
-	Versions []revision `json:"versions"`
-	Checksum string     `json:"checksum"`
+	Name     string        `json:"name"`
+	Versions []revision    `json:"versions"`
+	Checksum string        `json:"checksum"`
+	Bases    []projectBase `json:"project_bases,omitempty"`
 }
 
 func (j journal) digest() string {
@@ -56,6 +57,7 @@ type store struct {
 	lock                   *os.File
 	journal                journal
 	current                snapshot
+	incoming               *projectBase
 }
 
 func readLocal(path string) (string, error) {
@@ -201,6 +203,7 @@ type restorePlan struct {
 	before, after snapshot
 	checksum      string
 	from          int
+	upstream      *upstreamUpdate
 }
 
 // PlanRestore is read-only. Version zero denotes disabling the personal
@@ -243,7 +246,7 @@ func PlanRestore(root, cases, name string, version int) (*Proposal, error) {
 	} else if s.current.Markdown == "" {
 		return nil, fmt.Errorf("no active personal skill %q", name)
 	}
-	if reflect.DeepEqual(plan.after, plan.before) {
+	if reflect.DeepEqual(plan.after, plan.before) && (version == 0 || s.journal.baseAt(version) == s.journal.baseAt(len(v))) {
 		return nil, fmt.Errorf("v%d already active", version)
 	}
 	annotateMergeDiff(p, stripFrontmatter(plan.before.Markdown))
@@ -275,6 +278,11 @@ func History(root, cases, name string, version int) (string, error) {
 		fmt.Fprintf(&b, "\nv%d · %s · %s · %s", r.Number, r.At.Format(time.RFC3339), r.Action, r.Source)
 		if r.From > 0 {
 			fmt.Fprintf(&b, " ← v%d", r.From)
+		} else if r.Number > 1 {
+			fmt.Fprintf(&b, " ← v%d", r.Number-1)
+		}
+		if base := s.journal.baseAt(i + 1); base != nil {
+			fmt.Fprintf(&b, " · project %s@%s", base.Source, base.revision())
 		}
 		if i == len(v)-1 && !s.external() {
 			b.WriteString(" · current")
@@ -292,7 +300,14 @@ func History(root, cases, name string, version int) (string, error) {
 func nextSnapshot(s *store, p *Proposal) (snapshot, error) {
 	if p.restore != nil {
 		if !reflect.DeepEqual(s.current, p.restore.before) || s.journal.Checksum != p.restore.checksum {
-			return snapshot{}, fmt.Errorf("skill or history changed; review the rollback again")
+			return snapshot{}, fmt.Errorf("skill or history changed; review the proposal again")
+		}
+		if u := p.restore.upstream; u != nil {
+			current, err := readLocal(u.path)
+			if err != nil || current != u.base.Markdown {
+				return snapshot{}, fmt.Errorf("project changed during review; run /learn --sync again")
+			}
+			s.incoming = &u.base
 		}
 		return p.restore.after, nil
 	}
@@ -307,6 +322,10 @@ func nextSnapshot(s *store, p *Proposal) (snapshot, error) {
 		current, err := readLocal(p.sourcePath)
 		if err != nil || sha256.Sum256([]byte(current)) != p.sourceHash {
 			return snapshot{}, fmt.Errorf("skill changed since proposal; run /learn again")
+		}
+		if p.sourcePath != s.active && p.prepared {
+			base := newProjectBase(p.sourcePath, current)
+			s.incoming = &base
 		}
 	}
 	source, err := filepath.Abs(p.sourcePath)
@@ -393,6 +412,9 @@ func Apply(root, cases string, p *Proposal) (*ApplyResult, error) {
 		source = "manual"
 	}
 	s.journal.add(p.Action, source, from, append(p.notes, p.memory.Notes...), next)
+	if s.incoming != nil {
+		s.journal.recordBase(*s.incoming)
+	}
 	// Publish each file atomically. If a later write fails, restore the
 	// previously active pair. A crash is detected as drift on next open.
 	caseChanged := s.cases != "" && next.Case != s.current.Case

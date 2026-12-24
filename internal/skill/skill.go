@@ -19,6 +19,7 @@ type Skill struct {
 	Topic       string
 	RelPath     string // 相对于 workspace root 的路径（全局 skill 则显示 ~/.config/... 或绝对路径）
 	AbsPath     string
+	Project     *Skill // project copy hidden by a personal override, not proof of ancestry
 }
 
 // Location omits private directory names when listing managed Skills.

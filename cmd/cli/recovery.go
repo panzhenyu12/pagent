@@ -52,6 +52,14 @@ func (l *learningController) replaceQueue(q *learn.Review) error {
 	return nil
 }
 
+func (l *learningController) afterApproval(p *learn.Proposal) error {
+	// A project sync has its own preview and never occupies a learning slot.
+	if p.Action == "sync" {
+		return nil
+	}
+	return l.advanceReview()
+}
+
 func (l *learningController) advanceReview() error {
 	q, err := l.storedReview()
 	if err != nil {

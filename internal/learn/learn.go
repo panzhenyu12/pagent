@@ -235,7 +235,7 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 				continue
 			}
 			stamp := sourceStamp{skill: sha256.Sum256(raw), history: historyHash, pages: pages}
-			if !limited && (opts.MaxCases > 0 || opts.OrganizeEvery > 0 || opts.Organize) {
+			if s.Scope != "project" && !limited && (opts.MaxCases > 0 || opts.OrganizeEvery > 0 || opts.Organize) {
 				j, err := readJournal(filepath.Join(filepath.Dir(s.AbsPath), historyFile), s.Name)
 				if err != nil {
 					continue
@@ -836,14 +836,17 @@ func featureVector(s string) map[string]float64 {
 // SortedUniqueSkills merges multiple discovered skill slices, preserving earlier
 // slices on name collision and returning a deterministically sorted slice.
 func SortedUniqueSkills(groups ...[]skill.Skill) []skill.Skill {
-	seen := make(map[string]struct{})
+	seen := make(map[string]int)
 	var out []skill.Skill
 	for _, g := range groups {
 		for _, s := range g {
-			if _, dup := seen[s.Name]; dup {
+			if i, ok := seen[s.Name]; ok {
+				if s.Scope == "project" && out[i].Scope != "project" && out[i].Project == nil && out[i].AbsPath != s.AbsPath {
+					out[i].Project = &s
+				}
 				continue
 			}
-			seen[s.Name] = struct{}{}
+			seen[s.Name] = len(out)
 			out = append(out, s)
 		}
 	}

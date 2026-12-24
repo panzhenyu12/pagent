@@ -16,7 +16,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
-const learnHelp = "/learn [--context|--independent] [notes] | /learn --organize NAME | /learn --review | /learn --status | /learn --retry | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
+const learnHelp = "/learn [--context|--independent] [notes] | /learn --organize NAME | /learn --sync NAME | /learn --review | /learn --status | /learn --retry | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
 
 // The UI owns scheduling. Workers have frozen inputs and may only read the
 // waiting checkpoint metadata under reviewMu, never dispatch tools or apply skills.
@@ -95,17 +95,21 @@ func (l *learningController) job(ctx context.Context, snap agent.LearningSnapsho
 	return l.reviewJob(ctx, snap, existing, learn.Review{Turn: ref, Mode: mode, Automatic: automatic, Target: target, Focus: l.focus, Guidance: guidance}, nil)
 }
 
+func (l *learningController) learningRequest(req provider.TurnRequest) provider.TurnRequest {
+	if cap := l.cfg.MaxOutputTokens; cap != nil && (req.MaxTokens <= 0 || *cap < req.MaxTokens) {
+		req.MaxTokens = *cap
+	}
+	return req
+}
+
 func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningSnapshot, existing []skill.Skill, record learn.Review, prior *learn.Review) func() learnResult {
-	req := snap.Request
+	req := l.learningRequest(snap.Request)
 	retry := 0
 	if cap := l.cfg.RetryMaxOutputTokens; cap != nil {
 		retry = *cap
 	}
-	if req.MaxTokens > 0 {
-		retry = min(retry, req.MaxTokens)
-	}
-	if cap := l.cfg.MaxOutputTokens; cap != nil && (req.MaxTokens <= 0 || *cap < req.MaxTokens) {
-		req.MaxTokens = *cap
+	if snap.Request.MaxTokens > 0 {
+		retry = min(retry, snap.Request.MaxTokens)
 	}
 	file, err := l.reviewFile()
 	recheck := record.Candidate
@@ -295,8 +299,8 @@ func (l *learningController) command(ctx context.Context, args, root, cases stri
 				command = fields[0]
 			}
 			switch command {
-			case "--stats", "--timeline", "--history", "--feedback":
-				// Local inspection and votes leave the failed checkpoint intact.
+			case "--stats", "--timeline", "--history", "--feedback", "--sync":
+				// An independent sync or local inspection need not consume a failed checkpoint.
 			default:
 				return nil, "", errors.New(l.status(state))
 			}
@@ -324,6 +328,23 @@ func (l *learningController) command(ctx context.Context, args, root, cases stri
 				return nil, line, err
 			}
 			return l.rate(ctx, fields)
+		case "--sync":
+			if len(fields) != 2 {
+				return nil, "", fmt.Errorf("usage: /learn --sync NAME")
+			}
+			if l.cancel != nil || l.ready != nil {
+				return nil, "", fmt.Errorf("finish the pending review before syncing")
+			}
+			item, ok := l.catalog.Get(fields[1])
+			if !ok {
+				return nil, "", fmt.Errorf("unknown Skill %q", fields[1])
+			}
+			snap := l.sess.LearningSnapshot()
+			return func() learnResult {
+				prop, usage, err := learn.PlanSync(ctx, snap.Provider, l.learningRequest(snap.Request), root, cases, item)
+				snap.RecordUsage(usage)
+				return learnResult{prop: prop, usage: usage, mode: learn.Independent, err: err}
+			}, "", nil
 		case "--history", "--rollback", "--disable":
 			if len(fields) < 2 || len(fields) > 3 || fields[0] == "--rollback" && len(fields) != 3 || fields[0] == "--disable" && len(fields) != 2 {
 				return nil, "", fmt.Errorf("usage: %s", learnHelp)
