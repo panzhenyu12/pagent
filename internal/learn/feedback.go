@@ -26,7 +26,16 @@ type TurnCost struct {
 	Steps, Calls, Tokens, CacheRead, Timeouts int
 }
 
+type PathCounts struct {
+	Matched, InAnswer, Followup int
+}
+
+func (p PathCounts) String() string {
+	return fmt.Sprintf("method matches %d · result overlaps %d · later user clues %d", p.Matched, p.InAnswer, p.Followup)
+}
+
 type Day struct {
+	Paths PathCounts  `json:"paths,omitzero"`
 	Trace TraceCounts `json:"trace,omitzero"`
 	TurnCost
 	Turns, Suggested, Read, Adopted, Passed, Failed, Reminders int
@@ -35,6 +44,9 @@ type Day struct {
 }
 
 type Counts struct {
+	Paths   PathCounts              `json:"paths,omitzero"`
+	Methods map[string]MethodCounts `json:"methods,omitempty"`
+
 	Trace      TraceCounts    `json:"trace,omitzero"`
 	Assessed   []string       `json:"assessed,omitempty"`
 	LastEffect *Effect        `json:"last_effect,omitempty"`
@@ -101,11 +113,25 @@ func (f *Feedback) update(change func(counters)) error {
 
 func key(u skill.Use) string { return u.Name + "@" + u.Version }
 func (f *Feedback) Record(uses []skill.Use, cost TurnCost) error {
+	return f.Observe(uses, cost, nil, skill.Use{})
+}
+
+func (f *Feedback) Observe(uses []skill.Use, cost TurnCost, paths []MethodPath, clue skill.Use) error {
 	today := time.Now().UTC().Format(time.DateOnly)
-	if len(uses) == 0 {
+	if len(uses) == 0 && !clue.Read {
 		return nil
 	}
 	return f.update(func(all counters) {
+		if clue.Read {
+			k := key(clue)
+			if c, ok := all[k]; ok && c.Read > 0 && c.Days != nil {
+				d := c.Days[today]
+				c.Paths.Followup++
+				d.Paths.Followup++
+				c.Days[today] = d
+				all[k] = c
+			}
+		}
 		for _, u := range uses {
 			if !validSlugRe.MatchString(u.Name) || u.Version == "" {
 				continue
@@ -135,6 +161,16 @@ func (f *Feedback) Record(uses []skill.Use, cost TurnCost) error {
 			if u.Read {
 				d.Read++
 				c.Read++
+				for _, p := range paths {
+					if p.Name == u.Name && p.Version == u.Version {
+						d.Paths.Matched++
+						c.Paths.Matched++
+						if p.InAnswer {
+							d.Paths.InAnswer++
+							c.Paths.InAnswer++
+						}
+					}
+				}
 				if !u.Complete {
 					c.Partial++
 				}
@@ -302,15 +338,29 @@ func (f *Feedback) Report(name string) (string, error) {
 		return "No skill observations in this workspace.", nil
 	}
 	sort.Strings(keys)
+	methods := all.methods()
 	var lines []string
 	for _, k := range keys {
 		n, rev, _ := strings.Cut(k, "@")
 		mark := ""
+		var states []string
 		if s, ok := f.catalog.Get(n); ok && rev == currentRevision(s) {
 			mark = " · current"
+			raw, _ := readLocal(s.AbsPath)
+			for i, line := range strings.Split(raw, "\n") {
+				if state := methods.state(n, line); state != "" {
+					states = append(states, fmt.Sprintf("L%d %s", i+1, state))
+				}
+			}
 		}
 		c := all[k]
 		lines = append(lines, fmt.Sprintf("%s%s · %s\nsuggested %d · requested %d · read %d (partial %d, revisited %d) · explicitly cited actions %d · checks passed %d / failed %d / stale %d · reminders %d\nhelpful %d · misleading %d · outdated %d · irrelevant %d", k, mark, c.Status(), c.Suggested, c.Requested, c.Read, c.Partial, c.Revisited, c.Adopted, c.Passed, c.Failed, c.StaleCheck, c.Reminders, c.Helpful, c.Misleading, c.Outdated, c.Irrelevant))
+		if len(states) > 0 {
+			lines = append(lines, "unchanged methods across revisions · "+strings.Join(states, " · "))
+		}
+		if c.Paths != (PathCounts{}) {
+			lines = append(lines, c.Paths.String())
+		}
 		if c.Trace.Total() > 0 {
 			lines = append(lines, c.Trace.String())
 			if c.LastEffect != nil {
@@ -340,6 +390,9 @@ func (f *Feedback) Timeline(name string) (string, error) {
 		}
 		for day, d := range c.Days {
 			lines = append(lines, fmt.Sprintf("%s %s · turns %d · suggested %d · read %d · explicitly cited actions %d · avg first read/action step %s/%s · pass/fail %d/%d · reminders %d · helpful/misleading/stale/irrelevant %d/%d/%d/%d · timeouts %d · avg turn steps/calls/tokens/cached %s/%s/%s/%s", day, k, d.Turns, d.Suggested, d.Read, d.Adopted, avg(d.StepsToRead, d.Read), avg(d.StepsToAdopt, d.Adopted), d.Passed, d.Failed, d.Reminders, d.Helpful, d.Misleading, d.Outdated, d.Irrelevant, d.Timeouts, avg(d.Steps, d.Turns), avg(d.Calls, d.Turns), avg(d.Tokens, d.Turns), avg(d.CacheRead, d.Turns)))
+			if d.Paths != (PathCounts{}) {
+				lines[len(lines)-1] += " · " + d.Paths.String()
+			}
 			if d.Trace.Total() > 0 {
 				lines[len(lines)-1] += " · " + d.Trace.String()
 			}
@@ -495,20 +548,52 @@ func (f *Feedback) RecordEffects(turn string, effects []Effect) (string, error) 
 	var lines []string
 	id := skill.Revision([]byte(turn))
 	err := f.update(func(all counters) {
+		seen := map[string]bool{}
+		// Keep one conservative verdict per Skill per turn for existing ranking.
+		// Different methods in the same turn have independent histories.
+		overall := map[string]Effect{}
+		for _, e := range effects {
+			k := e.Name + "@" + e.Version
+			prior, ok := overall[k]
+			if !ok {
+				overall[k] = e
+			} else if prior.Verdict != e.Verdict {
+				overall[k] = Effect{Name: e.Name, Version: e.Version, Verdict: "unknown", Step: prior.Step}
+			}
+		}
 		for _, e := range effects {
 			k := e.Name + "@" + e.Version
 			c, ok := all[k]
-			if !ok || c.Read == 0 || slices.Contains(c.Assessed, id) {
+			if !ok || c.Read == 0 || (!seen[k] && slices.Contains(c.Assessed, id)) || seen[k+"/"+e.RuleHash] {
 				continue
 			}
 			if c.Days == nil {
 				c.Days = map[string]Day{}
 			}
 			d := c.Days[today]
-			c.Trace.add(e.Verdict)
-			d.Trace.add(e.Verdict)
-			c.LastEffect = &e
-			c.Assessed = append(c.Assessed, id)
+			if !seen[k] {
+				primary := overall[k]
+				c.Trace.add(primary.Verdict)
+				d.Trace.add(primary.Verdict)
+				c.LastEffect = &primary
+				c.Assessed = append(c.Assessed, id)
+			}
+			seen[k], seen[k+"/"+e.RuleHash] = true, true
+			if e.RuleHash != "" && e.Verdict != "unknown" {
+				if c.Methods == nil {
+					c.Methods = map[string]MethodCounts{}
+				}
+				m := c.Methods[e.RuleHash]
+				switch e.Verdict {
+				case "helpful":
+					m.Helpful++
+				case "misleading":
+					m.Misleading++
+				case "stale":
+					m.Stale++
+				}
+				c.Methods[e.RuleHash] = m
+			}
 			c.Days[today] = d
 			all[k] = c
 			lines = append(lines, e.String())

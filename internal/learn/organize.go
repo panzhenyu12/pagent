@@ -21,7 +21,7 @@ Output two tagged blocks:
 <learn_markdown>
 Complete raw Markdown without frontmatter or top title (the original title is preserved). No source numbers here.
 </learn_markdown>
-Layout indexes sources and operational references. It does not determine the structure of the guide. A single source may support many methods and cases. Cite every numbered source including old headings at least once under the methods it informed. If a rule is disproved, cite it ONLY in a separate entry {"blocks":[4],"retire":true,"reason":"why","quote":"exact recent tool proof"}. Never retire rare advice without fresh proof. If already optimal return {"action":"skip"}.
+Layout indexes sources and operational references. It does not determine the structure of the guide. A single source may support many methods and cases. Cite every numbered source including old headings at least once under the methods it informed. If a rule is disproved, cite it ONLY in a separate entry {"blocks":[4],"retire":true,"reason":"why","quote":"exact recent tool proof"}. Treat # Evidence: notes as historical hints only. Do not quote or copy these hints. Never retire rare advice without fresh proof. If already optimal return {"action":"skip"}.
 `
 
 const historicalCasePrompt = `
@@ -108,7 +108,7 @@ func (p *Proposal) organize(ask func(string) (*Proposal, error), audit auditFunc
 		if i >= guideCount || operational(block) {
 			kind = " [reference]"
 		}
-		fmt.Fprintf(&b, "\n[%d]%s\n%s\n", i+1, kind, block)
+		fmt.Fprintf(&b, "\n[%d]%s\n%s\n", i+1, kind, o.Methods.annotate(p.SkillName, block, true))
 	}
 	if o.MaxCases > 0 && len(cases) > 0 {
 		raw, _ := json.Marshal(cases)

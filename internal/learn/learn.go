@@ -157,12 +157,12 @@ Rules:
 5. topic must be a short lowercase category (e.g. "debugging", "testing", "ops", "frontend", "go").
 6. description must be a SINGLE concise line clearly stating WHEN to invoke this skill (triggers, error codes, symptoms) — no newlines.
 7. PRIVACY BOUNDARY — SKILL.md vs abstract_case:
-   - <learn_markdown> is saved ONLY to the user's private local ~/.config/pagent/skills/ directory (never committed to git). It SHOULD keep actionable operational details needed for troubleshooting (endpoints, service names, datasource UIDs, query rules, source file/line mappings), while STRICTLY excluding credentials (API keys, passwords, cookies, bearer/session tokens, private keys).
+   - <learn_markdown> is saved ONLY to the user's private local ~/.config/pagent/skills/ directory (never committed to git). Keep actionable local references needed to reproduce the method (sources, operations, constraints) while STRICTLY excluding credentials (API keys, passwords, cookies, bearer/session tokens, private keys).
    - <learn_case> is saved separately for future cross-domain evaluation and MUST be strictly scrubbed: NEVER include concrete run IDs, session IDs, internal hostnames/IPs, URLs, datasource UIDs, service names, secrets, or raw production log lines in <learn_case>.
-8. EXPERIENCE STRATIFICATION & ANTI-DOGMA (prevent premature over-fitting / tunnel vision):
-   - Separate **Fact Maps** (API paths, log stream names, timezones, query syntax, source file locations, tool pitfalls) from **Candidate Playbooks / Hypotheses** (past root-cause patterns).
-   - Never frame a single past incident's root cause as an exclusive universal rule; pair every candidate playbook with the primary evidence to verify first and when NOT to apply it, because codebases and models continuously change.
-9. Audit your own mistakes before saving. Compare the original task constraints and tool results with the draft and final answer, even if the user did not correct you. A draft before [Evidence review] is superseded. Neither answer, the review instruction nor a successful invocation is independent proof.
+8. Separate a reusable decision from local references and individual examples. State what observation changes the next action, how to verify it and when it does not apply. Check whether the method still makes sense with different names, values and tools.
+   - Repetition within one task family supports that scope only. Keep concrete prerequisites in scoped references. Never promote a single outcome to a general rule. If only the example survives, keep it as a case or skip.
+9. Lines marked "# Evidence:" are historical review hints about the following method. Never copy the hints or use them as evidence. When revising a method check the original observations in the latest task. Preserve conditions with support. Correct the same method instead of adding competing rules.
+10. Audit your own mistakes before saving. Compare the original task constraints and tool results with the draft and final answer, even if the user did not correct you. A draft before [Evidence review] is superseded. Neither answer, the review instruction nor a successful invocation is independent proof.
    - Prioritize one reusable prevention check for a demonstrated omission, drift, contradiction or unsupported inference. Identify the missed observation, the condition and how to recheck it. Cite the original observation, never the rewrite. If no mistake is supported, do not invent one.
    - Check the proposed lesson against counterexamples across the turn. A quote must support the actual rule within its precise scope. Avoid generalizing a single path to all outcomes. Prioritize the smallest transferable correction over incidental tool tips. Check that a proposed exception is logically possible. Generalize from the counterexample. Leave incident counts, identifiers and specific timestamps out of the reusable rule. Do not promote sampled observations to exhaustive coverage, or provisional causes or unobserved outcomes to facts. Retain verified procedures, limits and exceptions. Skip anything without independent support.`
 
@@ -271,7 +271,7 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 				}
 			}
 			loaded[s.Name] = stamp
-			fmt.Fprintf(&b, "  <existing_content name=%q>\n%s\n  </existing_content>\n", s.Name, body)
+			fmt.Fprintf(&b, "  <existing_content name=%q>\n%s\n  </existing_content>\n", s.Name, opts.Methods.annotate(s.Name, body, true))
 		}
 		b.WriteString("\n")
 	}

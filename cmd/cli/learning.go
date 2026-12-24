@@ -134,6 +134,7 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 		}
 		var effects []learn.Effect
 		if l.feedback != nil {
+			options.Methods = l.feedback.Methods()
 			options.OnEffects = func(es []learn.Effect) { effects = es }
 		}
 		options.Recheck = recheck
@@ -422,6 +423,9 @@ func (l *learningController) automatic(ctx context.Context, turn *agent.TurnResu
 	work := autoWork{snap: snap, reason: reason, record: learn.Review{Turn: ref, Mode: l.mode(), Automatic: true, Target: l.target, Focus: l.focus}}
 	if l.catalog != nil {
 		work.existing = l.catalog.List()
+	}
+	if l.feedbackReason == "method recheck" {
+		work.record.EvidenceStart = snap.LastTurn
 	}
 	l.feedbackReason = ""
 	work.record.Count, work.record.Digest = len(snap.Request.Messages), digest

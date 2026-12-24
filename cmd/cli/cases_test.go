@@ -53,7 +53,7 @@ func TestLearnAndRetrieveCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.catalog.Replace(ss)
-	primary := withCaseHints(versionedSkillTool(substrate.ReadSkill(c.catalog, []string{root})), c.catalog, root)
+	primary := withCaseHints(versionedSkillTool(substrate.ReadSkill(c.catalog, []string{root}), nil), c.catalog, root)
 	body, e := primary.Handler(t.Context(), json.RawMessage(`{"name":"demo"}`))
 	if e != nil || !strings.Contains(body, out.Revision) || !strings.Contains(body, "Retry") || strings.Contains(body, "lost offset") {
 		t.Fatal(e, body)
@@ -114,7 +114,7 @@ func TestReadSkillTopicsShareRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalog := skill.NewCatalog(ss)
-	def := withCaseHints(versionedSkillTool(substrate.ReadSkill(catalog, []string{root})), catalog, root)
+	def := withCaseHints(versionedSkillTool(substrate.ReadSkill(catalog, []string{root}), nil), catalog, root)
 	for _, tt := range []struct{ input, want, avoid string }{
 		{`{"name":"demo"}`, "New constraint", "Use UTC."},
 		{`{"name":"demo","topic":1}`, "Use UTC.", "Read queue state."},

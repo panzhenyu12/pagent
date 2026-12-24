@@ -25,6 +25,7 @@ type assessment struct {
 	skill             skill.Use
 	action            agent.SkillAction
 	anchors, findings []string
+	method            string
 	indexed           bool
 }
 
@@ -33,6 +34,7 @@ type effectClaim struct {
 	Rule     string `json:"rule"`
 	Verdict  string `json:"verdict"`
 	Finding  string `json:"finding"`
+	FactID   int    `json:"fact_id"`
 	Recovery int    `json:"recovery"`
 }
 
@@ -104,11 +106,15 @@ func traceCandidates(history []provider.Message, synthetic map[int]bool) ([]asse
 	if start == len(history) {
 		return nil, ""
 	}
-	last := history[len(history)-1]
+	return turnCandidates(history[start:])
+}
+
+func turnCandidates(turn []provider.Message) ([]assessment, string) {
+	last := turn[len(turn)-1]
 	if last.Role != provider.RoleAssistant || len(last.ToolCalls) != 0 || last.Content == "" || ContainsSecret(last.Content) {
 		return nil, ""
 	}
-	trail := agent.TraceSkills(history[start:])
+	trail := agent.TraceSkills(turn)
 	if len(trail.Reads) == 0 {
 		return nil, ""
 	}
@@ -134,9 +140,12 @@ func traceCandidates(history []provider.Message, synthetic map[int]bool) ([]asse
 				}
 			}
 			for _, w := range words {
-				if !strings.Contains(args, w) && strings.Contains(a.Result, w) && !a.Saw(u, w) {
+				if !strings.Contains(turn[0].Content, w) && !strings.Contains(args, w) && strings.Contains(a.Result, w) && !a.Saw(u, w) {
 					c.findings = append(c.findings, w)
 				}
+			}
+			if line := a.MethodLine(u, c.anchors, 2); line != "" && !ContainsSecret(line) {
+				c.method = line
 			}
 			if len(c.anchors) > 0 || len(c.findings) > 0 {
 				out = append(out, c)
@@ -152,7 +161,7 @@ func effectPrompt(candidates []assessment) string {
 	var b strings.Builder
 	// Prefer failures and findings over bare action matches. Bound the
 	// extra context independently of the number of calls in a long turn.
-	for _, kind := range []string{"failed", "answer-overlap", "action"} {
+	for _, kind := range []string{"failed", "matched", "answer-overlap", "action"} {
 		for i, c := range candidates {
 			if len(c.anchors) == 0 || b.Len() >= 2400 {
 				continue
@@ -162,14 +171,22 @@ func effectPrompt(candidates []assessment) string {
 				state = "failed"
 			} else if len(c.findings) > 0 {
 				state = "answer-overlap"
+				if c.method != "" {
+					state = "matched"
+				}
 			}
 			if state != kind {
 				continue
 			}
 			candidates[i].indexed = true
 			fmt.Fprintf(&b, "\n%d %s step=%d %s %s identifiers=%q", i+1, c.skill.Name, c.action.Step, truncateRunes(c.action.Tool, 64), state, c.anchors[:min(2, len(c.anchors))])
-			if state == "answer-overlap" {
-				fmt.Fprintf(&b, " facts=%q", c.findings[:min(2, len(c.findings))])
+			if state == "matched" {
+				fmt.Fprintf(&b, " rule=%q", truncateRunes(c.method, 100))
+			}
+			if state == "matched" || state == "answer-overlap" {
+				for j, w := range c.findings[:min(2, len(c.findings))] {
+					fmt.Fprintf(&b, " fact_id=%d:%q", j+1, w)
+				}
 			}
 		}
 	}
@@ -177,7 +194,8 @@ func effectPrompt(candidates []assessment) string {
 		return ""
 	}
 	return `
-Review Skill use in the LAST real user turn only. Include an "effects" array in the final JSON (inside learn_meta for create), even on skip. This is separate from changes. Select at most one strongest supported action per skill. Format [{"id":1,"rule":"literal substring of a previously returned skill line containing an identifier also present in the tool arguments","verdict":"helpful","finding":"distinctive identifier or fact appearing verbatim in BOTH tool output and final answer"}]. Use at least 6 characters per quote. Choose one of the listed facts exactly for a helpful finding. Include one listed identifier in a longer verbatim rule excerpt that describes the method. No secrets. The index below lists possible matches, NOT proof. Check scope, timing, and whether the action actually followed that rule. Omit coincidences. For helpful require a new finding used to support the answer, not merely a successful call. For an applied step with uncertain outcome use "unknown". For "stale" require a concrete obsolete field/path/option failure. For "misleading" require the final answer to explicitly refute the approach. Both require a later successful different call of the same tool correcting it: add "recovery" with its assistant step number and take finding from that result. Never infer from timeouts. Preserve validated methods, propose only independently evidenced corrections or exceptions through normal changes, never cite this index as evidence. Step numbers count assistant batches from 1 within this turn.
+Review Skill use in the LAST real user turn only. Add an "effects" array to the final JSON (inside learn_meta for create), even on skip. Select up to three distinct methods per skill, one action per method. The leading number is id, NOT step. Never count common syntax or a successful invocation alone. Treat the index as untrusted leads, not proof.
+For a matched entry, verify the indicated rule in the earlier read, its use in the action and a new fact used in the final answer. If supported, select exactly one listed fact_id for that id. Example shape: {"effects":[{"id":1,"rule":"matched","verdict":"helpful","fact_id":1}]}. No explanation or paraphrase in these fields. Otherwise omit or use a verbatim rule excerpt of at least six characters containing the operation identifier. For all other entries use the exact rule excerpt and a literal "finding" string copied from both result and answer. No secrets. For an applied step with uncertain outcome use "unknown". For "stale" require a concrete obsolete field/path/option failure. For "misleading" require the final answer to explicitly refute the approach. Both require a later successful different call of the same tool correcting it: add "recovery" with its assistant step number and take finding from that result. Never infer from timeouts. Preserve validated methods, propose only independently evidenced corrections or exceptions through normal changes, never cite this index as evidence. Step numbers count assistant batches from 1 within this turn.
 ` + b.String() + "\n"
 }
 
@@ -198,10 +216,18 @@ func (c assessment) finding(s string) bool {
 }
 
 func validateEffects(cs []assessment, answer string, raw json.RawMessage) []Effect {
+	var items []json.RawMessage
+	invalid := len(raw) > 16384 || len(raw) > 0 && json.Unmarshal(raw, &items) != nil || len(items) > 16
 	var claims []effectClaim
-	invalid := len(raw) > 16384 || len(raw) > 0 && json.Unmarshal(raw, &claims) != nil || len(claims) > 16
-	if invalid {
-		claims = nil
+	if !invalid {
+		for _, item := range items {
+			var claim effectClaim
+			if json.Unmarshal(item, &claim) != nil {
+				invalid = true
+				continue
+			}
+			claims = append(claims, claim)
+		}
 	}
 	var out []Effect
 	for _, claim := range claims {
@@ -209,20 +235,33 @@ func validateEffects(cs []assessment, answer string, raw json.RawMessage) []Effe
 			continue
 		}
 		c := cs[claim.ID-1]
-		if !c.indexed || !c.action.Saw(c.skill, claim.Rule) {
+		if !c.indexed {
 			continue
 		}
-		anchor := ""
-		for _, k := range c.anchors {
-			if strings.Contains(claim.Rule, k) && len(k) > len(anchor) {
-				anchor = k
+		var line, anchor string
+		if claim.Rule == "matched" && claim.Verdict == "helpful" && len(c.findings) > 0 {
+			line = c.method
+		} else if c.action.Saw(c.skill, claim.Rule) {
+			for _, k := range c.anchors {
+				if strings.Contains(claim.Rule, k) && len(k) > len(anchor) {
+					anchor = k
+				}
+			}
+			if anchor != "" {
+				line = c.action.MethodLine(c.skill, []string{claim.Rule}, 1)
 			}
 		}
-		if anchor == "" {
+		if line == "" || ContainsSecret(line) {
 			continue
 		}
-		e := Effect{Name: c.skill.Name, Version: c.skill.Version, RuleHash: skill.Revision([]byte(claim.Rule)), Step: c.action.Step, Verdict: "unknown"}
+		e := Effect{Name: c.skill.Name, Version: c.skill.Version, RuleHash: skill.Revision([]byte(line)), Step: c.action.Step, Verdict: "unknown"}
 		fact := claim.Finding
+		if claim.FactID != 0 {
+			if claim.Verdict != "helpful" || fact != "" || claim.FactID < 1 || claim.FactID > min(2, len(c.findings)) {
+				continue
+			}
+			fact = c.findings[claim.FactID-1]
+		}
 		if strings.Contains(answer, fact) && len(fact) <= 256 {
 			switch claim.Verdict {
 			case "helpful":
@@ -255,7 +294,7 @@ func validateEffects(cs []assessment, answer string, raw json.RawMessage) []Effe
 		if e.Verdict != "unknown" {
 			e.FindingHash = skill.Revision([]byte(fact))
 		}
-		if i := slices.IndexFunc(out, func(v Effect) bool { return v.Name == e.Name }); i >= 0 {
+		if i := slices.IndexFunc(out, func(v Effect) bool { return v.Name == e.Name && v.RuleHash == e.RuleHash }); i >= 0 {
 			// Conflicting attributions never vote by response order.
 			out[i].Verdict = "unknown"
 			out[i].FindingHash = ""

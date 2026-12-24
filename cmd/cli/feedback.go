@@ -11,6 +11,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/curation"
 	"github.com/panzhenyu12/pagent/internal/learn"
+	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
@@ -18,7 +19,7 @@ import (
 // Stamp the bytes actually returned by read_skill, before the output guard
 // clips them. Reading the file again at the end of a long turn can misattribute
 // an action to a different revision.
-func versionedSkillTool(def tool.ToolDef) tool.ToolDef {
+func versionedSkillTool(def tool.ToolDef, feedback *learn.Feedback) tool.ToolDef {
 	read := def.Handler
 	def.Handler = func(ctx context.Context, args json.RawMessage) (string, error) {
 		text, err := read(ctx, args)
@@ -35,6 +36,9 @@ func versionedSkillTool(def tool.ToolDef) tool.ToolDef {
 		head, revision, indexed := strings.Cut(header, "\n# Revision: ")
 		if !indexed {
 			revision = skill.Revision([]byte(body))
+		}
+		if feedback != nil {
+			body = feedback.Guide(name, body)
 		}
 		return "# Revision: " + revision + "\n" + hint + head + "\n\n" + body, nil
 	}
@@ -137,11 +141,45 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 			}
 		}
 	}
-	if err := l.feedback.Record(uses, cost); err != nil {
+	recent := snap.Request.Messages[snap.LastTurn:]
+	var paths []learn.MethodPath
+	if len(lines) > 0 && !turn.StoppedByGuard && !turn.Truncated {
+		paths = learn.TracePaths(recent)
+		if len(paths) > 0 && l.feedbackReason == "" {
+			if name := l.feedback.Methods().Recheck(paths); name != "" {
+				l.target = name
+				l.feedbackReason = "method recheck"
+				l.focus = "Recheck the flagged method against this turn's observations. If new evidence supports it, record its effect. Correct a disproved step, narrow its scope for mixed evidence, or skip."
+			}
+		}
+	}
+	var clue skill.Use
+	if u, ok := priorUse(prompt, prior); ok {
+		for i := snap.LastTurn - 1; i >= 0; i-- {
+			m := snap.Request.Messages[i]
+			if snap.Synthetic[i] {
+				continue
+			}
+			if m.Role == provider.RoleAssistant && learn.NewClue(m.Content, recent) {
+				clue = u
+			}
+			break
+		}
+	}
+	if err := l.feedback.Observe(uses, cost, paths, clue); err != nil {
 		return "Skill feedback not saved: " + err.Error()
 	}
 	if len(lines) == 0 {
 		return ""
+	}
+	if len(paths) > 0 {
+		linked := 0
+		for _, p := range paths {
+			if p.InAnswer {
+				linked++
+			}
+		}
+		lines = append(lines, fmt.Sprintf("method matches %d · result overlaps %d", len(paths), linked))
 	}
 	return "Skills · " + strings.Join(lines, " / ") + " · /learn --stats"
 }

@@ -261,7 +261,7 @@ func main() {
 	}
 	readSkillTool := substrate.ReadSkill(skillCatalog, roots)
 	if feedback != nil {
-		readSkillTool = versionedSkillTool(readSkillTool)
+		readSkillTool = versionedSkillTool(readSkillTool, feedback)
 	}
 	caseTool := readCaseTool(skillCatalog, learnSkillsDir)
 	if hcfg.Learning.MaxCases != nil && *hcfg.Learning.MaxCases > 0 {

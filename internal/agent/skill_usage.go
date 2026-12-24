@@ -208,17 +208,52 @@ func (r *reading) cites(step string) bool {
 	if utf8.RuneCountInString(step) < 6 || strings.ContainsAny(step, "\r\n") {
 		return false
 	}
-	for _, part := range r.visible {
-		for _, line := range strings.Split(part, "\n") {
-			if strings.HasPrefix(line, "# Case") || strings.HasPrefix(line, "# When applying") || strings.HasPrefix(line, "# Source:") || strings.HasPrefix(line, "# Skill:") || strings.HasPrefix(line, "# Revision:") || strings.HasPrefix(line, "[output truncated") || strings.HasPrefix(line, "Use read_artifact") {
-				continue
-			}
-			if strings.Contains(line, step) {
-				return true
-			}
+	for line := range r.lines {
+		if strings.Contains(line, step) {
+			return true
 		}
 	}
 	return false
+}
+
+func (r *reading) lines(yield func(string) bool) {
+	for _, part := range r.visible {
+		for line := range strings.SplitSeq(part, "\n") {
+			if strings.HasPrefix(line, "# Case") || strings.HasPrefix(line, "# When applying") || strings.HasPrefix(line, "# Source:") || strings.HasPrefix(line, "# Skill:") || strings.HasPrefix(line, "# Revision:") || strings.HasPrefix(line, "# Evidence:") || strings.HasPrefix(line, "[output truncated") || strings.HasPrefix(line, "Use read_artifact") {
+				continue
+			}
+			if !yield(line) {
+				return
+			}
+		}
+	}
+}
+
+// MethodLine identifies an unambiguous visible line. Repeated page reads
+// do not break identity. A tie across different lines gives no attribution.
+func (a SkillAction) MethodLine(u skill.Use, terms []string, minimum int) string {
+	r := a.visible[u.Name]
+	if !a.AfterRead(u) || len(terms) < minimum {
+		return ""
+	}
+	best, chosen, tie := minimum-1, "", false
+	for line := range r.lines {
+		hits := 0
+		for _, k := range terms {
+			if strings.Contains(line, k) {
+				hits++
+			}
+		}
+		if hits > best {
+			best, chosen, tie = hits, line, false
+		} else if hits == best && line != chosen {
+			tie = true
+		}
+	}
+	if chosen == "" || tie {
+		return ""
+	}
+	return chosen
 }
 
 // skillActivity is shared by live turns and offline trace analysis. Only

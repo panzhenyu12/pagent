@@ -38,7 +38,7 @@ func TestFeedbackAfterDeniedSiblingAndTargetedReview(t *testing.T) {
 	}
 	read := versionedSkillTool(tool.ToolDef{Handler: func(context.Context, json.RawMessage) (string, error) {
 		return "# Skill: example\n# Source: fixture\n\n" + body, nil
-	}})
+	}}, nil)
 	stamped, err := read.Handler(t.Context(), nil)
 	rev := skill.Revision([]byte(body))
 	if err != nil || !strings.HasPrefix(stamped, "# Revision: "+rev+"\n") {

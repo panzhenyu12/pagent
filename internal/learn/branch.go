@@ -161,7 +161,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			}
 			readCount++
 			target = name
-			prompt += fmt.Sprintf("\nAdditional pages of %q. Merge only into this skill or skip.\n%s", name, part)
+			prompt += fmt.Sprintf("\nAdditional pages of %q. Merge only into this skill or skip.\n%s", name, opts.Methods.annotate(name, part, true))
 		}
 	}
 	var prop *Proposal

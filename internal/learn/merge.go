@@ -35,6 +35,7 @@ type ChangeNote struct {
 }
 
 type ReviewOptions struct {
+	Methods                 MethodHistory
 	MaxCases, OrganizeEvery int
 	Organize                bool
 	StepLimited             bool // allow only locally evidenced intermediate lessons
