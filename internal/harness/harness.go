@@ -60,6 +60,7 @@ type Config struct {
 
 // LearningConfig controls proposal generation. It never grants permission to save.
 type LearningConfig struct {
+	ReviewChanges        *bool  `json:"review_changes,omitempty"`
 	MaxCases             *int   `json:"max_cases,omitempty"`
 	OrganizeEvery        *int   `json:"organize_every,omitempty"`
 	RetryMaxOutputTokens *int   `json:"retry_max_output_tokens,omitempty"`
@@ -274,6 +275,9 @@ func mergeConfig(base, over Config) Config {
 	}
 	if over.Learning.Mode != "" {
 		out.Learning.Mode = over.Learning.Mode
+	}
+	if over.Learning.ReviewChanges != nil {
+		out.Learning.ReviewChanges = over.Learning.ReviewChanges
 	}
 	if over.Learning.Feedback != nil {
 		out.Learning.Feedback = over.Learning.Feedback

@@ -126,6 +126,7 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 		}
 		options := learn.ReviewOptions{StepLimited: record.Turn.StepLimited, EvidenceStart: record.EvidenceStart, Target: record.Target, Focus: record.Focus, Automatic: record.Automatic, Synthetic: snap.Synthetic, RetryMaxTokens: retry, OnRetry: func(limit int) { record.RetryLimit = limit }}
 		options.Organize = record.Organize
+		options.ReviewChanges = l.cfg.ReviewChanges != nil && *l.cfg.ReviewChanges
 		if l.cfg.MaxCases != nil {
 			options.MaxCases = *l.cfg.MaxCases
 		}

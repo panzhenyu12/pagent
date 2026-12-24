@@ -37,6 +37,7 @@ type ChangeNote struct {
 type ReviewOptions struct {
 	Methods                 MethodHistory
 	MaxCases, OrganizeEvery int
+	ReviewChanges           bool // Have the model assess support before accepting any new lesson.
 	Organize                bool
 	StepLimited             bool // allow only locally evidenced intermediate lessons
 	observations            []stepObservation
@@ -120,8 +121,8 @@ func (p *Proposal) prepareMerge(target skill.Skill, digest sourceStamp, history 
 			p.header = strings.Join(header, "\n")
 		}
 	}
-	if len(p.Changes) > 0 {
-		if err := p.reviewBatch(old, digest.pages, history, guidance, opts, repair); err != nil {
+	if len(p.Changes) > 0 || opts.ReviewChanges && p.Example != nil {
+		if err := p.reviewBatch(old, digest, history, guidance, opts, repair); err != nil {
 			return err
 		}
 	} else if p.MarkdownBody == "" {
@@ -142,6 +143,9 @@ func (p *Proposal) prepareMerge(target skill.Skill, digest sourceStamp, history 
 	if p.Blocked == "" && old == p.MarkdownBody && p.memory.Cases == nil && !opts.Organize {
 		p.Action = "skip"
 		p.SkipReason = "already documented"
+		if opts.ReviewChanges && (len(p.Checks) > 0 || len(p.Warnings) > 0) {
+			p.SkipReason = "no new supported changes after evidence review"
+		}
 		return nil
 	}
 	if utf8.RuneCountInString(p.MarkdownBody) > maxExistingBody {

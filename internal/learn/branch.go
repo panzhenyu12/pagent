@@ -216,7 +216,9 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	}
 	if prop.Action == "create" || prop.Action == "merge" {
 		stamp := loaded[prop.SkillName]
-		prop.selectCase(stamp.cases, history, opts)
+		if !opts.ReviewChanges {
+			prop.selectCase(stamp.cases, history, opts)
+		}
 		repair := func(items []repairItem, partial *Proposal) (map[int]editRepair, error) {
 			if len(partial.Changes) > 0 && opts.OnPartial != nil {
 				if err := validateAndAnnotate(partial, existing); err != nil {
@@ -230,21 +232,23 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 				return nil, ctx.Err()
 			}
 			// A single batch call, no tools, continuations or recursive repairs.
-			text := repairInstruction(items)
+			text, compact := opts.repairInstruction(items)
 			if priorPages != "" {
 				text = "Existing rules (reference only, never evidence):\n" + priorPages + "\n" + text
 			}
-			if mode == Independent {
+			if mode == Independent && !compact {
 				text = formatHistoryForLearn(history, opts.Synthetic) + "\n" + text
 			}
 			if notes != "" && !opts.Automatic {
 				text = "Original user notes:\n" + notes + "\n" + text
 			}
 			req := base
-			if mode == Independent {
-				req.SystemPrompt = ""
+			if mode == Independent || compact {
+				// When every draft has a source, isolate the reviewer from the first
+				// answer and its rationale. Keep the configured generation settings.
+				req.SystemPrompt, req.Tools, req.Messages, req.DisableToolUse = "", nil, nil, true
 			}
-			req.Messages = append(base.Messages[:len(base.Messages):len(base.Messages)], provider.NewUserMessage(text))
+			req.Messages = append(req.Messages[:len(req.Messages):len(req.Messages)], provider.NewUserMessage(text))
 			resp, err := p.Complete(ctx, req)
 			usage = usage.Add(resp.Usage)
 			var warning string
@@ -288,7 +292,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 					prop.Warnings = append(prop.Warnings, "Whole-skill review deferred. Original verified edits retained.")
 				}
 			}
-		} else if opts.StepLimited && prop.Action == "create" {
+		} else if opts.StepLimited && !opts.ReviewChanges && prop.Action == "create" {
 			body, notes, err := applyChanges("", prop.Changes, history, "", opts)
 			if err != nil {
 				return nil, usage, err
@@ -301,7 +305,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			// Construct the body exclusively from supported additions. Reuse the
 			// same per-item repair as merge, including partial checkpoints.
 			prop.MarkdownBody, prop.AbstractCase = "", nil
-			if err := prop.reviewBatch("", nil, history, notes, opts, repair); err != nil {
+			if err := prop.reviewBatch("", sourceStamp{}, history, notes, opts, repair); err != nil {
 				return nil, usage, err
 			}
 			if len(prop.Changes) == 0 || prop.Blocked != "" {

@@ -95,7 +95,7 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 达到单次提问的步数上限时，若本轮有可核对的工具结果，程序会在收尾后立即安排复盘，独立提取中间方法、踩坑和已排除的假设。确认这些经验不会给未完成回合打上成功标签。预算熔断、工具被拒或拦截、回答截断等情形仍跳过自动复盘。
 
-已有 Skill 会按条修订。审阅时可核对原文、证据和适用范围。冲突未解决时保留旧版本。用 `/learn --history 名称` 查版本，`/learn --rollback 名称 v1` 恢复，`/learn --disable 名称` 停用个人版本。详见 [M3h 增量合并与回滚](docs/M3h.md)。
+新提炼的规则和案例默认由模型批量复核一次，逐条保留、修正或剔除，再由程序重新核对引文。详见 [增量经验复核](docs/M4e.md#增量经验复核)。已有 Skill 会按条修订。审阅时可核对原文、证据和适用范围。冲突未解决时保留旧版本。用 `/learn --history 名称` 查版本，`/learn --rollback 名称 v1` 恢复，`/learn --disable 名称` 停用个人版本。详见 [M3h 增量合并与回滚](docs/M3h.md)。
 
 交互会话默认跟踪经验的推荐、读取、引用和检查结果。`/learn --stats` 查看当前工作区的累计记录，`/learn --timeline` 按天查看首次应用步骤、工具调用和 Token。可以用 `/learn --feedback 名称 helpful` 确认上一轮读过的经验有帮助，或用 `stale`、`misleading`、`irrelevant` 指出问题。用 `-skill-feedback=false` 关闭。详见 [M3i 日常反馈](docs/M3i.md)。
 

@@ -105,17 +105,23 @@ func stepObservations(history []provider.Message, start int) []stepObservation {
 }
 
 func (o ReviewOptions) stepEvidence(c Change) string {
-	q := strings.TrimSpace(c.Quote)
-	if utf8.RuneCountInString(q) < 6 || ContainsSecret(q) || strings.ContainsAny(q, "\r\n") {
+	v, ok := o.source(c)
+	if !ok {
 		return ""
 	}
-	for _, v := range o.observations {
-		if v.failed && c.Reason != "pitfall" || !strings.Contains(v.text, q) || strings.Contains(v.args, q) {
-			continue
+	return fmt.Sprintf("%s[%d] #%s", v.tool, v.index, skill.Revision([]byte(strings.TrimSpace(c.Quote))))
+}
+
+func (o ReviewOptions) source(c Change) (stepObservation, bool) {
+	q := strings.TrimSpace(c.Quote)
+	if utf8.RuneCountInString(q) >= 6 && !ContainsSecret(q) && !strings.ContainsAny(q, "\r\n") {
+		for _, v := range o.observations {
+			if (!v.failed || c.Reason == "pitfall") && strings.Contains(v.text, q) && !strings.Contains(v.args, q) {
+				return v, true
+			}
 		}
-		return fmt.Sprintf("%s[%d] #%s", v.tool, v.index, skill.Revision([]byte(q)))
 	}
-	return ""
+	return stepObservation{}, false
 }
 
 // This is a backstop for direct completion claims. A matched quote proves

@@ -412,14 +412,18 @@ func TestLearningOverrides(t *testing.T) {
 }
 
 func TestLearningAndBudgetOverrides(t *testing.T) {
+	defaults, err := harness.LoadEmbedded()
+	if err != nil || defaults.Config.Learning.ReviewChanges == nil || !*defaults.Config.Learning.ReviewChanges {
+		t.Fatal("review disabled by default", err)
+	}
 	dir := t.TempDir()
-	writeFile(t, dir, "config.json", `{"schema_version":1,"guard":{"budget_stop":true},"learning":{"max_cases":0,"organize_every":2}}`)
+	writeFile(t, dir, "config.json", `{"schema_version":1,"guard":{"budget_stop":true},"learning":{"review_changes":false,"max_cases":0,"organize_every":2}}`)
 	h, err := harness.LoadDir(dir, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg := h.Config
-	if !*cfg.Guard.BudgetStop || *cfg.Learning.MaxCases != 0 || *cfg.Learning.OrganizeEvery != 2 {
+	if *cfg.Learning.ReviewChanges || !*cfg.Guard.BudgetStop || *cfg.Learning.MaxCases != 0 || *cfg.Learning.OrganizeEvery != 2 {
 		t.Fatal("overrides lost")
 	}
 	for _, field := range []string{"max_cases", "organize_every"} {
