@@ -14,6 +14,7 @@ import (
 
 // TurnResult 是单次 RunTurn 交还给外层循环的最终结构化结果。
 type TurnResult struct {
+	EvidenceReview string
 	Skills         []skill.Use
 	OutcomeCheck   *OutcomeCheck // local verification counters for an opt-in review
 	Answer         string
@@ -90,6 +91,14 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	if err := s.suggest(userMessage.Content, &suggested); err != nil {
 		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
 	}
+	var anchor string
+	observations := 0
+	if s.evidenceReviewMinTools > 0 {
+		anchor = taskAnchor(turnStart)
+		if err := s.appendTaggedMessage(provider.NewUserMessage(anchor), messageTag{origin: OriginHook, originSubtype: SubtypeBeforeModel}); err != nil {
+			return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
+		}
+	}
 	turnOffset := len(s.history)
 	if err := s.appendTaggedMessage(userMessage, messageTag{origin: OriginUser}); err != nil {
 		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
@@ -106,10 +115,21 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 
 	for {
 		stepNo := guard.Stats().Steps + 1
+		review := anchor != "" && observations >= s.evidenceReviewMinTools && bounces == 0
+		delta := s.onDelta
+		if review && delta != nil {
+			// Keep the draft out of both frontends until the review finishes.
+			delta = func(d provider.StreamDelta) {
+				if d.Kind != provider.DeltaText {
+					s.onDelta(d)
+				}
+			}
+		}
 		resp, err := s.callModel(ctx, guard, stepNo, phaseLoop, fmt.Sprintf("calling %s (%s)", s.provider.Name(), s.provider.Model()), provider.TurnRequest{
 			SystemPrompt: s.SystemPrompt(),
 			Messages:     s.History(),
 			Tools:        toolSpecs,
+			OnDelta:      delta,
 		})
 		if err != nil {
 			return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations,
@@ -162,6 +182,9 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			}
 		}
 		if len(resp.ToolCalls) > 0 {
+			if review && s.onDelta != nil && resp.Text != "" {
+				s.onDelta(provider.StreamDelta{Kind: provider.DeltaText, Text: resp.Text})
+			}
 			answerPrefix.Reset() // 中间过程的正文不属于最终回答
 		}
 
@@ -202,6 +225,17 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 					continue
 				}
 			}
+			if review {
+				if stop, _ := guard.ShouldStop(); !stop && !truncated && answer != "" {
+					answer, result.EvidenceReview, err = s.reviewEvidence(ctx, guard, anchor, answer, turnOffset, toolSpecs)
+					if err != nil {
+						return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations, err)
+					}
+				}
+				if s.onDelta != nil {
+					s.onDelta(provider.StreamDelta{Kind: provider.DeltaText, Text: answer})
+				}
+			}
 			stats := guard.Stats()
 			result.Answer = answer
 			result.Truncated = truncated
@@ -222,14 +256,15 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 				result.Skills = collectSkillActivity(s.history[turnOffset:], suggested, s.nativeCitationField)
 			}
 			s.endTurnTrace(turnID, TurnTrace{
-				Skills:        result.Skills,
-				Answer:        result.Answer,
-				OutcomeCheck:  result.OutcomeCheck,
-				Steps:         stats.Steps,
-				Truncated:     truncated,
-				Compacted:     result.Compacted,
-				DurationMs:    result.Duration.Milliseconds(),
-				Continuations: continuations,
+				EvidenceReview: result.EvidenceReview,
+				Skills:         result.Skills,
+				Answer:         result.Answer,
+				OutcomeCheck:   result.OutcomeCheck,
+				Steps:          stats.Steps,
+				Truncated:      truncated,
+				Compacted:      result.Compacted,
+				DurationMs:     result.Duration.Milliseconds(),
+				Continuations:  continuations,
 			})
 			return result, nil
 		}
@@ -322,6 +357,11 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		// 3) 无锁并发执行已放行的工具，并按原 ToolCalls 顺序与拦截/拒绝结果拼齐
 		toolStart := time.Now()
 		executed := executeParallel(ctx, s.registry, approved, s.toolTimeout, s.postProcess)
+		for _, tr := range executed {
+			if !tr.IsError && tr.ToolName != "read_skill" && tr.ToolName != "read_case" {
+				observations++
+			}
+		}
 		rejected := make([]provider.ToolResult, 0, len(blocked)+len(denied))
 		rejected = append(rejected, blocked...)
 		rejected = append(rejected, denied...)
@@ -616,7 +656,7 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, p
 		Message:  label,
 	})
 
-	if req.OnDelta == nil {
+	if req.OnDelta == nil && phase != phaseEvidenceReview {
 		req.OnDelta = s.onDelta
 	}
 	req.MaxTokens = s.maxOutputTokens
@@ -626,6 +666,10 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, p
 	req.WebSearch = s.webSearch.Load() && !req.DisableToolUse
 	resp, err := p.Complete(ctx, req)
 	if err != nil {
+		if phase == phaseEvidenceReview && ctx.Err() == nil {
+			s.emit(TurnEvent{Kind: "step_done", Step: stepNo, Message: "evidence review unavailable"})
+			return provider.TurnResponse{}, nil
+		}
 		return provider.TurnResponse{}, err
 	}
 

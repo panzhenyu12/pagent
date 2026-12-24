@@ -134,7 +134,9 @@ func (u *TerminalUI) OnEvent(ev agent.TurnEvent) {
 		u.stepHadOutput = false
 		u.streamedText = false
 		label := fmt.Sprintf("Step %d · %s (%s)", ev.Step, ev.Provider, ev.Model)
-		if strings.Contains(ev.Message, "without tools") {
+		if ev.Message == agent.EvidenceReviewLabel {
+			label = fmt.Sprintf("Step %d · %s (%s)", ev.Step, ev.Message, ev.Model)
+		} else if strings.Contains(ev.Message, "without tools") {
 			label = fmt.Sprintf("Step %d · Synthesizing final answer (%s)", ev.Step, ev.Model)
 		}
 		u.startSpinnerLocked(label)
@@ -274,6 +276,9 @@ func (u *TerminalUI) PrintTurnFooter(p provider.Provider, res agent.TurnResult) 
 		fmt.Sprintf("out %s (think %s)", fmtTokens(usage.Output), fmtTokens(usage.Reasoning)),
 		formatBudget(res.Stats),
 		fmtDuration(res.Duration),
+	}
+	if res.EvidenceReview != "" {
+		parts = append(parts, "review "+res.EvidenceReview)
 	}
 	if res.StoppedByGuard {
 		parts = append(parts, styleWarn.Render("guard_stop"))

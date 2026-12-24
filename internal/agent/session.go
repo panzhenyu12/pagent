@@ -39,6 +39,8 @@ type TurnEvent struct {
 
 // SessionConfig 配置外层多轮会话所需的全部依赖与策略。
 type SessionConfig struct {
+	EvidenceReviewMinTools int // zero disables automatic draft review
+
 	RecallSkills      RecallSkills
 	ReviewDevelopment bool   // One bounded repair attempt under the original approval policy.
 	VerifyOutcomes    bool   // Opt-in local postcheck for on-demand outcome reviews.
@@ -84,6 +86,8 @@ type SessionConfig struct {
 // 该写者 goroutine 内部可直接读取字段；但 history、totalUsage、provider 的每次写入都必须持有 mu 写锁，
 // 以便 TUI 渲染线程等外部读者通过 History() / TotalUsage() / Provider() 在回合进行中安全并发读取。
 type Session struct {
+	evidenceReviewMinTools int
+
 	recall            RecallSkills
 	reviewDevelopment bool
 	verifyOutcomes    bool
@@ -136,6 +140,8 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 	}
 
 	s := &Session{
+		evidenceReviewMinTools: cfg.EvidenceReviewMinTools,
+
 		recall:        cfg.RecallSkills,
 		id:            cfg.ID,
 		systemPrompt:  cfg.SystemPrompt,

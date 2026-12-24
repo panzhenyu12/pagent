@@ -145,3 +145,29 @@ func TestReviewIncludesFullProposedContent(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewDraftCannotSubstantiateLesson(t *testing.T) {
+	h := []provider.Message{
+		provider.NewUserMessage("find missing items"),
+		provider.NewToolResultsMessage([]provider.ToolResult{{ToolName: "list", Content: "observed item"}}),
+		{Role: provider.RoleAssistant, Content: "draft assertion"},
+		provider.NewUserMessage("review hint"),
+		{Role: provider.RoleAssistant, Content: "revised assertion"},
+	}
+	opts := ReviewOptions{Automatic: true, Synthetic: map[int]bool{3: true}}
+	for _, q := range []string{"draft assertion", "review hint", "revised assertion"} {
+		if opts.evidence(h, "", q) != "" {
+			t.Fatal("self-confirmation", q)
+		}
+	}
+	if opts.evidence(h, "", "observed item") == "" {
+		t.Fatal("lost source")
+	}
+	if strings.Contains(formatHistoryForLearn(h, opts.Synthetic), "USER: review hint") {
+		t.Fatal("independent mode promoted hook to user")
+	}
+	prompt, _ := buildLearnPrompt(h, nil, "", nil, Context, opts)
+	if !strings.Contains(prompt, "Audit your own mistakes") || strings.Contains(prompt, "draft assertion") {
+		t.Fatal("missing audit or repeated transcript")
+	}
+}

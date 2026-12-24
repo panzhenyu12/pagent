@@ -229,3 +229,14 @@ func TestSkillPagingRemovesOnlySkillResults(t *testing.T) {
 		t.Fatal(raw, s)
 	}
 }
+
+func TestEvidenceReviewExportsOnlyFinalAnswer(t *testing.T) {
+	anchor := user("scope")
+	anchor.Origin, anchor.OriginSubtype = agent.OriginHook, agent.SubtypeBeforeModel
+	review := user("audit")
+	review.Origin, review.OriginSubtype = agent.OriginHook, agent.SubtypeBeforeComplete
+	raw, s := run(t, Options{Format: "sft", Strip: true}, anchor, user("question"), answer("draft"), review, answer("corrected"), end(1))
+	if s.Exported != 1 || s.AvgMessages != 2 || !strings.Contains(raw, "corrected") || strings.Contains(raw, "draft") || strings.Contains(raw, "audit") || strings.Contains(raw, "scope") {
+		t.Fatal(s, raw)
+	}
+}

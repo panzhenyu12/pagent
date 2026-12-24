@@ -38,12 +38,13 @@ type Config struct {
 	SchemaVersion int `json:"schema_version"`
 
 	// Provider behaviour
-	Provider         string `json:"provider,omitempty"` // protocol[:model]
-	Thinking         string `json:"thinking,omitempty"` // off|auto|low|medium|high
-	WebSearch        *bool  `json:"web_search,omitempty"`
-	MaxOutputTokens  *int   `json:"max_output_tokens,omitempty"`
-	MaxContinuations *int   `json:"max_continuations,omitempty"`
-	ToolTimeoutSecs  *int   `json:"tool_timeout_seconds,omitempty"`
+	Provider               string `json:"provider,omitempty"` // protocol[:model]
+	Thinking               string `json:"thinking,omitempty"` // off|auto|low|medium|high
+	WebSearch              *bool  `json:"web_search,omitempty"`
+	MaxOutputTokens        *int   `json:"max_output_tokens,omitempty"`
+	MaxContinuations       *int   `json:"max_continuations,omitempty"`
+	EvidenceReviewMinTools *int   `json:"evidence_review_min_tools,omitempty"`
+	ToolTimeoutSecs        *int   `json:"tool_timeout_seconds,omitempty"`
 
 	// Loop guard
 	Guard GuardConfig `json:"guard,omitempty"`
@@ -265,6 +266,9 @@ func mergeConfig(base, over Config) Config {
 	if over.MaxContinuations != nil {
 		out.MaxContinuations = over.MaxContinuations
 	}
+	if over.EvidenceReviewMinTools != nil {
+		out.EvidenceReviewMinTools = over.EvidenceReviewMinTools
+	}
 	if over.ToolTimeoutSecs != nil {
 		out.ToolTimeoutSecs = over.ToolTimeoutSecs
 	}
@@ -450,6 +454,9 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.OutputGuard.TailBytes != nil && *cfg.OutputGuard.TailBytes <= 0 {
 		return fmt.Errorf("output_guard.tail_bytes must be > 0")
+	}
+	if n := cfg.EvidenceReviewMinTools; n != nil && *n < 0 {
+		return fmt.Errorf("evidence_review_min_tools must be non-negative")
 	}
 	if cfg.ToolTimeoutSecs != nil && *cfg.ToolTimeoutSecs <= 0 {
 		return fmt.Errorf("tool_timeout_seconds must be > 0")

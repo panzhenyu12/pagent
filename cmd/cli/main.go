@@ -26,6 +26,7 @@ import (
 
 func main() {
 	var (
+		reviewMin    = flag.Int("evidence-review-min-tools", 0, "successful calls before a tool-free evidence review (interactive default from harness, 0 disables)")
 		reviewDev    = flag.Bool("review-dev", false, "one development recheck for explicit Verify: commands, keeping the existing approval policy")
 		verifyCSV    = flag.Bool("verify-outcomes", false, "check unordered CSV results locally and fill bounded page gaps (requires on-demand review)")
 		journal      = flag.String("experience", "", "trusted local journal with a confirmed active conflict check")
@@ -59,6 +60,10 @@ func main() {
 		autoApprove  = flag.Bool("auto-approve", false, "shorthand for -mode yolo (accept all tools without prompting)")
 	)
 	flag.Parse()
+	if *reviewMin < 0 {
+		fmt.Fprintln(os.Stderr, "-evidence-review-min-tools must be non-negative")
+		os.Exit(2)
+	}
 	var conflictGate string
 	if *journal != "" {
 		if *selfReview || *onDemand || *reviewRule != "" {
@@ -329,6 +334,12 @@ func main() {
 		approver = agent.DenyAllApprover{}
 	}
 
+	if !explicitFlags["evidence-review-min-tools"] && isInteractiveTTY && strings.TrimSpace(*oneShot) == "" && hcfg.EvidenceReviewMinTools != nil {
+		*reviewMin = *hcfg.EvidenceReviewMinTools
+	}
+	if *selfReview || *onDemand || *reviewDev {
+		*reviewMin = 0
+	}
 	var reviewPrompt string
 	if *selfReview || *onDemand {
 		if *onDemand && strings.TrimSpace(*reviewRule) == "" {
@@ -342,6 +353,8 @@ func main() {
 		onDelta = nil
 	}
 	sess, err := agent.NewSession(agent.SessionConfig{
+		EvidenceReviewMinTools: *reviewMin,
+
 		RecallSkills:      recall,
 		ReviewDevelopment: *reviewDev,
 		VerifyOutcomes:    *verifyCSV,

@@ -236,7 +236,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 					text = "Existing rules (reference only, never evidence):\n" + priorPages + "\n" + text
 				}
 				if mode == Independent {
-					text = formatHistoryForLearn(history) + "\n" + text
+					text = formatHistoryForLearn(history, opts.Synthetic) + "\n" + text
 				}
 				if notes != "" && !opts.Automatic {
 					text = "Original user notes:\n" + notes + "\n" + text

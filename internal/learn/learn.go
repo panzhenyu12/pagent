@@ -161,7 +161,10 @@ Rules:
    - <learn_case> is saved separately for future cross-domain evaluation and MUST be strictly scrubbed: NEVER include concrete run IDs, session IDs, internal hostnames/IPs, URLs, datasource UIDs, service names, secrets, or raw production log lines in <learn_case>.
 8. EXPERIENCE STRATIFICATION & ANTI-DOGMA (prevent premature over-fitting / tunnel vision):
    - Separate **Fact Maps** (API paths, log stream names, timezones, query syntax, source file locations, tool pitfalls) from **Candidate Playbooks / Hypotheses** (past root-cause patterns).
-   - Never frame a single past incident's root cause as an exclusive universal rule; pair every candidate playbook with the primary evidence to verify first and when NOT to apply it, because codebases and models continuously change.`
+   - Never frame a single past incident's root cause as an exclusive universal rule; pair every candidate playbook with the primary evidence to verify first and when NOT to apply it, because codebases and models continuously change.
+9. Audit your own mistakes before saving. Compare the original task constraints and tool results with the draft and final answer, even if the user did not correct you. A draft before [Evidence review] is superseded. Neither answer, the review instruction nor a successful invocation is independent proof.
+   - Prioritize one reusable prevention check for a demonstrated omission, drift, contradiction or unsupported inference. Identify the missed observation, the condition and how to recheck it. Cite the original observation, never the rewrite. If no mistake is supported, do not invent one.
+   - Check the proposed lesson against counterexamples across the turn. A quote must support the actual rule within its precise scope. Avoid generalizing a single path to all outcomes. Prioritize the smallest transferable correction over incidental tool tips. Check that a proposed exception is logically possible. Generalize from the counterexample. Leave incident counts, identifiers and specific timestamps out of the reusable rule. Do not promote sampled observations to exhaustive coverage, or provisional causes or unobserved outcomes to facts. Retain verified procedures, limits and exceptions. Skip anything without independent support.`
 
 // Propose distills a reusable Skill Proposal from the current session history
 // and/or explicit user guidance, then runs deterministic anti-bloat and security checks.
@@ -179,12 +182,12 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 	limited := opts.StepLimited
 	transcript := ""
 	if mode == Independent {
-		transcript = formatHistoryForLearn(history)
+		transcript = formatHistoryForLearn(history, opts.Synthetic)
 	} else {
 		// Only used to rank existing skills. Never reserialize the session
 		// transcript into the appended instruction.
 		for i := len(history) - 1; i >= 0; i-- {
-			if history[i].Role == provider.RoleUser {
+			if history[i].Role == provider.RoleUser && !opts.Synthetic[i] {
 				transcript = history[i].Content
 				break
 			}
@@ -383,7 +386,7 @@ func findSkillByName(existing []skill.Skill, name string) (skill.Skill, bool) {
 	return skill.Skill{}, false
 }
 
-func formatHistoryForLearn(history []provider.Message) string {
+func formatHistoryForLearn(history []provider.Message, synthetic map[int]bool) string {
 	var b strings.Builder
 	for i, msg := range history {
 		if b.Len() >= maxTranscriptChars {
@@ -392,7 +395,11 @@ func formatHistoryForLearn(history []provider.Message) string {
 		}
 		switch msg.Role {
 		case provider.RoleUser:
-			fmt.Fprintf(&b, "[%d] USER: %s\n", i, truncateRunes(strings.TrimSpace(msg.Content), maxSnippetRunes))
+			label := "USER"
+			if synthetic[i] {
+				label = "SYSTEM NOTE (not evidence)"
+			}
+			fmt.Fprintf(&b, "[%d] %s: %s\n", i, label, truncateRunes(strings.TrimSpace(msg.Content), maxSnippetRunes))
 		case provider.RoleAssistant:
 			if txt := strings.TrimSpace(msg.Content); txt != "" {
 				fmt.Fprintf(&b, "[%d] ASSISTANT: %s\n", i, truncateRunes(txt, maxSnippetRunes))

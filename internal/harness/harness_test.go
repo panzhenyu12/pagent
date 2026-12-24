@@ -429,3 +429,20 @@ func TestLearningAndBudgetOverrides(t *testing.T) {
 		}
 	}
 }
+
+func TestEvidenceReviewOverrides(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []int{0, 9, -1} {
+		writeFile(t, dir, "config.json", fmt.Sprintf(`{"schema_version":1,"evidence_review_min_tools":%d}`, n))
+		h, err := harness.LoadDir(dir, true)
+		if n < 0 {
+			if err == nil {
+				t.Fatal("negative threshold")
+			}
+			continue
+		}
+		if err != nil || *h.Config.EvidenceReviewMinTools != n {
+			t.Fatal(n, err)
+		}
+	}
+}

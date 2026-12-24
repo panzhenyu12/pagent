@@ -1428,7 +1428,11 @@ func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
 		m.activeIdx = -1
 		m.activeKind = ""
 		m.state = stateThinking
-		m.statusText = fmt.Sprintf("Step %d · %s (%s)", ev.Step, ev.Provider, ev.Model)
+		label := ev.Provider
+		if ev.Message == agent.EvidenceReviewLabel {
+			label = ev.Message
+		}
+		m.statusText = fmt.Sprintf("Step %d · %s (%s)", ev.Step, label, ev.Model)
 
 	case "step_done":
 		m.activeIdx = -1
@@ -1962,6 +1966,9 @@ func formatTurnFooterText(p provider.Provider, res agent.TurnResult) string {
 		fmt.Sprintf("out %s (think %s)", fmtTokens(u.Output), fmtTokens(u.Reasoning)),
 		formatBudget(res.Stats),
 		fmtDuration(res.Duration),
+	}
+	if res.EvidenceReview != "" {
+		parts = append(parts, "review "+res.EvidenceReview)
 	}
 	if res.StoppedByGuard {
 		parts = append(parts, "guard_stop")
