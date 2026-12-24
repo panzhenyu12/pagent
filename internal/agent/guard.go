@@ -89,9 +89,11 @@ func (g *LoopGuard) RecordStep(u provider.NormalizedUsage) {
 	g.weightedUsed += u.WeightedUnits(g.cfg.Weights)
 }
 
+func (g *LoopGuard) stepLimited() bool { return g.steps >= g.cfg.MaxSteps }
+
 // ShouldStop 判断是否达到步数上限或触及预算软阈值（预留 ReserveRatio 供无工具收尾使用）。
 func (g *LoopGuard) ShouldStop() (bool, string) {
-	if g.steps >= g.cfg.MaxSteps {
+	if g.stepLimited() {
 		return true, fmt.Sprintf("max steps reached (%d/%d)", g.steps, g.cfg.MaxSteps)
 	}
 	softLimit := g.cfg.MaxWeightedBudget * (1.0 - g.cfg.ReserveRatio)

@@ -35,6 +35,9 @@ type ChangeNote struct {
 }
 
 type ReviewOptions struct {
+	StepLimited  bool // allow only locally evidenced intermediate lessons
+	observations []stepObservation
+
 	OnEffects      func([]Effect)
 	EvidenceStart  int // earliest original message eligible as new evidence
 	RetryMaxTokens int // zero disables the single truncation retry
@@ -148,6 +151,12 @@ func (p *Proposal) prepareMerge(target skill.Skill, digest sourceStamp, history 
 
 func applyChanges(old string, edits []Change, history []provider.Message, guidance string, opts ReviewOptions) (string, []ChangeNote, error) {
 	return materialize(old, edits, func(_ int, c Change) (string, error) {
+		if opts.StepLimited {
+			if proof := opts.stepEvidence(c); proof != "" && !strings.Contains(old, strings.TrimSpace(c.Quote)) {
+				return proof, nil
+			}
+			return "", errors.New("no new evidence for partial lesson")
+		}
 		if strings.Contains(old, strings.TrimSpace(c.Quote)) || strings.TrimSpace(c.Quote) == "" {
 			return "", &repairableError{"does not cite new evidence"}
 		}

@@ -15,9 +15,10 @@ import (
 // on compaction or reset. The digest covers canonical message events, including
 // their origins and tool decisions, never a reconstructed snapshot.
 type TurnRef struct {
-	Seq    uint64
-	Count  int
-	Digest string
+	Seq         uint64
+	Count       int
+	Digest      string
+	StepLimited bool `json:"step_limited,omitempty"`
 }
 
 type turnIndex struct {
@@ -58,7 +59,7 @@ func (ix *turnIndex) add(e SessionEvent, line []byte) {
 			*ix = turnIndex{}
 			return
 		}
-		ix.last = TurnRef{Seq: e.Turn.Seq, Count: ix.count, Digest: hex.EncodeToString(ix.sum.Sum(nil))}
+		ix.last = TurnRef{Seq: e.Turn.Seq, StepLimited: e.Turn.StepLimited, Count: ix.count, Digest: hex.EncodeToString(ix.sum.Sum(nil))}
 		ix.skills = slices.Clone(e.Turn.Skills)
 		ix.sum = nil
 	}

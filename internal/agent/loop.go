@@ -20,6 +20,7 @@ type TurnResult struct {
 	Steps          int
 	DeniedCalls    int // Exclude permission denials from learning signals.
 	StoppedByGuard bool
+	StepLimited    bool // stop cause before any extra summary calls
 	StopReason     string
 	Usage          provider.NormalizedUsage
 	Stats          GuardStats
@@ -376,7 +377,9 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		// 检查步数上限或加权预算软阈值；触及则禁用工具进行无工具总结收尾
 		if stop, reason := guard.ShouldStop(); stop {
 			s.emit(TurnEvent{Kind: "guard_stop", Step: stepNo, Message: reason})
-			return s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart, turnID, continuations, turnOffset, suggested)
+			finished, err := s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart, turnID, continuations, turnOffset, suggested)
+			finished.DeniedCalls = result.DeniedCalls
+			return finished, err
 		}
 	}
 }
@@ -418,11 +421,13 @@ func (s *Session) finishWithoutTools(
 	continuations, turnOffset int,
 	suggested []skill.Suggestion,
 ) (TurnResult, error) {
+	stepLimited := guard.stepLimited()
 	// 收尾阶段任何提前返回都补写终态摘要，保证熔断轨迹不留缺口。
 	fail := func(err error) (TurnResult, error) {
 		s.endTurnTrace(turnID, TurnTrace{
 			Steps:          guard.Stats().Steps,
 			StoppedByGuard: true,
+			StepLimited:    stepLimited,
 			StopReason:     reason,
 			Compacted:      compacted,
 			DurationMs:     time.Since(turnStart).Milliseconds(),
@@ -548,6 +553,7 @@ func (s *Session) finishWithoutTools(
 		Answer:         answer.String(),
 		Steps:          stats.Steps,
 		StoppedByGuard: true,
+		StepLimited:    stepLimited,
 		StopReason:     reason,
 		Truncated:      truncated,
 		Compacted:      compacted,
@@ -559,6 +565,7 @@ func (s *Session) finishWithoutTools(
 		Answer:         answer.String(),
 		Steps:          stats.Steps,
 		StoppedByGuard: true,
+		StepLimited:    stepLimited,
 		StopReason:     reason,
 		Usage:          stats.Usage,
 		Stats:          stats,

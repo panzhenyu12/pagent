@@ -38,8 +38,26 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	if len(history) == 0 && guidance == "" {
 		return nil, usage, fmt.Errorf("nothing to learn yet: run a conversation first, or pass notes via '/learn <topic/notes>'")
 	}
+	if opts.StepLimited {
+		// Recompute the evidence boundary on retry, including after compaction.
+		start := len(history)
+		for i := len(history) - 1; i >= 0; i-- {
+			if history[i].Role == provider.RoleUser && !opts.Synthetic[i] {
+				start = i
+				break
+			}
+		}
+		opts.EvidenceStart = max(start, opts.EvidenceStart)
+		opts.observations = stepObservations(history, opts.EvidenceStart)
+		if len(opts.observations) == 0 {
+			return &Proposal{Action: "skip", SkipReason: "no observations from incomplete turn"}, usage, nil
+		}
+	}
 	if mode == Independent {
 		base.SystemPrompt = learnSystemPrompt
+		if opts.StepLimited {
+			base.SystemPrompt = stepPrompt
+		}
 		base.Messages = nil
 		base.Tools = nil
 	}
@@ -57,7 +75,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	}
 	var candidates []assessment
 	var answer, index string
-	if opts.OnEffects != nil && mode == Context && opts.Recheck == nil {
+	if !opts.StepLimited && opts.OnEffects != nil && mode == Context && opts.Recheck == nil {
 		candidates, answer = traceCandidates(history, opts.Synthetic)
 		index = effectPrompt(candidates)
 	}
@@ -99,6 +117,10 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 				return nil, fmt.Errorf("parse learn proposal: %w", err)
 			}
 			repaired = true
+			if opts.StepLimited {
+				text += "\nReturn only the requested JSON object with scoped changes or skip."
+				continue
+			}
 			text += "\n\n## Format Repair Reminder\nFor create, return the three tagged blocks <learn_meta>, <learn_markdown> and <learn_case> with raw Markdown. For merge return a single JSON object containing action, skill_name and changes, with no tags. Escape double quotes inside JSON strings."
 		}
 	}
@@ -107,7 +129,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 		force = map[string]bool{opts.Target: true}
 		guidance += "\nOnly merge into " + opts.Target + " or skip."
 	}
-	prompt, loaded := buildLearnPrompt(history, existing, guidance, force, mode)
+	prompt, loaded := buildLearnPrompt(history, existing, guidance, force, mode, opts.StepLimited)
 	if opts.Target != "" {
 		if _, ok := loaded[opts.Target]; !ok {
 			return nil, usage, fmt.Errorf("learn: cannot load feedback target %q", opts.Target)
@@ -165,7 +187,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	_, included := loaded[target]
 	if !strings.EqualFold(strings.TrimSpace(prop.Action), "skip") && target != "" && !included {
 		if _, ok := findSkillByName(existing, target); ok {
-			prompt, loaded = buildLearnPrompt(history, existing, guidance, map[string]bool{target: true}, mode)
+			prompt, loaded = buildLearnPrompt(history, existing, guidance, map[string]bool{target: true}, mode, opts.StepLimited)
 			if _, ok := loaded[target]; !ok {
 				return nil, usage, fmt.Errorf("learn: cannot load merge target %q safely (check file, version history and page limits)", target)
 			}
@@ -186,6 +208,9 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	}
 	prop.Action = strings.ToLower(strings.TrimSpace(prop.Action))
 	prop.SkillName = strings.ToLower(strings.TrimSpace(prop.SkillName))
+	if opts.StepLimited {
+		prop = partialLessons(prop, history, opts, existing)
+	}
 	if prop.Action == "create" || prop.Action == "merge" {
 		if old, ok := findSkillByName(existing, prop.SkillName); ok {
 			repair := func(items []repairItem, partial *Proposal) (map[int]editRepair, error) {
@@ -244,6 +269,15 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			}
 			if err := prop.prepareMerge(old, loaded[prop.SkillName], history, notes, opts, repair); err != nil {
 				return nil, usage, err
+			}
+		} else if opts.StepLimited && prop.Action == "create" {
+			body, notes, err := applyChanges("", prop.Changes, history, "", opts)
+			if err != nil {
+				return nil, usage, err
+			}
+			prop.MarkdownBody, prop.notes, prop.Changes = strings.TrimSpace(body), notes, nil
+			for _, note := range notes {
+				prop.Checks = append(prop.Checks, Check{"verified", note.Evidence})
 			}
 		} else if prop.Action == "merge" || len(prop.Changes) > 0 {
 			return nil, usage, fmt.Errorf("learn: unknown merge target %q", prop.SkillName)

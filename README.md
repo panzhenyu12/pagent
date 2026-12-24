@@ -87,6 +87,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 交互终端默认会在多步调查、工具报错后恢复或压缩前有证据时自动发起复盘，会产生额外模型费用。提案就绪后会直接展示预览，确认后才写入个人 Skill。TUI 中按 `Y` 确认、`N` 或 `Esc` 暂缓、`Ctrl+L` 重新打开，也可用 `/learn --review` 查看。暂缓确认后，后续符合条件的回合仍会自动复盘。同一会话内对同一 Skill 的兼容修订会在本地合并、去重，冲突项单独保留。不同 Skill 分别确认。学习输出默认上限为 32,768 Token，截断后立即重试一次。用 `/learn --status` 查状态，`/learn --retry` 从原上下文恢复失败任务，`/learn --dismiss` 取消或丢弃。用 `pagent -auto-learn=false` 只保留手动学习。详见 [M3g 会话学习](docs/M3g.md)。
 
+达到单次提问的步数上限时，若本轮有可核对的工具结果，程序会在收尾后立即安排复盘，独立提取中间方法、踩坑和已排除的假设。确认这些经验不会给未完成回合打上成功标签。预算熔断、工具被拒或拦截、回答截断等情形仍跳过自动复盘。
+
 已有 Skill 会按条修订。审阅时可核对原文、证据和适用范围。冲突未解决时保留旧版本。用 `/learn --history 名称` 查版本，`/learn --rollback 名称 v1` 恢复，`/learn --disable 名称` 停用个人版本。详见 [M3h 增量合并与回滚](docs/M3h.md)。
 
 交互会话默认跟踪经验的推荐、读取、引用和检查结果。`/learn --stats` 查看当前工作区的累计记录，`/learn --timeline` 按天查看首次应用步骤、工具调用和 Token。可以用 `/learn --feedback 名称 helpful` 确认上一轮读过的经验有帮助，或用 `stale`、`misleading`、`irrelevant` 指出问题。用 `-skill-feedback=false` 关闭。详见 [M3i 日常反馈](docs/M3i.md)。

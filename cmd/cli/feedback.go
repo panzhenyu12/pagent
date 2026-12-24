@@ -239,6 +239,10 @@ func (l *learningController) tagApplied(p *learn.Proposal, result *learn.ApplyRe
 	}
 	var warnings []error
 	for _, ref := range r.References() {
+		// Approving a local lesson does not endorse the unfinished trajectory.
+		if ref.StepLimited {
+			continue
+		}
 		if err := curation.Append(l.reviewRoot, l.workspace, l.sess.ID(), ref, curation.Positive, p.SkillName, result.Revision, "", ""); err != nil {
 			warnings = append(warnings, err)
 		}

@@ -142,6 +142,7 @@ type TurnTrace struct {
 	Answer         string        `json:"answer"`
 	Steps          int           `json:"steps"`
 	StoppedByGuard bool          `json:"stopped_by_guard,omitempty"`
+	StepLimited    bool          `json:"step_limited,omitempty"`
 	StopReason     string        `json:"stop_reason,omitempty"`
 	Truncated      bool          `json:"truncated,omitempty"`
 	Compacted      bool          `json:"compacted,omitempty"`

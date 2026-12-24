@@ -22,6 +22,7 @@ func TestQueueVerifiedChangesSurviveRestart(t *testing.T) {
 	more.Text = "- Preserve the original timestamp."
 	a := pendingTurn(1, patchProposal(t, root, Context, true, correction, add))
 	b := pendingTurn(2, patchProposal(t, root, Context, true, add, more))
+	b.Turn.StepLimited = true
 	file, _ := NewReviewFile(root, root, "batch")
 	roundTrip := func(q *Review) *Review {
 		if err := file.Save(q); err != nil {
@@ -83,7 +84,14 @@ func TestQueueKeepsOtherDraftsAndFailures(t *testing.T) {
 			t.Fatal(state, next)
 		}
 	}
-	q, _ = Combine(q, pendingTurn(3, makeDraft("first", "- Inspect clocks.\n- Inspect retries.")))
+	next := pendingTurn(3, makeDraft("first", "- Inspect clocks.\n- Inspect retries."))
+	next.Turn.StepLimited = true
+	next.Candidate.notes = []ChangeNote{{Evidence: "duplicate"}, {Evidence: "retry"}}
+	next.Candidate.Checks = []Check{{"verified", "duplicate"}, {"verified", "retry"}}
+	q, _ = Combine(q, next)
+	if len(q.Candidate.notes) != 1 || q.Candidate.notes[0].Evidence != "retry" || len(q.Candidate.Checks) != 1 || q.Candidate.Checks[0].Detail != "retry" {
+		t.Fatal("lost evidence", q.Candidate)
+	}
 	if q.Candidate.MarkdownBody != "- Inspect clocks.\n- Inspect retries." || len(q.References()) != 2 {
 		t.Fatal(q)
 	}

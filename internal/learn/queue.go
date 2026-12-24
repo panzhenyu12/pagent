@@ -361,18 +361,25 @@ func joinCreates(old, in Review) (*Review, *Review, string) {
 		return conflict()
 	}
 	n := len(rules)
-	for _, line := range extra {
+	p := *a
+	p.notes, p.Checks = slices.Clone(a.notes), slices.Clone(a.Checks)
+	for i, line := range extra {
 		if slices.ContainsFunc(rules, func(other string) bool { return opposed(line, other) }) {
 			return conflict()
 		}
 		if !slices.Contains(rules, line) {
 			rules = append(rules, line)
+			// Step-limit creates have one evidence note per rule. Don't
+			// attribute a duplicate's proof to a different retained rule.
+			if len(b.notes) == len(extra) && len(b.Checks) == len(extra) {
+				p.notes = append(p.notes, b.notes[i])
+				p.Checks = append(p.Checks, b.Checks[i])
+			}
 		}
 	}
 	if len(rules) == n {
 		return &old, nil, "duplicate · draft unchanged"
 	}
-	p := *a
 	p.MarkdownBody = heading + strings.Join(rules, "\n")
 	if utf8.RuneCountInString(p.MarkdownBody) > maxExistingBody {
 		return conflict()
