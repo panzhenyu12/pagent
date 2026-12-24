@@ -117,6 +117,9 @@ func TestCaseBatchAndGrounding(t *testing.T) {
 		}
 	}
 }
+
+const auditPass = `{"verdict":"pass","issues":[]}`
+
 func TestFullReview(t *testing.T) {
 	root := t.TempDir()
 	a := initial()
@@ -125,10 +128,10 @@ func TestFullReview(t *testing.T) {
 	ss, _ := skill.Discover(".", root)
 	opts := ReviewOptions{Organize: true, Target: "trace"}
 	req := sampleReq()
-	plan := `{"action":"merge","summary":"deduplicate and reorder","layout":[{"blocks":[2]},{"blocks":[1,3],"text":"- Check the queue first.","reason":"overlap"},{"blocks":[4],"retire":true,"reason":"unstable","quote":"a single job emitted two attempt IDs"}]}`
-	m := &stubProvider{reply: plan}
+	plan := `{"action":"merge","summary":"deduplicate and reorder","markdown_body":"- Keep the exception.\n\n- Check the queue first.","layout":[{"blocks":[2],"method":"keep exception"},{"blocks":[1,3],"method":"check queue"},{"blocks":[4],"retire":true,"reason":"unstable","quote":"a single job emitted two attempt IDs"}]}`
+	m := &stubProvider{replies: []string{plan, auditPass}}
 	p, _, err := DistillWithOptions(t.Context(), m, req, ss, "", Context, opts)
-	if err != nil || len(m.reqs) != 1 || p.Body() != "# Queue\n\n- Keep the exception.\n\n- Check the queue first." || strings.Contains(FormatPreview(p, ""), proof) {
+	if err != nil || len(m.reqs) != 2 || p.Body() != "# Queue\n\n- Keep the exception.\n\n- Check the queue first." || strings.Contains(FormatPreview(p, ""), proof) {
 		t.Fatal(err, p)
 	}
 	sent := m.reqs[0]
@@ -143,9 +146,9 @@ func TestFullReview(t *testing.T) {
 			t.Fatal("invalid plan")
 		}
 	}
-	retry := &stubProvider{replies: []string{strings.Replace(plan, "[1,3]", "[1]", 1), plan}}
+	retry := &stubProvider{replies: []string{strings.Replace(plan, "[1,3]", "[1]", 1), plan, auditPass}}
 	fixed, _, err := DistillWithOptions(t.Context(), retry, req, ss, "", Context, opts)
-	if err != nil || fixed.Body() != p.Body() || len(retry.reqs) != 2 {
+	if err != nil || fixed.Body() != p.Body() || len(retry.reqs) != 3 {
 		t.Fatal("layout retry", err)
 	}
 	saved := saveVersion(t, root, "", p, 2)
@@ -172,13 +175,13 @@ func TestRetireCaseRequiresCurrentEvidence(t *testing.T) {
 	saveVersion(t, root, "", initial(), 1)
 	saveVersion(t, root, "", distillCase(t, root, exampleCase("worker"), 1), 2)
 	ss, _ := skill.Discover(".", root)
-	plan := `{"action":"merge","layout":[{"blocks":[1,2]},{"case":"worker","retire":true,"reason":"changed","quote":"` + proof + `"}]}`
+	plan := `{"action":"merge","markdown_body":"- Check UTC timestamps.\n- Use attempt ID for all retries.","layout":[{"method":"queue","blocks":[1,2]},{"case":"worker","retire":true,"reason":"changed","quote":"` + proof + `"}]}`
 	opts := ReviewOptions{Target: "trace", Organize: true, MaxCases: 1}
 	req := sampleReq()
-	if _, _, e := DistillWithOptions(t.Context(), &stubProvider{reply: plan}, provider.TurnRequest{}, ss, "", Context, opts); e == nil {
+	if _, _, e := DistillWithOptions(t.Context(), &stubProvider{replies: []string{plan, auditPass}}, provider.TurnRequest{}, ss, "", Context, opts); e == nil {
 		t.Fatal("unverified removal")
 	}
-	m := &stubProvider{reply: plan}
+	m := &stubProvider{replies: []string{plan, auditPass}}
 	p, _, e := DistillWithOptions(t.Context(), m, req, ss, "", Context, opts)
 	if e != nil || !strings.Contains(FormatPreview(p, ""), "case worker") {
 		t.Fatal(e, p)

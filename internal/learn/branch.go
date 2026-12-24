@@ -113,7 +113,11 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 				return nil, fmt.Errorf("parse learn proposal: %w", err)
 			}
 			repaired = true
-			if opts.StepLimited || strings.HasPrefix(text, organizePrompt) {
+			if strings.HasPrefix(text, organizePrompt) {
+				text += "\nReturn <learn_meta> with valid JSON and <learn_markdown> with the complete raw manual or skip."
+				continue
+			}
+			if opts.StepLimited {
 				text += "\nReturn only the requested JSON object or skip."
 				continue
 			}
@@ -276,7 +280,8 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 				if mode == Independent {
 					base.SystemPrompt = ""
 				}
-				if err := prop.organize(propose, history, opts, stamp.cases); err != nil {
+				audit := independentAudit(ctx, p, base, &usage)
+				if err := prop.organize(propose, audit, history, opts, stamp.cases); err != nil {
 					if opts.Organize || ctx.Err() != nil {
 						return nil, usage, err
 					}

@@ -55,8 +55,8 @@ type LearnedCase struct {
 
 // Proposal is the structured distillation returned by Propose before user approval.
 type Proposal struct {
-	Example      *Case   `json:"example,omitempty"`
-	Layout       []group `json:"layout,omitempty"`
+	Example      *Case       `json:"example,omitempty"`
+	Layout       []sourceRef `json:"layout,omitempty"`
 	memory       maintenance
 	Action       string       `json:"action"` // "create" | "merge" | "skip"
 	SkillName    string       `json:"skill_name"`
@@ -689,9 +689,13 @@ func FormatPreview(prop *Proposal, targetSkillPath string) string {
 	for _, n := range prop.memory.Notes {
 		fmt.Fprintf(&b, "\n%s [%s] · %s · %s", n.Kind, n.Scope, n.Reason, n.Evidence)
 	}
-	if len(prop.memory.Cases) > 0 {
+	if len(prop.memory.Cases) > 0 || len(prop.memory.Derived) > 0 {
 		data, _ := json.MarshalIndent(prop.memory.retained(nil), "", "  ")
-		fmt.Fprintf(&b, "\n\n--- Private cases after approval ---\n%s", data)
+		label := "Private cases after approval"
+		if prop.memory.Cases == nil {
+			label = "New historical cases after approval"
+		}
+		fmt.Fprintf(&b, "\n\n--- %s ---\n%s", label, data)
 	}
 	if prop.AbstractCase != nil {
 		raw, _ := json.MarshalIndent(prop.AbstractCase, "", "  ")

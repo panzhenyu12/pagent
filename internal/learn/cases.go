@@ -30,6 +30,7 @@ type Case struct {
 }
 
 type maintenance struct {
+	Derived   []Case       `json:",omitempty"`
 	Retire    []string     `json:",omitempty"`
 	Edit      *Case        `json:",omitempty"`
 	Cases     []Case       `json:",omitempty"`
@@ -87,6 +88,15 @@ func upsert(cases []Case, c Case, limit int) ([]Case, bool) {
 	return append(out, c), true
 }
 
+func (c Case) complete() bool {
+	for _, s := range []string{c.Title, c.Clue, c.Turn, c.Check, c.Except} {
+		if strings.TrimSpace(s) == "" || strings.ContainsAny(s, "\r\n") || ContainsSecret(s) {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *Proposal) selectCase(current []Case, h []provider.Message, o ReviewOptions) {
 	if p.Example == nil {
 		return
@@ -97,11 +107,9 @@ func (p *Proposal) selectCase(current []Case, h []provider.Message, o ReviewOpti
 		return
 	}
 	c.Title = strings.TrimSpace(c.Title)
-	for _, s := range []string{c.Title, c.Clue, c.Turn, c.Check, c.Except} {
-		if strings.TrimSpace(s) == "" || strings.ContainsAny(s, "\r\n") || ContainsSecret(s) {
-			p.Warnings = append(p.Warnings, "Omitted incomplete or sensitive case.")
-			return
-		}
+	if !c.complete() {
+		p.Warnings = append(p.Warnings, "Omitted incomplete or sensitive case.")
+		return
 	}
 	o.observations = stepObservations(h, o.turnStart(h))
 	c.Evidence = o.stepEvidence(Change{Quote: c.Quote})
@@ -167,14 +175,14 @@ func RecallCase(cases []Case, query string) (string, error) {
 }
 
 func (p *Proposal) SameDraft(other *Proposal) bool {
-	return p.SkillName == other.SkillName && p.Body() == other.Body() && slices.Equal(p.memory.Cases, other.memory.Cases) && slices.Equal(p.memory.Retire, other.memory.Retire)
+	return p.SkillName == other.SkillName && p.Body() == other.Body() && slices.Equal(p.memory.Cases, other.memory.Cases) && slices.Equal(p.memory.Retire, other.memory.Retire) && slices.Equal(p.memory.Derived, other.memory.Derived)
 }
 
 // Each incoming turn proposes at most one case against the installed
 // revision. Apply it to the pending collection instead of replacing it.
 func (p *Proposal) joinMemory(in *Proposal) bool {
 	if p.memory.Organized != "" || in.memory.Organized != "" {
-		p.memory.Organized, p.memory.Notes, p.memory.Retire = "", nil, nil
+		p.memory.Organized, p.memory.Notes, p.memory.Retire, p.memory.Derived = "", nil, nil, nil
 		p.Warnings = append(p.Warnings, "Combined edits changed the layout. Run /learn --organize after approval.")
 	}
 	if in.memory.Edit == nil {
@@ -197,8 +205,18 @@ func (m maintenance) retained(previous []Case) []Case {
 	if m.Cases != nil {
 		previous = m.Cases
 	}
-	if len(m.Retire) == 0 {
-		return previous
+	if len(m.Retire) > 0 {
+		previous = slices.DeleteFunc(slices.Clone(previous), func(c Case) bool { return slices.Contains(m.Retire, c.Title) })
 	}
-	return slices.DeleteFunc(slices.Clone(previous), func(c Case) bool { return slices.Contains(m.Retire, c.Title) })
+	return append(previous[:len(previous):len(previous)], m.Derived...)
+}
+
+func (m *maintenance) dropDerived(title string) bool {
+	i := slices.IndexFunc(m.Derived, func(c Case) bool { return c.Title == title })
+	if i < 0 {
+		return false
+	}
+	m.Derived = slices.Delete(m.Derived, i, i+1)
+	m.Notes = slices.DeleteFunc(m.Notes, func(n ChangeNote) bool { return n.Kind == "historical case" && n.Scope == title })
+	return true
 }

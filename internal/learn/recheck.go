@@ -215,14 +215,19 @@ Drafts:
 ` + string(raw)
 }
 
-func decodeRepairs(text string) map[int]editRepair {
-	var out struct {
-		Repairs []json.RawMessage `json:"repairs"`
-	}
+func unwrapJSON(text string) string {
 	text = strings.TrimSpace(text)
 	if first, body, ok := strings.Cut(text, "\n"); ok && (strings.TrimSpace(first) == "```" || strings.EqualFold(strings.TrimSpace(first), "```json")) && strings.HasSuffix(body, "```") {
 		text = strings.TrimSpace(strings.TrimSuffix(body, "```"))
 	}
+	return text
+}
+
+func decodeRepairs(text string) map[int]editRepair {
+	var out struct {
+		Repairs []json.RawMessage `json:"repairs"`
+	}
+	text = unwrapJSON(text)
 	if json.Unmarshal([]byte(text), &out) != nil || out.Repairs == nil {
 		return nil
 	}

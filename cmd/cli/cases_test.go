@@ -16,8 +16,11 @@ import (
 type caseProvider struct{ stubProvider }
 
 func (p *caseProvider) Complete(ctx context.Context, req provider.TurnRequest) (provider.TurnResponse, error) {
+	if strings.HasPrefix(req.Messages[len(req.Messages)-1].Content, "Independently compare") {
+		return provider.TurnResponse{Text: `{"verdict":"pass","issues":[]}`}, nil
+	}
 	if strings.Contains(req.Messages[len(req.Messages)-1].Content, "ENTIRE numbered Skill") {
-		return provider.TurnResponse{Text: `{"action":"merge","layout":[{"blocks":[2,1]}]}`}, nil
+		return provider.TurnResponse{Text: `{"action":"merge","markdown_body":"- Check clock.\n- Check queue.","layout":[{"method":"compare queue times","blocks":[2,1]}]}`}, nil
 	}
 	return provider.TurnResponse{Text: `{"action":"create","skill_name":"demo","description":"debug queue","markdown_body":"- Check queue.\n\n- Check clock.","example":{"title":"Retry","clue":"Job replay","turn":"lost offset","check":"verify saved key","except":"clock skew","quote":"tool evidence"}}`}, nil
 }

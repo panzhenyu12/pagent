@@ -87,7 +87,7 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 交互终端默认会在多步调查、工具报错后恢复或压缩前有证据时自动发起复盘，会产生额外模型费用。提案就绪后会直接展示预览，确认后才写入个人 Skill。TUI 中按 `Y` 确认、`N` 或 `Esc` 暂缓、`Ctrl+L` 重新打开，也可用 `/learn --review` 查看。暂缓确认后，后续符合条件的回合仍会自动复盘。同一会话内对同一 Skill 的兼容修订会在本地合并、去重，冲突项单独保留。不同 Skill 分别确认。学习输出默认上限为 32,768 Token，截断后立即重试一次。用 `/learn --status` 查状态，`/learn --retry` 从原上下文恢复失败任务，`/learn --dismiss` 取消或丢弃。用 `pagent -auto-learn=false` 只保留手动学习。详见 [M3g 会话学习](docs/M3g.md)。
 
-**两级经验**。`read_skill` 返回方法论和少量案例线索。Agent 可以按当前症状调用 `read_case` 获取一个案例，核对反例和验证步骤。`/learn --organize 名称` 对整份手册做一次重排、压缩与过时内容审阅。默认每 4 个已保存版本后的下次合适修订也会自动整理。详见 [M4a](docs/M4a.md)。
+**两级经验**。`read_skill` 返回方法论和少量案例线索。Agent 可以按当前症状调用 `read_case` 获取一个案例，核对反例和验证步骤。`/learn --organize 名称` 通读整册，跨经历提炼共用方法、合并重复步骤、提取典型案例，再独立复核遗漏。默认每 4 个已保存版本后的下次合适修订也会自动整理。详见 [两级经验](docs/M4a.md) 和 [整册归纳](docs/M4b.md)。
 
 **收尾开关**。日常 CLI 默认按步数上限收尾，持续统计 Token。`pagent -budget-stop` 或在个人 Harness 设 `guard.budget_stop` 为 `true` 可开启加权预算收尾。显式指定 `-budget 数值` 也会开启，`-budget-stop=false` 优先。关闭后长任务可能产生更多费用。上下文压缩、单次输出上限和步数限制独立生效。
 
