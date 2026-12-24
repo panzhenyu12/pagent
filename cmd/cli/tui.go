@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -1096,7 +1095,7 @@ func (m *tuiModel) showLearnPreview(prop *learn.Proposal, auto bool) {
 	m.state = stateLearnConfirm
 	m.statusText = fmt.Sprintf("Confirm /learn · %s (%s)", prop.SkillName, prop.Action)
 	m.input.Blur()
-	targetPath := filepath.Join(m.cfg.learnSkillsDir, prop.SkillName, "SKILL.md")
+	targetPath := previewTarget(m.cfg.learnSkillsDir, prop)
 	m.blocks = append(m.blocks, chatBlock{
 		kind:  blkAlert,
 		title: fmt.Sprintf("📚 /learn Proposal: %s (%s)", prop.SkillName, strings.ToUpper(prop.Action)),
@@ -1201,7 +1200,7 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 func (m tuiModel) renderLearnCard() string {
 	prop := m.pendingLearn
 	innerW := max(20, m.width-4)
-	targetPath := filepath.Join(m.cfg.learnSkillsDir, prop.SkillName, "SKILL.md")
+	targetPath := previewTarget(m.cfg.learnSkillsDir, prop)
 	var lines []string
 	lines = append(lines, fmt.Sprintf("%s  %s  %s",
 		badgeApproval.Render("📚 /LEARN"),
@@ -1334,7 +1333,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 			var lines []string
 			lines = append(lines, "Discovered Skills (Progressive Disclosure):")
 			for _, s := range m.cfg.skills {
-				lines = append(lines, fmt.Sprintf("  • %-12s (%s): %s", s.Name, s.RelPath, s.Description))
+				lines = append(lines, fmt.Sprintf("  • %-12s (%s): %s", s.Name, s.Location(), s.Description))
 			}
 			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: strings.Join(lines, "\n")})
 		}

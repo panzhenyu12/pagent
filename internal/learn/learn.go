@@ -189,6 +189,9 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 		totalBodyRunes := 0
 		for _, s := range existing {
 			fmt.Fprintf(&b, "- %s [topic=%s]: %s\n", s.Name, s.Topic, s.Description)
+			if s.Scope == "shared" {
+				b.WriteString("  Shared across workspaces. Keep revisions transferable. Propose a separate new private Skill for local details.\n")
+			}
 			if !included[s.Name] || s.AbsPath == "" || (forceInclude != nil && !forceInclude[s.Name]) {
 				continue
 			}
@@ -668,7 +671,7 @@ func FormatPreview(prop *Proposal, targetSkillPath string) string {
 	}
 	if len(prop.memory.Cases) > 0 || len(prop.memory.Derived) > 0 {
 		data, _ := json.MarshalIndent(prop.memory.retained(nil), "", "  ")
-		label := "Private cases after approval"
+		label := "Cases after approval"
 		if prop.memory.Cases == nil {
 			label = "New historical cases after approval"
 		}

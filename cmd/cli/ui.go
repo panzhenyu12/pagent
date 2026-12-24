@@ -334,7 +334,7 @@ func (u *TerminalUI) PrintSkills(skills []skill.Skill) {
 	for _, s := range skills {
 		rows = append(rows, fmt.Sprintf("  %s %s %s",
 			styleToolName.Render(fmt.Sprintf("%-14s", s.Name)),
-			styleDim.Render("("+s.RelPath+")"),
+			styleDim.Render("("+s.Location()+")"),
 			s.Description,
 		))
 	}

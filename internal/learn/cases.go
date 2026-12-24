@@ -134,6 +134,9 @@ func Cases(root string, s skill.Skill) []Case {
 	if root == "" || !validSlugRe.MatchString(s.Name) {
 		return nil
 	}
+	if sharedSource(root, s.Name, s.AbsPath) {
+		root = SharedDir(root)
+	}
 	path, _ := filepath.Abs(filepath.Join(root, s.Name, "SKILL.md"))
 	if path != s.AbsPath {
 		return nil

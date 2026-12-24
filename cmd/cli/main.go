@@ -27,6 +27,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "skills" {
+		if err := manageSkills(os.Args[2:], os.Stdout); err != nil && err != flag.ErrHelp {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	var (
 		reviewMin    = flag.Int("evidence-review-min-tools", 0, "successful calls before a tool-free evidence review (interactive default from harness, 0 disables)")
 		reviewDev    = flag.Bool("review-dev", false, "one development recheck for explicit Verify: commands, keeping the existing approval policy")
@@ -41,7 +48,7 @@ func main() {
 		learnMode    = flag.String("learn-mode", "", "learning mode: context | independent (default from harness)")
 		trackSkills  = flag.Bool("skill-feedback", false, "contextual skill suggestions and local feedback (default from harness in interactive sessions)")
 		autoLearn    = flag.Bool("auto-learn", false, "suggest learning after evidence in interactive sessions (default from harness)")
-		learnScope   = flag.String("learn-scope", "workspace", "personal Skill library: workspace or global (legacy library)")
+		learnScope   = flag.String("learn-scope", "workspace", "personal Skill library: workspace with shared Skills, or global (legacy only)")
 		learnDir     = flag.String("learn-dir", "", "personal directory for /learn skills (default ~/.config/pagent/skills; outside git repos)")
 		mcpConfig    = flag.String("mcp", "", "optional path to mcp.json for bridging external stdio/HTTP MCP servers")
 		autoSession  = flag.Bool("auto-session", false, "save local plaintext session traces (default on for interactive terminals, off for -p and pipes)")
@@ -253,6 +260,9 @@ func main() {
 		guardCfg.TailBytes = *v
 	}
 	roots := []string{learnSkillsDir}
+	if shared := learn.SharedDir(learnSkillsDir); shared != "" {
+		roots = append(roots, shared)
+	}
 	for _, d := range strings.Split(*skillsDirs, ",") {
 		d = strings.TrimSpace(d)
 		if d == "" {
@@ -550,38 +560,24 @@ func scopedLibrary(root, cases, workspace, scope string) (string, string, error)
 		if err != nil {
 			return "", "", err
 		}
+		for _, base := range []string{root, cases} {
+			for _, sub := range []string{".workspaces", filepath.Join(".workspaces", hash[:32]), ".shared"} {
+				info, err := os.Lstat(filepath.Join(base, sub))
+				if os.IsNotExist(err) {
+					continue
+				}
+				if err != nil {
+					return "", "", err
+				}
+				if !info.IsDir() {
+					return "", "", fmt.Errorf("expected a real directory for personal skill scope %q", sub)
+				}
+			}
+		}
 		return filepath.Join(root, ".workspaces", hash[:32]), filepath.Join(cases, ".workspaces", hash[:32]), nil
 	default:
 		return "", "", fmt.Errorf("invalid -learn-scope %q (workspace or global)", scope)
 	}
-}
-
-func discoverAllSkills(rootDir, skillsFlag, learnSkillsDir string) ([]skill.Skill, error) {
-	var groups [][]skill.Skill
-	// 个人 /learn 技能优先加载（保证用户最新学到的技能在同名时优先生效）
-	if strings.TrimSpace(learnSkillsDir) != "" {
-		personal, err := skill.Discover(rootDir, learnSkillsDir)
-		if err != nil {
-			return nil, err
-		}
-		groups = append(groups, personal)
-	}
-	if strings.TrimSpace(skillsFlag) != "" {
-		var dirs []string
-		for _, d := range strings.Split(skillsFlag, ",") {
-			if s := strings.TrimSpace(d); s != "" {
-				dirs = append(dirs, s)
-			}
-		}
-		if len(dirs) > 0 {
-			ws, err := skill.Discover(rootDir, dirs...)
-			if err != nil {
-				return nil, err
-			}
-			groups = append(groups, ws)
-		}
-	}
-	return learn.SortedUniqueSkills(groups...), nil
 }
 
 func handleCommand(
@@ -783,7 +779,7 @@ func webSearchStatus(sess *agent.Session) string {
 
 // Automatic and manual reviews use the same explicit, local approval step.
 func confirmLearning(scanner *bufio.Scanner, learner *learningController, skillCatalog *skill.Catalog, basePrompt, rootDir, skillsFlag, learnSkillsDir, learnedCasesDir string, prop *learn.Proposal, ui *TerminalUI) {
-	targetPath := filepath.Join(learnSkillsDir, prop.SkillName, "SKILL.md")
+	targetPath := previewTarget(learnSkillsDir, prop)
 	ui.PrintInfo(learn.FormatPreview(prop, targetPath))
 	if prop.Blocked != "" {
 		return

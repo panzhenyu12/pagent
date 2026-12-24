@@ -80,18 +80,36 @@ func openStore(root, cases, name string, write bool) (*store, error) {
 	if !validSlugRe.MatchString(name) || strings.TrimSpace(root) == "" {
 		return nil, fmt.Errorf("invalid skill name or directory")
 	}
+	if write {
+		if err := os.MkdirAll(filepath.Join(root, name), 0700); err != nil {
+			return nil, err
+		}
+	}
+	return openExisting(root, cases, name, write)
+}
+
+func lockDirectory(dir string, write bool) (*os.File, error) {
+	mode := syscall.LOCK_SH
+	if write {
+		mode = syscall.LOCK_EX
+	}
+	lock, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+	if err != nil {
+		return nil, err
+	}
+	if err = syscall.Flock(int(lock.Fd()), mode); err != nil {
+		lock.Close()
+		return nil, err
+	}
+	return lock, nil
+}
+
+func openExisting(root, cases, name string, write bool) (*store, error) {
 	dir, err := filepath.Abs(filepath.Join(root, name))
 	if err != nil {
 		return nil, err
 	}
-	mode := syscall.LOCK_SH
-	if write {
-		mode = syscall.LOCK_EX
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			return nil, err
-		}
-	}
-	lock, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+	lock, err := lockDirectory(dir, write)
 	if err != nil {
 		return nil, fmt.Errorf("open personal skill %q: %w", name, err)
 	}
@@ -101,9 +119,6 @@ func openStore(root, cases, name string, write bool) (*store, error) {
 			lock.Close()
 		}
 	}()
-	if err = syscall.Flock(int(lock.Fd()), mode); err != nil {
-		return nil, err
-	}
 	s := &store{lock: lock, active: filepath.Join(dir, "SKILL.md"), history: filepath.Join(dir, historyFile)}
 	if cases != "" {
 		s.cases = filepath.Join(cases, name+".json")
@@ -191,6 +206,7 @@ type restorePlan struct {
 // PlanRestore is read-only. Version zero denotes disabling the personal
 // override. A rollback always creates a new revision at confirmation.
 func PlanRestore(root, cases, name string, version int) (*Proposal, error) {
+	root, cases = versionDirs(root, cases, name)
 	s, err := openStore(root, cases, name, false)
 	if err != nil {
 		return nil, err
@@ -201,7 +217,7 @@ func PlanRestore(root, cases, name string, version int) (*Proposal, error) {
 		return nil, fmt.Errorf("unknown version %d for %s", version, name)
 	}
 	plan := &restorePlan{before: s.current, checksum: s.journal.Checksum, from: version}
-	p := &Proposal{Action: "disable", SkillName: name, Description: "Remove the personal skill from the active index", Summary: "Keep history for later recovery", source: "manual", restore: plan}
+	p := &Proposal{Action: "disable", SkillName: name, Description: "Remove the personal skill from the active index", Summary: "Keep history for later recovery", source: "manual", restore: plan, sourcePath: s.active}
 	if version > 0 {
 		plan.after = v[version-1].Content
 		if plan.after.Markdown == "" {
@@ -236,6 +252,7 @@ func PlanRestore(root, cases, name string, version int) (*Proposal, error) {
 
 // History reads locally, without invoking the provider or creating files.
 func History(root, cases, name string, version int) (string, error) {
+	root, cases = versionDirs(root, cases, name)
 	s, err := openStore(root, cases, name, false)
 	if err != nil {
 		return "", err
@@ -340,7 +357,18 @@ func Apply(root, cases string, p *Proposal) (*ApplyResult, error) {
 	if p.Action == "skip" {
 		return &ApplyResult{}, nil
 	}
-	s, err := openStore(root, cases, p.SkillName, true)
+	if SharedDir(root) != "" {
+		lock, err := lockLibrary(root, false)
+		if err != nil {
+			return nil, err
+		}
+		defer lock.Close()
+	}
+	target, targetCases := p.Destination(root, cases)
+	if current, _ := versionDirs(root, cases, p.SkillName); target != current {
+		return nil, fmt.Errorf("skill visibility changed; refresh and review again")
+	}
+	s, err := openStore(target, targetCases, p.SkillName, true)
 	if err != nil {
 		return nil, err
 	}

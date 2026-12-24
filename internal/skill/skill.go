@@ -13,11 +13,20 @@ import (
 // 启动期仅加载元数据（Name / Description / Topic / RelPath）注入 SystemPrompt 索引；
 // 真正命中任务时再由模型通过 read_skill(name) 读取指南，并按需读取操作主题。
 type Skill struct {
+	Scope       string // assigned by discovery, never by the Skill document
 	Name        string
 	Description string
 	Topic       string
 	RelPath     string // 相对于 workspace root 的路径（全局 skill 则显示 ~/.config/... 或绝对路径）
 	AbsPath     string
+}
+
+// Location omits private directory names when listing managed Skills.
+func (s Skill) Location() string {
+	if s.Scope != "" && s.Scope != "project" {
+		return s.Scope
+	}
+	return s.RelPath
 }
 
 // Catalog 持有当前已发现技能的并发安全索引，供只读 read_skill 工具与 /learn 热更新共享。
@@ -166,7 +175,9 @@ func FormatPromptSection(skills []Skill) string {
 	b.WriteString("\n\n## Available Skills (Progressive Disclosure)\n")
 	b.WriteString("Use read_skill(name) or read_file on a workspace path when relevant. Check applicability against current evidence.\n")
 	for _, s := range skills {
-		if filepath.IsAbs(s.RelPath) {
+		if s.Scope == "shared" {
+			fmt.Fprintf(&b, "- %s (shared): %s\n", s.Name, s.Description)
+		} else if filepath.IsAbs(s.RelPath) {
 			fmt.Fprintf(&b, "- %s: %s\n", s.Name, s.Description)
 		} else {
 			fmt.Fprintf(&b, "- %s (%s): %s\n", s.Name, s.RelPath, s.Description)

@@ -83,9 +83,11 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 #### 从当前会话学习
 
-[M4e 通用化与架构精简](docs/M4e.md) 将具体操作留在 Skill 和 Case 中。模型决定怎样解决问题和何时修正经验，程序核对执行状态、引文和版本。个人库默认按 `-root` 隔离。升级后用 `pagent -learn-scope global` 访问原共享库及旧待审记录。用 `-skills` 额外加载选定的共享目录。
+[M4e 通用化与架构精简](docs/M4e.md) 将具体操作留在 Skill 和 Case 中。模型决定怎样解决问题和何时修正经验，程序核对执行状态、引文和版本。用 `-skills` 额外加载指定的项目包。
 
 [M4f 任务复盘](docs/M4f.md) 先还原用户目标、成功标准和解决方法，再决定经验归属。一轮可同时新建和修订多份 Skill，分别核验、确认，并独立查漏。复盘和查漏会增加模型调用。可用 `learning.task_review: false` 切回单提案流程。
+
+[M4g 统一个人经验库](docs/M4g.md) 默认同时加载当前工作区的私有经验和经用户确认的共享经验。用 `pagent skills list` 看范围和版本。用 `pagent skills share NAME` 预览，`pagent skills -apply share NAME` 共享整份 Skill、历史和案例。用 `unshare` 收回到当前工作区。用 `pagent skills -apply import NAME` 从旧库只导入最新快照，原件保留。`pagent -learn-scope global` 仍可访问旧库及原待审记录。
 
 排障完成后输入 `/learn`，也可以用 `/learn 重点记下如何排除重复投递` 指明方向。默认复用当前会话前缀，`/learn --independent` 保留独立整理模式。两种方式都沿用会话的模型和思考配置。
 
