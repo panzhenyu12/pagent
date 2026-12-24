@@ -16,7 +16,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
-const learnHelp = "/learn [--context|--independent] [notes] | /learn --review | /learn --status | /learn --retry | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
+const learnHelp = "/learn [--context|--independent] [notes] | /learn --organize NAME | /learn --review | /learn --status | /learn --retry | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
 
 // The UI owns scheduling. Workers have frozen inputs and may only read the
 // waiting checkpoint metadata under reviewMu, never dispatch tools or apply skills.
@@ -125,6 +125,13 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 			return learnResult{err: fmt.Errorf("learning checkpoint: %w", err)}
 		}
 		options := learn.ReviewOptions{StepLimited: record.Turn.StepLimited, EvidenceStart: record.EvidenceStart, Target: record.Target, Focus: record.Focus, Automatic: record.Automatic, Synthetic: snap.Synthetic, RetryMaxTokens: retry, OnRetry: func(limit int) { record.RetryLimit = limit }}
+		options.Organize = record.Organize
+		if l.cfg.MaxCases != nil {
+			options.MaxCases = *l.cfg.MaxCases
+		}
+		if l.cfg.OrganizeEvery != nil && prior.PendingHint() == "" {
+			options.OrganizeEvery = *l.cfg.OrganizeEvery
+		}
 		var effects []learn.Effect
 		if l.feedback != nil {
 			options.OnEffects = func(es []learn.Effect) { effects = es }
@@ -337,6 +344,15 @@ func (l *learningController) manual(ctx context.Context, args string) (func() le
 	if strings.HasPrefix(args, "--") {
 		option := strings.Fields(args)[0]
 		switch option {
+		case "--organize":
+			fields := strings.Fields(args)
+			if len(fields) != 2 {
+				return nil, fmt.Errorf("usage: /learn --organize NAME")
+			}
+			if _, ok := l.catalog.Get(fields[1]); !ok {
+				return nil, fmt.Errorf("unknown skill %q", fields[1])
+			}
+			return l.reviewJob(ctx, l.sess.LearningSnapshot(), l.catalog.List(), learn.Review{Target: fields[1], Mode: mode, Organize: true}, nil), nil
 		case "--context":
 			mode = learn.Context
 		case "--independent":
@@ -527,7 +543,7 @@ func (l *learningController) receive(r autoResult) string {
 		if q.Candidate == nil {
 			l.ready, l.offer = nil, false
 		} else {
-			changed := l.ready == nil || l.ready.SkillName != q.Candidate.SkillName || l.ready.MarkdownBody != q.Candidate.MarkdownBody || l.ready.Blocked != q.Candidate.Blocked
+			changed := l.ready == nil || !l.ready.SameDraft(q.Candidate) || l.ready.Blocked != q.Candidate.Blocked
 			l.ready = q.Candidate
 			if changed {
 				l.offer = q.State == "pending"

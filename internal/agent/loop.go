@@ -363,7 +363,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		// Look for a more specific symptom when a tool fails.
 		if stop, _ := guard.ShouldStop(); s.recall != nil && !stop && len(suggested) < 2 {
 			for _, tr := range executed {
-				if tr.ToolName == "read_skill" || tr.ToolName == "read_artifact" {
+				if tr.ToolName == "read_skill" || tr.ToolName == "read_case" || tr.ToolName == "read_artifact" {
 					continue
 				}
 				if tr.IsError || tr.ToolName == "exec" && strings.HasPrefix(tr.Content, "exit_code: ") && !strings.HasPrefix(tr.Content, "exit_code: 0\n") {

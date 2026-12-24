@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"time"
@@ -19,6 +20,7 @@ const historyFile = ".learn-history.json"
 // A version is a complete, recoverable personal snapshot. Empty Markdown
 // means explicitly disabled. History is never part of the model's index.
 type snapshot struct {
+	Cases    []Case `json:"cases,omitempty"`
 	Markdown string `json:"markdown"`
 	Case     string `json:"case,omitempty"`
 }
@@ -106,15 +108,9 @@ func openStore(root, cases, name string, write bool) (*store, error) {
 	if cases != "" {
 		s.cases = filepath.Join(cases, name+".json")
 	}
-	raw, err := readLocal(s.history)
+	s.journal, err = readJournal(s.history, name)
 	if err != nil {
 		return nil, err
-	}
-	s.journal.Name = name
-	if raw != "" {
-		if err = json.Unmarshal([]byte(raw), &s.journal); err != nil || s.journal.Name != name || len(s.journal.Versions) == 0 || s.journal.digest() != s.journal.Checksum {
-			return nil, fmt.Errorf("invalid history for %q; refusing to overwrite it", name)
-		}
 	}
 	if s.current.Markdown, err = readLocal(s.active); err != nil {
 		return nil, err
@@ -122,8 +118,22 @@ func openStore(root, cases, name string, write bool) (*store, error) {
 	if s.current.Case, err = readLocal(s.cases); err != nil {
 		return nil, err
 	}
+	s.current.Cases = s.journal.activeCases(s.current.Markdown)
 	ok = true
 	return s, nil
+}
+
+func readJournal(path, name string) (journal, error) {
+	var j journal
+	raw, err := readLocal(path)
+	if err != nil {
+		return j, err
+	}
+	j.Name = name
+	if raw != "" && (json.Unmarshal([]byte(raw), &j) != nil || j.Name != name || len(j.Versions) == 0 || j.digest() != j.Checksum) {
+		return journal{}, fmt.Errorf("invalid history for %q; refusing to overwrite it", name)
+	}
+	return j, nil
 }
 
 // The directory lock is stable across atomic file replacements.
@@ -169,7 +179,7 @@ func (s *store) external() bool {
 	if len(v) == 0 {
 		return s.current.Markdown != ""
 	}
-	return v[len(v)-1].Content != s.current
+	return !reflect.DeepEqual(v[len(v)-1].Content, s.current)
 }
 
 type restorePlan struct {
@@ -202,8 +212,9 @@ func PlanRestore(root, cases, name string, version int) (*Proposal, error) {
 			return nil, fmt.Errorf("invalid skill snapshot v%d", version)
 		}
 		p.Action, p.Description, p.Topic = "rollback", desc, topic
-		p.Summary = fmt.Sprintf("Restore v%d as a new revision, including its abstract case", version)
+		p.Summary = fmt.Sprintf("Restore v%d as a new revision, including its cases", version)
 		p.MarkdownBody = stripFrontmatter(plan.after.Markdown)
+		p.memory.Cases = plan.after.Cases
 		if plan.after.Case != "" {
 			var record struct {
 				Case *LearnedCase `json:"case"`
@@ -216,7 +227,7 @@ func PlanRestore(root, cases, name string, version int) (*Proposal, error) {
 	} else if s.current.Markdown == "" {
 		return nil, fmt.Errorf("no active personal skill %q", name)
 	}
-	if plan.after == plan.before {
+	if reflect.DeepEqual(plan.after, plan.before) {
 		return nil, fmt.Errorf("v%d already active", version)
 	}
 	annotateMergeDiff(p, stripFrontmatter(plan.before.Markdown))
@@ -255,7 +266,7 @@ func History(root, cases, name string, version int) (string, error) {
 			fmt.Fprintf(&b, "\n  %s [%s] %s · %s", note.Kind, note.Scope, note.Reason, note.Evidence)
 		}
 		if version > 0 {
-			b.WriteString("\n" + r.Content.Markdown)
+			b.WriteString("\n" + r.Content.Markdown + caseIndex(r.Content.Cases))
 		}
 	}
 	return b.String(), nil
@@ -263,7 +274,7 @@ func History(root, cases, name string, version int) (string, error) {
 
 func nextSnapshot(s *store, p *Proposal) (snapshot, error) {
 	if p.restore != nil {
-		if s.current != p.restore.before || s.journal.Checksum != p.restore.checksum {
+		if !reflect.DeepEqual(s.current, p.restore.before) || s.journal.Checksum != p.restore.checksum {
 			return snapshot{}, fmt.Errorf("skill or history changed; review the rollback again")
 		}
 		return p.restore.after, nil
@@ -291,11 +302,11 @@ func nextSnapshot(s *store, p *Proposal) (snapshot, error) {
 	if s.current.Markdown == "" && len(s.journal.Versions) > 0 {
 		return snapshot{}, fmt.Errorf("inactive personal skill; use --rollback to restore before learning")
 	}
-	next := snapshot{Markdown: renderSkill(p), Case: s.current.Case}
+	next := snapshot{Markdown: renderSkill(p), Case: s.current.Case, Cases: p.memory.retained(s.current.Cases)}
 	// Keep project-specific frontmatter and trigger metadata verbatim on
 	// targeted updates. Only the managed timestamp changes.
 	if p.header != "" {
-		next.Markdown = p.header + "\n\n" + p.MarkdownBody + "\n"
+		next.Markdown = p.header + "\n\n" + p.Body() + "\n"
 	}
 	if p.AbstractCase != nil && s.cases != "" && !abstractCaseContainsSecret(p.AbstractCase) {
 		data, err := json.MarshalIndent(struct {
@@ -353,7 +364,7 @@ func Apply(root, cases string, p *Proposal) (*ApplyResult, error) {
 	if source == "" {
 		source = "manual"
 	}
-	s.journal.add(p.Action, source, from, p.notes, next)
+	s.journal.add(p.Action, source, from, append(p.notes, p.memory.Notes...), next)
 	// Publish each file atomically. If a later write fails, restore the
 	// previously active pair. A crash is detected as drift on next open.
 	caseChanged := s.cases != "" && next.Case != s.current.Case

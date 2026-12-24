@@ -46,3 +46,12 @@ func applyHarnessOverrides(
 		*autoCompact = *hcfg.Compaction.MaxContextTokens
 	}
 }
+
+// Explicit budgets (including evaluation runner caps) opt in, unless the
+// caller also set the dedicated switch.
+func budgetStopEnabled(cfg iharness.GuardConfig, explicit map[string]bool, flag bool) bool {
+	if explicit["budget-stop"] {
+		return flag
+	}
+	return explicit["budget"] || cfg.BudgetStop != nil && *cfg.BudgetStop
+}

@@ -1960,7 +1960,7 @@ func formatTurnFooterText(p provider.Provider, res agent.TurnResult) string {
 		fmt.Sprintf("%d step(s)", res.Steps),
 		fmt.Sprintf("in %s (Turn cache %s)", fmtTokens(u.TotalInput()), cacheHit(u)),
 		fmt.Sprintf("out %s (think %s)", fmtTokens(u.Output), fmtTokens(u.Reasoning)),
-		fmt.Sprintf("budget %s/%s", fmtTokens(int(res.Stats.WeightedUsed)), fmtTokens(int(res.Stats.BudgetLimit))),
+		formatBudget(res.Stats),
 		fmtDuration(res.Duration),
 	}
 	if res.StoppedByGuard {

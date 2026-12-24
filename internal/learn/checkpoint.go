@@ -15,6 +15,7 @@ import (
 // One atomic queue per saved conversation. The transcript stays in the
 // session log. Never persist incomplete model output or raw provider errors.
 type Review struct {
+	Organize                bool `json:",omitempty"`
 	State                   string
 	Turn                    agent.TurnRef
 	Mode                    Mode
@@ -34,6 +35,7 @@ type Review struct {
 // Private merge metadata must survive restart, but must never be accepted
 // through Proposal's model-facing JSON decoder.
 type reviewDisk struct {
+	Memory maintenance
 	Review
 	Queue                                   []reviewDisk `json:",omitempty"`
 	Blocked, Source, Header, Path           string
@@ -123,6 +125,7 @@ func (d *reviewDisk) restore() error {
 		if p == nil || !validSlugRe.MatchString(p.SkillName) || (p.Action != "merge" && p.Action != "create") || (d.State == "conflict") != (d.Blocked != "") || (p.Action == "merge") != (d.Path != "") {
 			return invalid
 		}
+		p.memory = d.Memory
 		p.Checks = d.Checks
 		p.retryable = d.Retryable
 		p.disputed = d.Disputed
@@ -177,6 +180,7 @@ func encodeReview(r *Review) (reviewDisk, error) {
 			candidate.Changes[i].Quote = ""
 		}
 		d.Candidate = &candidate
+		d.Memory = p.memory
 		d.Checks = p.Checks
 		d.Retryable = p.retryable
 		d.Disputed = p.disputed

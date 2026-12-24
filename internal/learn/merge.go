@@ -35,8 +35,10 @@ type ChangeNote struct {
 }
 
 type ReviewOptions struct {
-	StepLimited  bool // allow only locally evidenced intermediate lessons
-	observations []stepObservation
+	MaxCases, OrganizeEvery int
+	Organize                bool
+	StepLimited             bool // allow only locally evidenced intermediate lessons
+	observations            []stepObservation
 
 	OnEffects      func([]Effect)
 	EvidenceStart  int // earliest original message eligible as new evidence
@@ -74,7 +76,7 @@ func (opts ReviewOptions) evidence(history []provider.Message, guidance, quote s
 			continue
 		}
 		for _, tr := range msg.ToolResults {
-			if !tr.IsError && tr.ToolName != "read_skill" && strings.Contains(tr.Content, quote) {
+			if !tr.IsError && tr.ToolName != "read_skill" && tr.ToolName != "read_case" && strings.Contains(tr.Content, quote) {
 				return fmt.Sprintf("%s[%d] #%s", tr.ToolName, i, tag)
 			}
 		}
@@ -83,6 +85,8 @@ func (opts ReviewOptions) evidence(history []provider.Message, guidance, quote s
 }
 
 type sourceStamp struct {
+	cases          []Case
+	versions       int
 	skill, history [sha256.Size]byte
 	pages          *skillPages
 }
@@ -124,6 +128,8 @@ func (p *Proposal) prepareMerge(target skill.Skill, digest sourceStamp, history 
 		if err := p.reviewBatch(old, digest.pages, history, guidance, opts, repair); err != nil {
 			return err
 		}
+	} else if p.MarkdownBody == "" {
+		p.MarkdownBody = old
 	} else {
 		// Older clients return a complete document. Only a literal extension
 		// can be accepted without approving arbitrary rewrites or omissions.
@@ -137,7 +143,7 @@ func (p *Proposal) prepareMerge(target skill.Skill, digest sourceStamp, history 
 	if p.Blocked != "" {
 		p.AbstractCase = nil
 	}
-	if p.Blocked == "" && old == p.MarkdownBody {
+	if p.Blocked == "" && old == p.MarkdownBody && p.memory.Cases == nil && !opts.Organize {
 		p.Action = "skip"
 		p.SkipReason = "already documented"
 		return nil

@@ -35,19 +35,15 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 		return nil, usage, fmt.Errorf("invalid learn mode %q", mode)
 	}
 	history := base.Messages
-	if len(history) == 0 && guidance == "" {
+	if len(history) == 0 && guidance == "" && !opts.Organize {
 		return nil, usage, fmt.Errorf("nothing to learn yet: run a conversation first, or pass notes via '/learn <topic/notes>'")
+	}
+	if opts.Organize && opts.Target == "" {
+		return nil, usage, fmt.Errorf("whole review requires a target skill")
 	}
 	if opts.StepLimited {
 		// Recompute the evidence boundary on retry, including after compaction.
-		start := len(history)
-		for i := len(history) - 1; i >= 0; i-- {
-			if history[i].Role == provider.RoleUser && !opts.Synthetic[i] {
-				start = i
-				break
-			}
-		}
-		opts.EvidenceStart = max(start, opts.EvidenceStart)
+		opts.EvidenceStart = opts.turnStart(history)
 		opts.observations = stepObservations(history, opts.EvidenceStart)
 		if len(opts.observations) == 0 {
 			return &Proposal{Action: "skip", SkipReason: "no observations from incomplete turn"}, usage, nil
@@ -75,7 +71,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	}
 	var candidates []assessment
 	var answer, index string
-	if !opts.StepLimited && opts.OnEffects != nil && mode == Context && opts.Recheck == nil {
+	if !opts.Organize && !opts.StepLimited && opts.OnEffects != nil && mode == Context && opts.Recheck == nil {
 		candidates, answer = traceCandidates(history, opts.Synthetic)
 		index = effectPrompt(candidates)
 	}
@@ -117,8 +113,8 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 				return nil, fmt.Errorf("parse learn proposal: %w", err)
 			}
 			repaired = true
-			if opts.StepLimited {
-				text += "\nReturn only the requested JSON object with scoped changes or skip."
+			if opts.StepLimited || strings.HasPrefix(text, organizePrompt) {
+				text += "\nReturn only the requested JSON object or skip."
 				continue
 			}
 			text += "\n\n## Format Repair Reminder\nFor create, return the three tagged blocks <learn_meta>, <learn_markdown> and <learn_case> with raw Markdown. For merge return a single JSON object containing action, skill_name and changes, with no tags. Escape double quotes inside JSON strings."
@@ -129,7 +125,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 		force = map[string]bool{opts.Target: true}
 		guidance += "\nOnly merge into " + opts.Target + " or skip."
 	}
-	prompt, loaded := buildLearnPrompt(history, existing, guidance, force, mode, opts.StepLimited)
+	prompt, loaded := buildLearnPrompt(history, existing, guidance, force, mode, opts)
 	if opts.Target != "" {
 		if _, ok := loaded[opts.Target]; !ok {
 			return nil, usage, fmt.Errorf("learn: cannot load feedback target %q", opts.Target)
@@ -167,7 +163,9 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	var prop *Proposal
 	var err error
 	var priorPages string
-	if prior := opts.Recheck; prior != nil {
+	if opts.Organize {
+		prop = &Proposal{Action: "merge", SkillName: opts.Target}
+	} else if prior := opts.Recheck; prior != nil {
 		stamp, ok := loaded[prior.SkillName]
 		if !prior.CanRetry() || prior.SkillName != opts.Target || !ok || prior.sourceHash != stamp.skill || prior.sourceHistory != stamp.history {
 			return nil, usage, fmt.Errorf("learn: cannot recheck a changed or missing target")
@@ -187,7 +185,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	_, included := loaded[target]
 	if !strings.EqualFold(strings.TrimSpace(prop.Action), "skip") && target != "" && !included {
 		if _, ok := findSkillByName(existing, target); ok {
-			prompt, loaded = buildLearnPrompt(history, existing, guidance, map[string]bool{target: true}, mode, opts.StepLimited)
+			prompt, loaded = buildLearnPrompt(history, existing, guidance, map[string]bool{target: true}, mode, opts)
 			if _, ok := loaded[target]; !ok {
 				return nil, usage, fmt.Errorf("learn: cannot load merge target %q safely (check file, version history and page limits)", target)
 			}
@@ -208,10 +206,13 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 	}
 	prop.Action = strings.ToLower(strings.TrimSpace(prop.Action))
 	prop.SkillName = strings.ToLower(strings.TrimSpace(prop.SkillName))
+	prop.Layout = nil
 	if opts.StepLimited {
 		prop = partialLessons(prop, history, opts, existing)
 	}
 	if prop.Action == "create" || prop.Action == "merge" {
+		stamp := loaded[prop.SkillName]
+		prop.selectCase(stamp.cases, history, opts)
 		if old, ok := findSkillByName(existing, prop.SkillName); ok {
 			repair := func(items []repairItem, partial *Proposal) (map[int]editRepair, error) {
 				if len(partial.Changes) > 0 && opts.OnPartial != nil {
@@ -270,6 +271,18 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			if err := prop.prepareMerge(old, loaded[prop.SkillName], history, notes, opts, repair); err != nil {
 				return nil, usage, err
 			}
+			due := opts.OrganizeEvery > 0 && stamp.versions > 0 && stamp.versions%opts.OrganizeEvery == 0
+			if prop.Action == "merge" && prop.Blocked == "" && !opts.StepLimited && opts.Recheck == nil && (opts.Organize || due) {
+				if mode == Independent {
+					base.SystemPrompt = ""
+				}
+				if err := prop.organize(propose, history, opts, stamp.cases); err != nil {
+					if opts.Organize || ctx.Err() != nil {
+						return nil, usage, err
+					}
+					prop.Warnings = append(prop.Warnings, "Whole-skill review deferred. Original verified edits retained.")
+				}
+			}
 		} else if opts.StepLimited && prop.Action == "create" {
 			body, notes, err := applyChanges("", prop.Changes, history, "", opts)
 			if err != nil {
@@ -283,6 +296,7 @@ func DistillWithOptions(ctx context.Context, p provider.Provider, base provider.
 			return nil, usage, fmt.Errorf("learn: unknown merge target %q", prop.SkillName)
 		}
 	}
+	prop.Example = nil
 	if err := validateAndAnnotate(prop, existing); err != nil {
 		return nil, usage, err
 	}

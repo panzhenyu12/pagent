@@ -111,15 +111,15 @@ func TestCleanChatML(t *testing.T) {
 	cont := user("continuation")
 	cont.Origin = agent.OriginSynthetic
 	cont.OriginSubtype = agent.SubtypeContinuation
-	a := action(tool("read", "read_skill", `{}`), tool("a", "exec", `{"skill_use":"demo|citation","n":9007199254740993}`), tool("b", "read_file", `{}`))
+	a := action(tool("example", "read_case", `{}`), tool("read", "read_skill", `{}`), tool("a", "exec", `{"skill_use":"demo|citation","n":9007199254740993}`), tool("b", "read_file", `{}`))
 	a.Message.ProviderMeta = &provider.ProviderMeta{ReasoningContent: "prepare", Model: "fixture", ResponseID: "hidden"}
-	rr := results(result("b", "second", false), result("read", "scaffolding", false), result("a", "first", false))
+	rr := results(result("example", "private case content", false), result("b", "second", false), result("read", "scaffolding", false), result("a", "first", false))
 	es := []event{user("request"), inject, a, rr, answer("ans"), cont, answer("wer"), end(1)}
 	raw, s := run(t, o, es...)
 	if s.Exported != 1 || s.AvgMessages != 5 || s.AvgChars <= 0 {
 		t.Fatal(raw, s)
 	}
-	for _, noise := range []string{"hidden", "injected", "read_skill", "skill_use", "citation", "scaffolding", "continuation"} {
+	for _, noise := range []string{"hidden", "injected", "read_case", "private case content", "read_skill", "skill_use", "citation", "scaffolding", "continuation"} {
 		if strings.Contains(raw, noise) {
 			t.Fatal(noise, raw)
 		}

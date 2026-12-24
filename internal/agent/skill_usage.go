@@ -210,7 +210,7 @@ func (r *reading) cites(step string) bool {
 	}
 	for _, part := range r.visible {
 		for _, line := range strings.Split(part, "\n") {
-			if strings.HasPrefix(line, "# When applying") || strings.HasPrefix(line, "# Source:") || strings.HasPrefix(line, "# Skill:") || strings.HasPrefix(line, "# Revision:") || strings.HasPrefix(line, "[output truncated") || strings.HasPrefix(line, "Use read_artifact") {
+			if strings.HasPrefix(line, "# Case") || strings.HasPrefix(line, "# When applying") || strings.HasPrefix(line, "# Source:") || strings.HasPrefix(line, "# Skill:") || strings.HasPrefix(line, "# Revision:") || strings.HasPrefix(line, "[output truncated") || strings.HasPrefix(line, "Use read_artifact") {
 				continue
 			}
 			if strings.Contains(line, step) {

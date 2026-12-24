@@ -45,7 +45,8 @@ func main() {
 		envPath      = flag.String("env", ".env", "path to .env file")
 		harnessDir   = flag.String("harness", "", "explicit harness directory overriding embedded defaults (system_prompt.md + config.json)")
 		maxSteps     = flag.Int("max-steps", 150, "max model steps per user turn")
-		budget       = flag.Float64("budget", 5_000_000, "max weighted token budget per turn")
+		budget       = flag.Float64("budget", 5_000_000, "set weighted token budget per turn and enable its stop unless -budget-stop=false")
+		budgetStop   = flag.Bool("budget-stop", false, "finish without tools at the weighted token threshold")
 		maxRepeat    = flag.Int("max-repeat", 4, "max identical tool calls per turn before LoopGuard blocks")
 		maxTokens    = flag.Int("max-tokens", 0, "max output tokens per model call (0 = provider default, e.g. 8192 for claude)")
 		webSearch    = flag.Bool("web-search", true, "enable the provider's native server-side web search (OpenAI Responses / Anthropic only; toggle with /search)")
@@ -257,6 +258,14 @@ func main() {
 	if feedback != nil {
 		readSkillTool = versionedSkillTool(readSkillTool)
 	}
+	caseTool := readCaseTool(skillCatalog, learnSkillsDir)
+	if hcfg.Learning.MaxCases != nil && *hcfg.Learning.MaxCases > 0 {
+		readSkillTool = withCaseHints(readSkillTool, skillCatalog, learnSkillsDir)
+		if err := reg.RegisterWithGuard(caseTool, artifacts, guardCfg); err != nil {
+			ui.PrintError(err)
+			os.Exit(1)
+		}
+	}
 	for _, def := range []tool.ToolDef{
 		tool.NewRGSearchToolWithGuard(*rootDir, guardCfg),
 		tool.NewReadFileTool(*rootDir),
@@ -352,6 +361,7 @@ func main() {
 		GuardConfig: agent.LoopGuardConfig{
 			MaxSteps:          *maxSteps,
 			MaxWeightedBudget: *budget,
+			DisableBudgetStop: !budgetStopEnabled(hcfg.Guard, explicitFlags, *budgetStop),
 			MaxRepeatCalls:    *maxRepeat,
 		},
 		ToolTimeout: func() time.Duration {

@@ -38,6 +38,15 @@ func HasStepEvidence(turn []provider.Message) bool {
 	return len(stepObservations(turn, 0)) > 0
 }
 
+func (o ReviewOptions) turnStart(h []provider.Message) int {
+	for i := len(h) - 1; i >= 0; i-- {
+		if h[i].Role == provider.RoleUser && !o.Synthetic[i] {
+			return max(i, o.EvidenceStart)
+		}
+	}
+	return len(h)
+}
+
 func stepObservations(history []provider.Message, start int) []stepObservation {
 	var out []stepObservation
 	// A later read of an artifact inherits the original command's failure.
@@ -56,7 +65,7 @@ func stepObservations(history []provider.Message, start int) []stepObservation {
 		for _, r := range history[i].ToolResults {
 			call, ok := calls[r.CallID]
 			delete(calls, r.CallID)
-			if !ok || r.CallID == "" || call.Name == "" || call.Name != r.ToolName || r.ToolName == "read_skill" {
+			if !ok || r.CallID == "" || call.Name == "" || call.Name != r.ToolName || r.ToolName == "read_skill" || r.ToolName == "read_case" {
 				continue
 			}
 			o := stepObservation{tool: r.ToolName, text: r.Content, index: i, failed: r.IsError}

@@ -272,7 +272,7 @@ func (u *TerminalUI) PrintTurnFooter(p provider.Provider, res agent.TurnResult) 
 		fmt.Sprintf("%d step(s)", res.Steps),
 		fmt.Sprintf("in %s (Turn cache %s)", fmtTokens(usage.TotalInput()), cacheHit(usage)),
 		fmt.Sprintf("out %s (think %s)", fmtTokens(usage.Output), fmtTokens(usage.Reasoning)),
-		fmt.Sprintf("budget %s/%s", fmtTokens(int(res.Stats.WeightedUsed)), fmtTokens(int(res.Stats.BudgetLimit))),
+		formatBudget(res.Stats),
 		fmtDuration(res.Duration),
 	}
 	if res.StoppedByGuard {
@@ -592,4 +592,12 @@ func fmtDuration(d time.Duration) string {
 		return fmt.Sprintf("%dms", d.Milliseconds())
 	}
 	return fmt.Sprintf("%.1fs", d.Seconds())
+}
+
+func formatBudget(stats agent.GuardStats) string {
+	used := fmtTokens(int(stats.WeightedUsed))
+	if stats.BudgetLimit == 0 {
+		return "weighted " + used + " (budget off)"
+	}
+	return fmt.Sprintf("budget %s/%s", used, fmtTokens(int(stats.BudgetLimit)))
 }

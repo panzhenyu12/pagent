@@ -229,8 +229,11 @@ func (l *learningController) tagApplied(p *learn.Proposal, result *learn.ApplyRe
 	if err != nil {
 		return err
 	}
-	if r == nil || r.State != "pending" || r.Candidate == nil || r.Candidate.SkillName != p.SkillName || r.Candidate.MarkdownBody != p.MarkdownBody {
+	if r == nil || r.State != "pending" || r.Candidate == nil || !r.Candidate.SameDraft(p) {
 		return fmt.Errorf("no matching checkpoint")
+	}
+	if r.Organize {
+		return nil
 	}
 	// Never use the newest turn to label a delayed review. For an older
 	// checkpoint only use the live reference if the entire snapshot matches.

@@ -8,6 +8,7 @@
   "tool_timeout_seconds": 30,
   "guard": {
     "max_steps": 150,
+    "budget_stop": false,
     "max_weighted_budget": 5000000,
     "max_repeat_calls": 4
   },
@@ -24,6 +25,8 @@
     "auto": true,
     "feedback": true,
     "min_tools": 6,
+    "max_cases": 5,
+    "organize_every": 4,
     "max_output_tokens": 32768,
     "retry_max_output_tokens": 65536
   },

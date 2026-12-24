@@ -14,6 +14,7 @@ import (
 
 // LoopGuardConfig 控制单次 RunTurn 的确定性安全边界。
 type LoopGuardConfig struct {
+	DisableBudgetStop bool                  // keep accounting while disabling the weighted stop
 	MaxSteps          int                   // 单次提问最多允许多少轮模型调用（默认 150）
 	MaxWeightedBudget float64               // 单次提问的加权 Token 预算上限（默认 5,000,000 预算单位）
 	ReserveRatio      float64               // 给无工具收尾（finishWithoutTools）预留的余量比例（默认 0.15）
@@ -97,7 +98,7 @@ func (g *LoopGuard) ShouldStop() (bool, string) {
 		return true, fmt.Sprintf("max steps reached (%d/%d)", g.steps, g.cfg.MaxSteps)
 	}
 	softLimit := g.cfg.MaxWeightedBudget * (1.0 - g.cfg.ReserveRatio)
-	if g.weightedUsed >= softLimit {
+	if !g.cfg.DisableBudgetStop && g.weightedUsed >= softLimit {
 		return true, fmt.Sprintf("weighted token budget threshold reached (%.0f/%.0f, reserve %.0f%%)",
 			g.weightedUsed, g.cfg.MaxWeightedBudget, g.cfg.ReserveRatio*100)
 	}
@@ -106,11 +107,15 @@ func (g *LoopGuard) ShouldStop() (bool, string) {
 
 // Stats 返回当前累计护栏指标。
 func (g *LoopGuard) Stats() GuardStats {
+	limit := g.cfg.MaxWeightedBudget
+	if g.cfg.DisableBudgetStop {
+		limit = 0
+	}
 	return GuardStats{
 		Steps:        g.steps,
 		Usage:        g.usage,
 		WeightedUsed: g.weightedUsed,
-		BudgetLimit:  g.cfg.MaxWeightedBudget,
+		BudgetLimit:  limit,
 		BlockedCalls: g.blockedCalls,
 	}
 }

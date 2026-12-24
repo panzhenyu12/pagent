@@ -63,6 +63,8 @@
     "mode": "context",
     "auto": true,
     "min_tools": 6,
+    "max_cases": 5,
+    "organize_every": 4,
     "feedback": true,
     "max_output_tokens": 32768,
     "retry_max_output_tokens": 65536
@@ -85,3 +87,5 @@
 保存后立即刷新 `read_skill` 目录。活跃会话的下一次提问前仅补充变更条目，保留旧前缀。新会话载入完整索引。是否读取和采用经验由模型根据问题判断。
 
 日常学习无需启动 `rsi run`。离线实验继续用于回放和评估。[M3h](M3h.md) 已接入冲突处理与版本恢复。[M3i](M3i.md) 追踪实际采纳效果。
+
+日常经验的二级案例、周期整理与手动 `/learn --organize NAME` 见 [M4a](M4a.md)。`guard.budget_stop` 默认关闭。关闭加权预算收尾时，步数触顶的学习仍生效。

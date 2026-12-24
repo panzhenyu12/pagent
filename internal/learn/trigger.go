@@ -17,6 +17,9 @@ func (s *Signals) Observe(turn []provider.Message, threshold int, compact bool) 
 	successful, recovered := 0, false
 	for _, msg := range turn {
 		for _, result := range msg.ToolResults {
+			if result.ToolName == "read_case" {
+				continue
+			}
 			s.calls++
 			if result.IsError {
 				continue

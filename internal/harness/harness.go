@@ -59,6 +59,8 @@ type Config struct {
 
 // LearningConfig controls proposal generation. It never grants permission to save.
 type LearningConfig struct {
+	MaxCases             *int   `json:"max_cases,omitempty"`
+	OrganizeEvery        *int   `json:"organize_every,omitempty"`
 	RetryMaxOutputTokens *int   `json:"retry_max_output_tokens,omitempty"`
 	Feedback             *bool  `json:"feedback,omitempty"`
 	Mode                 string `json:"mode,omitempty"`
@@ -69,6 +71,7 @@ type LearningConfig struct {
 
 // GuardConfig maps to agent.LoopGuardConfig.
 type GuardConfig struct {
+	BudgetStop        *bool    `json:"budget_stop,omitempty"`
 	MaxSteps          *int     `json:"max_steps,omitempty"`
 	MaxWeightedBudget *float64 `json:"max_weighted_budget,omitempty"`
 	MaxRepeatCalls    *int     `json:"max_repeat_calls,omitempty"`
@@ -274,6 +277,12 @@ func mergeConfig(base, over Config) Config {
 	if over.Learning.Auto != nil {
 		out.Learning.Auto = over.Learning.Auto
 	}
+	if over.Learning.MaxCases != nil {
+		out.Learning.MaxCases = over.Learning.MaxCases
+	}
+	if over.Learning.OrganizeEvery != nil {
+		out.Learning.OrganizeEvery = over.Learning.OrganizeEvery
+	}
 	if over.Learning.MinTools != nil {
 		out.Learning.MinTools = over.Learning.MinTools
 	}
@@ -285,6 +294,9 @@ func mergeConfig(base, over Config) Config {
 	}
 	if over.Guard.MaxSteps != nil {
 		out.Guard.MaxSteps = over.Guard.MaxSteps
+	}
+	if over.Guard.BudgetStop != nil {
+		out.Guard.BudgetStop = over.Guard.BudgetStop
 	}
 	if over.Guard.MaxWeightedBudget != nil {
 		out.Guard.MaxWeightedBudget = over.Guard.MaxWeightedBudget
@@ -384,6 +396,12 @@ func validateConfig(cfg Config) error {
 	}
 	if m := cfg.Learning.Mode; m != "" && m != "context" && m != "independent" {
 		return fmt.Errorf("learning.mode must be context or independent")
+	}
+	if n := cfg.Learning.MaxCases; n != nil && *n < 0 {
+		return fmt.Errorf("learning.max_cases must be non-negative")
+	}
+	if n := cfg.Learning.OrganizeEvery; n != nil && *n < 0 {
+		return fmt.Errorf("learning.organize_every must be non-negative")
 	}
 	if n := cfg.Learning.MinTools; n != nil && *n < 1 {
 		return fmt.Errorf("learning.min_tools must be positive")

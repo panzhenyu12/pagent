@@ -410,3 +410,22 @@ func TestLearningOverrides(t *testing.T) {
 		}
 	}
 }
+
+func TestLearningAndBudgetOverrides(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "config.json", `{"schema_version":1,"guard":{"budget_stop":true},"learning":{"max_cases":0,"organize_every":2}}`)
+	h, err := harness.LoadDir(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := h.Config
+	if !*cfg.Guard.BudgetStop || *cfg.Learning.MaxCases != 0 || *cfg.Learning.OrganizeEvery != 2 {
+		t.Fatal("overrides lost")
+	}
+	for _, field := range []string{"max_cases", "organize_every"} {
+		writeFile(t, dir, "config.json", fmt.Sprintf(`{"schema_version":1,"learning":{"%s":-1}}`, field))
+		if _, err := harness.LoadDir(dir, true); err == nil {
+			t.Fatal(field)
+		}
+	}
+}

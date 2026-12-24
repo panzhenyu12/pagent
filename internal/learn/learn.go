@@ -55,6 +55,9 @@ type LearnedCase struct {
 
 // Proposal is the structured distillation returned by Propose before user approval.
 type Proposal struct {
+	Example      *Case   `json:"example,omitempty"`
+	Layout       []group `json:"layout,omitempty"`
+	memory       maintenance
 	Action       string       `json:"action"` // "create" | "merge" | "skip"
 	SkillName    string       `json:"skill_name"`
 	Topic        string       `json:"topic"`
@@ -172,7 +175,8 @@ func Propose(
 	return DistillWithOptions(ctx, p, provider.TurnRequest{Messages: history}, existing, guidance, Independent, ReviewOptions{legacyAppend: true})
 }
 
-func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidance string, forceInclude map[string]bool, mode Mode, limited bool) (string, map[string]sourceStamp) {
+func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidance string, forceInclude map[string]bool, mode Mode, opts ReviewOptions) (string, map[string]sourceStamp) {
+	limited := opts.StepLimited
 	transcript := ""
 	if mode == Independent {
 		transcript = formatHistoryForLearn(history)
@@ -222,7 +226,10 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 			}
 			body := stripFrontmatter(string(raw))
 			var pages *skillPages
-			if len([]rune(body)) > 2*pageRunes {
+			if opts.Organize {
+				// The separate numbered request below will contain the full body.
+				body = ""
+			} else if len([]rune(body)) > 2*pageRunes {
 				if len([]rune(body)) > maxExistingBody {
 					continue
 				}
@@ -248,14 +255,29 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 			if err != nil {
 				continue
 			}
-			loaded[s.Name] = sourceStamp{sha256.Sum256(raw), historyHash, pages}
+			stamp := sourceStamp{skill: sha256.Sum256(raw), history: historyHash, pages: pages}
+			if !limited && (opts.MaxCases > 0 || opts.OrganizeEvery > 0 || opts.Organize) {
+				j, err := readJournal(filepath.Join(filepath.Dir(s.AbsPath), historyFile), s.Name)
+				if err != nil {
+					continue
+				}
+				stamp.cases = j.activeCases(string(raw))
+				stamp.versions = len(j.Versions)
+				if opts.MaxCases > 0 {
+					b.WriteString(caseIndex(stamp.cases))
+				}
+			}
+			loaded[s.Name] = stamp
 			fmt.Fprintf(&b, "  <existing_content name=%q>\n%s\n  </existing_content>\n", s.Name, body)
 		}
 		b.WriteString("\n")
 	}
 
 	if len(loaded) > 0 && !limited {
-		b.WriteString("\nFor an existing skill, prefer consolidating overlapping rules while preserving conditions, checks and exceptions. For merge, read_more or skip, use ONLY one compact JSON object (no tags, no Markdown block, no case). For merge provide action, skill_name and changes. Use distinct literal quotes from the original observations, not text copied from old rules. Escape any JSON in quotes.\n")
+		b.WriteString("\nFor an existing skill, prefer consolidating overlapping rules while preserving conditions, checks and exceptions. For merge, read_more or skip, use ONLY one compact JSON object (no tags, no Markdown block, no abstract regression case). For merge provide action, skill_name and changes. Use distinct literal quotes from the original observations, not text copied from old rules. Escape any JSON in quotes.\n")
+	}
+	if !limited && opts.MaxCases > 0 && opts.Recheck == nil {
+		fmt.Fprintf(&b, casePrompt, opts.MaxCases)
 	}
 	if mode == Context {
 		return b.String(), loaded
@@ -596,7 +618,7 @@ func renderSkill(prop *Proposal) string {
 	}
 	fmt.Fprintf(&md, "updated_at: %s\n", time.Now().UTC().Format(time.RFC3339))
 	md.WriteString("---\n\n")
-	md.WriteString(stripFrontmatter(prop.MarkdownBody))
+	md.WriteString(stripFrontmatter(prop.Body()))
 	md.WriteString("\n")
 
 	return md.String()
@@ -663,7 +685,14 @@ func FormatPreview(prop *Proposal, targetSkillPath string) string {
 	}
 	// A short diff alone can hide a new instruction near the end of a skill.
 	b.WriteString("\n--- SKILL.md Preview ---\n")
-	b.WriteString(prop.MarkdownBody)
+	b.WriteString(prop.Body())
+	for _, n := range prop.memory.Notes {
+		fmt.Fprintf(&b, "\n%s [%s] · %s · %s", n.Kind, n.Scope, n.Reason, n.Evidence)
+	}
+	if len(prop.memory.Cases) > 0 {
+		data, _ := json.MarshalIndent(prop.memory.retained(nil), "", "  ")
+		fmt.Fprintf(&b, "\n\n--- Private cases after approval ---\n%s", data)
+	}
 	if prop.AbstractCase != nil {
 		raw, _ := json.MarshalIndent(prop.AbstractCase, "", "  ")
 		fmt.Fprintf(&b, "\n\n--- Abstract Regression Pattern ---\n%s", raw)
@@ -869,7 +898,7 @@ func splitNonEmptyTrimLines(body string) []string {
 
 func annotateMergeDiff(prop *Proposal, oldBody string) {
 	oldLines := splitNonEmptyTrimLines(oldBody)
-	newLines := splitNonEmptyTrimLines(prop.MarkdownBody)
+	newLines := splitNonEmptyTrimLines(prop.Body())
 	prop.ExistingLines = len(oldLines)
 	prop.NewLines = len(newLines)
 
