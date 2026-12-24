@@ -69,7 +69,10 @@ func (p *Proposal) reviewLayout(ask auditFunc, title string, blocks []string, ca
 			fmt.Fprintf(&b, "Retired with current evidence: %s\n", note.Scope)
 		}
 	}
-	// One bounded correction pass. A fresh check must approve the actual result.
+	// A second repair is useful only when the unresolved set shrinks.
+	// Never keep paying for a rewrite that fails to converge.
+	const maxAuditRepairs = 2
+	previousIssues := 0
 	for attempt := 0; ; attempt++ {
 		text := b.String()
 		if o.MaxCases > 0 {
@@ -84,13 +87,15 @@ func (p *Proposal) reviewLayout(ask auditFunc, title string, blocks []string, ca
 			p.memory.Notes = append(p.memory.Notes, ChangeNote{Kind: "audit", Scope: "whole skill", Reason: "No material loss reported", Evidence: "independent comparison"})
 			return nil
 		}
-		if a.Verdict != "repair" || len(a.Issues) == 0 || attempt > 0 {
+		stalled := attempt > 0 && len(a.Issues) >= previousIssues
+		if a.Verdict != "repair" || len(a.Issues) == 0 || stalled || attempt >= maxAuditRepairs {
 			if len(a.Issues) > 0 && !ContainsSecret(a.Issues[0].Reason) {
 				issue := a.Issues[0]
 				return fmt.Errorf("independent skill audit: %d unresolved issues (source %d: %s)", len(a.Issues), issue.Block, truncateRunes(singleLine(issue.Reason), 200))
 			}
 			return fmt.Errorf("independent skill audit did not approve the draft")
 		}
+		previousIssues = len(a.Issues)
 		for _, issue := range a.Issues {
 			if issue.Block < 1 || issue.Block > len(blocks) || singleLine(issue.Reason) == "" || ContainsSecret(issue.Reason+issue.Replace) {
 				return fmt.Errorf("invalid audit issue at source %d", issue.Block)

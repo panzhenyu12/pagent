@@ -128,3 +128,27 @@ func TestScheduledAuditFailurePreservesIncrement(t *testing.T) {
 		t.Fatal(e, p)
 	}
 }
+
+func TestIndependentAuditRequiresProgressAndFinalPass(t *testing.T) {
+	root := t.TempDir()
+	saveVersion(t, root, "", initial(), 1)
+	ss, _ := skill.Discover(".", root)
+	first := `{"verdict":"repair","issues":[
+		{"block":1,"reason":"scope","find":"for retries","replace":"for all retries"},
+		{"block":2,"reason":"unsupported case","drop_case":"Clock drift"}
+	]}`
+	for _, final := range []string{auditPass, restoreUTC} {
+		model := &stubProvider{replies: []string{synthesis, first, restoreUTC, final}}
+		p, _, err := DistillWithOptions(t.Context(), model, sampleReq(), ss, "", Context, ReviewOptions{Organize: true, Target: "trace", MaxCases: 1})
+		if len(model.reqs) != 4 {
+			t.Fatal("expected two repairs and final audit", len(model.reqs))
+		}
+		if final == auditPass {
+			if err != nil || !strings.Contains(p.Body(), "Check UTC timestamps and attempt ID for all retries") || len(p.memory.Derived) != 0 {
+				t.Fatal("missed reviewed changes", err, p)
+			}
+		} else if err == nil || p != nil {
+			t.Fatal("unresolved losses accepted")
+		}
+	}
+}
