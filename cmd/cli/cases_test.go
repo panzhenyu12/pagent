@@ -3,14 +3,17 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/harness/substrate"
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
-	"strings"
-	"testing"
 )
 
 type caseProvider struct{ stubProvider }
@@ -91,5 +94,43 @@ func TestBudgetStopSwitch(t *testing.T) {
 	guard.RecordStep(provider.NormalizedUsage{Output: 100})
 	if stop, reason := guard.ShouldStop(); !stop || !strings.Contains(reason, "max steps") {
 		t.Fatal("step stop missing")
+	}
+}
+
+func TestReadSkillTopicsShareRevision(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "demo")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	md := skill.JoinReferences("---\nname: demo\ndescription: Read queue\n---\n\nCheck first.", []skill.Reference{
+		{Title: "Time", Text: "Use UTC."}, {Title: "Queue", Text: "Read queue state."},
+	}) + "\n\n- New constraint."
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(md), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ss, err := skill.Discover(".", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog := skill.NewCatalog(ss)
+	def := withCaseHints(versionedSkillTool(substrate.ReadSkill(catalog, []string{root})), catalog, root)
+	for _, tt := range []struct{ input, want, avoid string }{
+		{`{"name":"demo"}`, "New constraint", "Use UTC."},
+		{`{"name":"demo","topic":1}`, "Use UTC.", "Read queue state."},
+		{`{"name":"demo","topic":2}`, "Read queue state.", "Use UTC."},
+	} {
+		text, err := def.Handler(t.Context(), json.RawMessage(tt.input))
+		if err != nil || !strings.HasPrefix(text, "# Revision: "+skill.Revision([]byte(md))+"\n") || !strings.Contains(text, tt.want) || strings.Contains(text, tt.avoid) {
+			t.Fatal(err, text)
+		}
+		if tt.want == "New constraint" && !strings.Contains(text, "2. Queue") {
+			t.Fatal(text)
+		}
+	}
+	for _, bad := range []string{`{"name":"demo","topic":0}`, `{"name":"demo","topic":3}`, `{"name":"../demo","topic":1}`} {
+		if _, err := def.Handler(t.Context(), json.RawMessage(bad)); err == nil {
+			t.Fatal("invalid topic or unregistered name accepted")
+		}
 	}
 }

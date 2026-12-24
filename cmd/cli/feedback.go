@@ -25,13 +25,18 @@ func versionedSkillTool(def tool.ToolDef) tool.ToolDef {
 		if err != nil {
 			return text, err
 		}
-		_, body, ok := strings.Cut(text, "\n\n")
+		header, body, ok := strings.Cut(text, "\n\n")
 		if !ok {
 			return text, nil
 		}
 		name, _, _ := strings.Cut(strings.TrimPrefix(text, "# Skill: "), "\n")
 		hint := "# When applying a step, cite it if the tool offers skill_use: " + name + "|<exact quote of 6+ characters from that step>\n"
-		return "# Revision: " + skill.Revision([]byte(body)) + "\n" + hint + text, nil
+		// Topic reads already carry the revision of the entire file.
+		head, revision, indexed := strings.Cut(header, "\n# Revision: ")
+		if !indexed {
+			revision = skill.Revision([]byte(body))
+		}
+		return "# Revision: " + revision + "\n" + hint + head + "\n\n" + body, nil
 	}
 	return def
 }

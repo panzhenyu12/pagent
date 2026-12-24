@@ -18,9 +18,15 @@ func withCaseHints(def tool.ToolDef, catalog *skill.Catalog, root string) tool.T
 		if err != nil {
 			return "", err
 		}
-		var args struct{ Name string }
+		var args struct {
+			Name  string
+			Topic int
+		}
 		if err = json.Unmarshal(raw, &args); err != nil {
 			return "", err
+		}
+		if args.Topic > 0 {
+			return text, nil
 		}
 		s, _ := catalog.Get(args.Name)
 		if hint := learn.CaseHint(learn.Cases(root, s)); hint != "" {

@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
 // SkillLookup 按精确技能名返回该技能 SKILL.md 的只读绝对路径（不接受任意用户输入路径）。
@@ -16,7 +18,8 @@ type SkillLookup func(name string) (absPath string, ok bool)
 type SkillListNames func() []string
 
 type readSkillInput struct {
-	Name string `json:"name"`
+	Name  string `json:"name"`
+	Topic *int   `json:"topic"`
 }
 
 // NewReadSkillTool 创建只读的 read_skill 工具。
@@ -25,7 +28,7 @@ type readSkillInput struct {
 func NewReadSkillTool(lookup SkillLookup, listNames SkillListNames) ToolDef {
 	return ToolDef{
 		Name:        "read_skill",
-		Description: "Read the full SKILL.md instructions of a discovered skill by its exact name (works for both workspace and personal skills).",
+		Description: "Read a registered skill by exact name. If the guide lists operational references, pass topic to read one before acting.",
 		RiskLevel:   RiskReadOnly,
 		InputSchema: json.RawMessage(`{
 			"type": "object",
@@ -33,7 +36,8 @@ func NewReadSkillTool(lookup SkillLookup, listNames SkillListNames) ToolDef {
 				"name": {
 					"type": "string",
 					"description": "Exact skill name from the Available Skills section (e.g. 'go-test-debug')."
-				}
+				},
+				"topic": {"type":"integer","minimum":1,"description":"Optional number from the operational reference index returned by read_skill."}
 			},
 			"required": ["name"],
 			"additionalProperties": false
@@ -68,7 +72,20 @@ func NewReadSkillTool(lookup SkillLookup, listNames SkillListNames) ToolDef {
 			if err != nil {
 				return "", fmt.Errorf("read skill %q: %w", name, err)
 			}
-			return fmt.Sprintf("# Skill: %s\n# Source: %s\n\n%s", name, absPath, string(raw)), nil
+			guide, refs := skill.SplitReferences(string(raw))
+			header := fmt.Sprintf("# Skill: %s\n# Source: %s", name, absPath)
+			if len(refs) > 0 {
+				header += "\n# Revision: " + skill.Revision(raw)
+			}
+			if in.Topic != nil {
+				i := *in.Topic
+				if i < 1 || i > len(refs) {
+					return "", fmt.Errorf("unknown topic %d for skill %q; read the guide first", i, name)
+				}
+				r := refs[i-1]
+				return header + "\n\n## " + r.Title + "\n\n" + r.Text, nil
+			}
+			return header + "\n\n" + guide + skill.ReferenceIndex(refs), nil
 		},
 	}
 }

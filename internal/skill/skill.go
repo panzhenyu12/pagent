@@ -11,7 +11,7 @@ import (
 
 // Skill 描述一个采用渐进式披露（Progressive Disclosure）的 Markdown 技能包。
 // 启动期仅加载元数据（Name / Description / Topic / RelPath）注入 SystemPrompt 索引；
-// 真正命中任务时再由模型通过 read_skill(name) 按需读取 SKILL.md 全文。
+// 真正命中任务时再由模型通过 read_skill(name) 读取指南，并按需读取操作主题。
 type Skill struct {
 	Name        string
 	Description string
