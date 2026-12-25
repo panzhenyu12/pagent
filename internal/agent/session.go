@@ -40,7 +40,8 @@ type TurnEvent struct {
 
 // SessionConfig 配置外层多轮会话所需的全部依赖与策略。
 type SessionConfig struct {
-	EvidenceReviewMinTools int // zero disables automatic draft review
+	EvidenceReviewMinTools   int // zero disables automatic draft review
+	ProgressReviewAfterTools int // zero disables in-loop reminders
 
 	RecallSkills      RecallSkills
 	SkillNames        func() []string // current catalog, names only
@@ -86,7 +87,8 @@ type SessionConfig struct {
 // 该写者 goroutine 内部可直接读取字段；但 history、totalUsage、provider 的每次写入都必须持有 mu 写锁，
 // 以便 TUI 渲染线程等外部读者通过 History() / TotalUsage() / Provider() 在回合进行中安全并发读取。
 type Session struct {
-	evidenceReviewMinTools int
+	evidenceReviewMinTools   int
+	progressReviewAfterTools int
 
 	recall           RecallSkills
 	skillNames       func() []string
@@ -139,7 +141,8 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 	}
 
 	s := &Session{
-		evidenceReviewMinTools: cfg.EvidenceReviewMinTools,
+		evidenceReviewMinTools:   cfg.EvidenceReviewMinTools,
+		progressReviewAfterTools: cfg.ProgressReviewAfterTools,
 
 		recall:        cfg.RecallSkills,
 		skillNames:    cfg.SkillNames,
@@ -328,7 +331,7 @@ func (s *Session) compact(ctx context.Context, active int, checkpoint bool) (Com
 		snap := s.LearningSnapshot()
 		s.emit(TurnEvent{Kind: "before_compact", Checkpoint: &snap})
 	}
-	res, err := compactAt(ctx, s.provider, history, split, advice.SummaryDirectives, provider.TurnRequest{ThinkingLevel: s.ThinkingLevel(), Temperature: s.temperature, MaxTokens: s.maxOutputTokens})
+	res, err := compactAt(ctx, s.provider, history, s.origins, split, advice.SummaryDirectives, provider.TurnRequest{ThinkingLevel: s.ThinkingLevel(), Temperature: s.temperature, MaxTokens: s.maxOutputTokens})
 	if res.Usage.TotalTokens() > 0 {
 		if e := s.recordUsage(res.Usage); e != nil {
 			return CompactionResult{Usage: res.Usage}, e

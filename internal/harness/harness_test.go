@@ -481,3 +481,20 @@ func TestWindowAndReviewLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestProgressReviewOverrides(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []int{0, 3, -1} {
+		writeFile(t, dir, "config.json", fmt.Sprintf(`{"schema_version":1,"progress_review_after_tools":%d}`, n))
+		h, err := harness.LoadDir(dir, true)
+		if n < 0 {
+			if err == nil {
+				t.Fatal("negative threshold")
+			}
+			continue
+		}
+		if err != nil || *h.Config.ProgressReviewAfterTools != n {
+			t.Fatal(n, err)
+		}
+	}
+}

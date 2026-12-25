@@ -321,6 +321,10 @@ func main() {
 	if !explicitFlags["evidence-review-min-tools"] && isInteractiveTTY && strings.TrimSpace(*oneShot) == "" && hcfg.EvidenceReviewMinTools != nil {
 		*reviewMin = *hcfg.EvidenceReviewMinTools
 	}
+	var progressAfter int
+	if hcfg.ProgressReviewAfterTools != nil && !*selfReview && !developmentReview {
+		progressAfter = *hcfg.ProgressReviewAfterTools
+	}
 	var reviewPrompt string
 	if *selfReview || developmentReview {
 		*reviewMin = 0
@@ -330,7 +334,8 @@ func main() {
 		reviewPrompt = agent.ReviewPrompt(*reviewRule)
 	}
 	sess, err := newSession(agent.SessionConfig{
-		EvidenceReviewMinTools: *reviewMin,
+		EvidenceReviewMinTools:   *reviewMin,
+		ProgressReviewAfterTools: progressAfter,
 
 		RecallSkills: recall,
 		SkillNames:   skillCatalog.Names,

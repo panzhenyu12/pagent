@@ -109,6 +109,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M4j 学习时主动整理](docs/M4j.md) 让 `/learn` 和自动学习在复盘时比较相关手册。用 `/learn --suggestions` 看合并、修订和归档建议，用 `/learn --manage @ID` 复核具体差异。确认任务经验不会同时应用整理建议。
 
+[M5a/b 过程纠错与工作记忆](docs/M5.md) 在正常工具循环里按需提醒模型检查目标与反证，压缩时保留验证结果、排除依据和未决条件。Harness 中 `progress_review_after_tools` 默认 6，设 0 关闭过程提醒。此机制不新增独立模型请求。
+
 **两级经验**。`read_skill` 返回方法论和少量案例线索。整册整理后，Agent 可用 `read_skill` 的 `topic` 参数查阅具体操作原文，也可按当前症状调用 `read_case` 获取一个案例，核对反例和验证步骤。`/learn --organize 名称` 通读整册，跨经历提炼共用方法、合并重复步骤、提取典型案例，再独立复核遗漏。默认由用户发起整册整理。需要周期整理可设置 `learning.organize_every` 为正整数。详见 [两级经验](docs/M4a.md) 和 [整册归纳](docs/M4b.md)。
 
 **收尾开关**。日常 CLI 默认按步数上限收尾，持续统计 Token。`pagent -budget-stop` 或在个人 Harness 设 `guard.budget_stop` 为 `true` 可开启加权预算收尾。显式指定 `-budget 数值` 也会开启，`-budget-stop=false` 优先。关闭后长任务可能产生更多费用。上下文压缩、单次输出上限和步数限制独立生效。

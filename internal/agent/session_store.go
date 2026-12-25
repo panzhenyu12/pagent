@@ -72,6 +72,7 @@ const (
 	SubtypeOutcomeCheck   OriginSubtype = "outcome_check"
 	SubtypeSkillRecall    OriginSubtype = "skill_recall"
 	SubtypeSkillUpdate    OriginSubtype = "skill_update"
+	SubtypeProgressReview OriginSubtype = "progress_review"
 	SubtypeBeforeModel    OriginSubtype = "before_model"
 	SubtypeBeforeComplete OriginSubtype = "before_complete" // 预留给 L2 BeforeComplete 钩子
 )

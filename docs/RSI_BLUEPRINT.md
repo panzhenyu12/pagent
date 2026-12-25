@@ -190,4 +190,5 @@ training_data/                # 一键导出的后训练资产（rsi export）
 | **Phase 0：可观测与冻结底座** | **M0（已完成）+ M1a + M1b** | 现在 ～ 2–3 周 | M0 版本化 Harness 与 `/learn`+`read_skill` 基础版上线；M1a 锁定 Trace 旁路 `origin` Schema + Runner；M1b 完成真实 Trace 失败模式聚类并建成 `6–8` 题 × `k=3` 专项 Train + `5–6` 题 Hold-out（含纯推理哨兵），baseline 通过率稳定在 25%–75% |
 | **Phase 1：人机协同 `/learn` + L2 安全笼** | **M2 + M3a** | ～ 1 个月 | `/learn` 日常跑顺（Auto-Learn 先静默记信号 2 周以校准阈值）；L2 4 钩子 + `gatetests/` + `rsi lint` + `kernelCap` 钳制全绿；纯函数 RRSI 引擎单测 100% 覆盖；完成首次零 GPU `SKILL.md` 蒸馏压缩验证 |
 | **Phase 2：L1/L2 自动演化与跨模型重验** | **M3b + M3c + M4 + Auto-Learn 激活** | ～ 3 个月 | RSI 稳定产出 $\ge 3$ 个经 SIM 跨模型重验仍保持正收益的 Harness 改进；晨间审批 $\le 10$ 分钟；累计私有高纯度净轨迹 $\ge 200$ 条（含 `/learn` $\ge 50$ 条）、Step-DPO 对 $\ge 150$ 条；在 Colab L4 上完成 7B/8B 混配预演闭环 |
-| **Phase 3：35B 专属小模型双飞轮闭环** | **M5（35B LoRA + RLVR）** | ～ 5–6 个月 | 针对 Top 2 失败模式训出首版 35B 定向 LoRA，在 SIM Hold-out 上较基座提升 $\ge 10\%$ 且纯推理哨兵零退化；经 `rsi revalidate` 自动剪枝冗余旧 Skill，正式开启第二代螺旋上升 |
+| **执行与反馈** | [M5 持续自我纠错与经验进化](M5.md) | 持续观察 | 尽早发现反证，减少重复探索和用户重复指导，同时跟踪误改与成本 |
+| **Phase 3：35B 专属小模型双飞轮闭环** | **后续训练（35B LoRA + RLVR）** | ～ 5–6 个月 | 针对 Top 2 失败模式训出首版 35B 定向 LoRA，在 SIM Hold-out 上较基座提升 $\ge 10\%$ 且纯推理哨兵零退化；经 `rsi revalidate` 自动剪枝冗余旧 Skill，正式开启第二代螺旋上升 |

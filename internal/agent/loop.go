@@ -96,7 +96,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
 	}
 	var anchor string
-	observations := 0
+	var progress progressReview
 	if s.evidenceReviewMinTools > 0 {
 		anchor = taskAnchor(turnStart)
 		if err := s.appendTaggedMessage(provider.NewUserMessage(anchor), messageTag{origin: OriginHook, originSubtype: SubtypeBeforeModel}); err != nil {
@@ -161,7 +161,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations, err)
 		}
 		stepNo := guard.Stats().Steps + 1
-		review := anchor != "" && observations >= s.evidenceReviewMinTools && bounces == 0
+		review := anchor != "" && progress.observations >= s.evidenceReviewMinTools && bounces == 0
 		delta := s.onDelta
 		if review && delta != nil {
 			// Keep the draft out of both frontends until the review finishes.
@@ -404,11 +404,6 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		// 3) 无锁并发执行已放行的工具，并按原 ToolCalls 顺序与拦截/拒绝结果拼齐
 		toolStart := time.Now()
 		executed := executeParallel(ctx, s.registry, approved, s.toolTimeout, s.postProcess)
-		for _, tr := range executed {
-			if tool.Successful(tr) && tr.ToolName != "read_skill" && tr.ToolName != "read_case" && tr.ToolName != "search_skills" {
-				observations++
-			}
-		}
 		rejected := make([]provider.ToolResult, 0, len(blocked)+len(denied))
 		rejected = append(rejected, blocked...)
 		rejected = append(rejected, denied...)
@@ -471,8 +466,17 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		}
 		if !foldFailed && s.shouldAutoCompact() {
 			fold()
-			if stop, reason := guard.ShouldStop(); stop && ctx.Err() == nil {
+			if err := ctx.Err(); err != nil {
+				return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, err)
+			}
+			if stop, reason := guard.ShouldStop(); stop {
 				return finish(reason)
+			}
+		}
+		// Append only after all results are paired and any fold has finished.
+		if note := progress.afterBatch(s.progressReviewAfterTools, executed, len(denied)+len(blocked) > 0); note != "" {
+			if err := s.appendTaggedMessage(provider.NewUserMessage(note), messageTag{origin: OriginHook, originSubtype: SubtypeProgressReview}); err != nil {
+				return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, err)
 			}
 		}
 	}
@@ -576,7 +580,7 @@ func (s *Session) finishWithoutTools(
 				fmt.Sprintf("retrying plain-text final summary (%s)", s.provider.Model()),
 				provider.TurnRequest{
 					SystemPrompt:   guardPlainSummarySystemPrompt,
-					Messages:       []provider.Message{provider.NewUserMessage(formatGuardPlainSummaryPrompt(s.History(), reason))},
+					Messages:       []provider.Message{provider.NewUserMessage(formatGuardPlainSummaryPrompt(s.History(), s.origins, reason))},
 					Tools:          nil,
 					DisableToolUse: true,
 					OnDelta:        retryFilter.OnDelta,
@@ -679,8 +683,8 @@ func (s *Session) finishWithoutTools(
 // formatGuardPlainSummaryPrompt renders the current canonical history as a bounded
 // plain-text transcript (no tool_calls / role:tool messages) for the fallback
 // plain-text summary retry when a gateway ignores tool_choice=none and emits DSML.
-func formatGuardPlainSummaryPrompt(history []provider.Message, reason string) string {
-	transcript := formatHistoryForCompaction(history)
+func formatGuardPlainSummaryPrompt(history []provider.Message, origins []Origin, reason string) string {
+	transcript := formatHistoryForCompaction(history, origins)
 	if len(transcript) > maxGuardSummaryTranscriptBytes {
 		// Keep the opening user request + the most recent findings within budget.
 		headBudget := 8_000

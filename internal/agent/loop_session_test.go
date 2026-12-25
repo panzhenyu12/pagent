@@ -629,7 +629,7 @@ func TestCompaction_FormatUTF8SafeTruncation(t *testing.T) {
 		provider.NewToolResultsMessage([]provider.ToolResult{
 			{CallID: "c1", ToolName: "exec", Content: bigChinese},
 		}),
-	})
+	}, nil)
 	if !utf8.ValidString(transcript) {
 		t.Fatalf("compaction transcript contains invalid UTF-8 after truncation")
 	}
