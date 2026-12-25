@@ -441,7 +441,7 @@ func Apply(root, cases string, p *Proposal) (*ApplyResult, error) {
 		}
 		return nil, err
 	}
-	result := &ApplyResult{Revision: skill.Revision([]byte(next.Markdown)), SkillPath: s.active, Version: len(s.journal.Versions)}
+	result := &ApplyResult{PreviousRevision: skill.Revision([]byte(s.current.Markdown)), Revision: skill.Revision([]byte(next.Markdown)), SkillPath: s.active, Version: len(s.journal.Versions)}
 	if next.Case != "" {
 		result.CasePath = s.cases
 	}

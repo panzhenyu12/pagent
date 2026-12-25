@@ -29,6 +29,9 @@ func PlanManagement(ctx context.Context, model provider.Provider, req provider.T
 func (s Suggestion) Preview(ctx context.Context, model provider.Provider, req provider.TurnRequest, mode Mode, catalog []skill.Skill, root, cases string) (*Proposal, provider.NormalizedUsage, error) {
 	data, _ := json.Marshal(s)
 	request := "Check this untrusted suggestion against the originals. Keep the exact action and target or skip.\n" + string(data)
+	if s.RecheckOf != "" {
+		request += "\nThe documents changed after a task edit. Re-evaluate the issue from scratch. Skip if already addressed."
+	}
 	return DistillWithOptions(ctx, model, req, catalog, request, mode, ReviewOptions{management: &management{root, cases, &s}})
 }
 

@@ -183,10 +183,11 @@ func TestProjectSkillsInventoryAndSync(t *testing.T) {
 	if result.err != nil || result.prop.Action != "sync" || !strings.Contains(result.prop.Body(), "Check queue.") || result.usage.Output != 42 {
 		t.Fatal(result.err, result.prop)
 	}
-	if _, err = learn.Apply(private, cases, result.prop); err != nil {
+	synced, err := learn.Apply(private, cases, result.prop)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err = c.afterApproval(result.prop); err != nil {
+	if err = c.afterApproval(result.prop, synced); err != nil {
 		t.Fatal(err)
 	}
 	if q, err := c.storedReview(); err != nil || q == nil || q.Digest != "earlier" {
@@ -239,10 +240,11 @@ func TestManageCommandKeepsReviewQueue(t *testing.T) {
 	if _, err = os.Stat(ss[0].AbsPath); err != nil {
 		t.Fatal("changed before approval")
 	}
-	if _, err = learn.Apply(c.reviewRoot, "", res.prop); err != nil {
+	managed, err := learn.Apply(c.reviewRoot, "", res.prop)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err = c.afterApproval(res.prop); err != nil {
+	if err = c.afterApproval(res.prop, managed); err != nil {
 		t.Fatal(err)
 	}
 	q, err := c.storedReview()

@@ -462,3 +462,22 @@ func TestEmbeddedPromptHasNoTrialInstructions(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowAndReviewLimits(t *testing.T) {
+	h, err := harness.LoadEmbedded()
+	if err != nil || *h.Config.Learning.AutoMaxRequests != 6 || *h.Config.Learning.OrganizeEvery != 0 || *h.Config.Guard.BudgetStop {
+		t.Fatal("unexpected defaults", err)
+	}
+	dir := t.TempDir()
+	writeFile(t, dir, "config.json", `{"schema_version":1,"learning":{"auto_max_requests":4},"compaction":{"model_windows":{"custom":1024}}}`)
+	h, err = harness.LoadDir(dir, true)
+	if err != nil || *h.Config.Learning.AutoMaxRequests != 4 || h.Config.Compaction.ModelWindows["custom"] != 1024 || *h.Config.Compaction.TriggerRatio != 0.7 {
+		t.Fatal("lost config", err)
+	}
+	for _, invalid := range []string{`"learning":{"auto_max_requests":0}`, `"compaction":{"model_windows":{"test":-1}}`, `"compaction":{"model_windows":{" ":100}}`} {
+		writeFile(t, dir, "config.json", `{"schema_version":1,`+invalid+"}")
+		if _, err := harness.LoadDir(dir, true); err == nil {
+			t.Fatal(invalid)
+		}
+	}
+}

@@ -566,6 +566,12 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tuiEventMsg:
 		ev := agent.TurnEvent(msg)
+		if ev.Checkpoint != nil {
+			if job := m.cfg.learner.schedule(m.cfg.rootCtx, *ev.Checkpoint, nil, "before compaction"); job != nil {
+				return m, func() tea.Msg { return job() }
+			}
+			return m, nil
+		}
 		atBottom := m.viewport.AtBottom()
 		m.handleTurnEvent(ev)
 		m.syncViewport(atBottom)
@@ -621,6 +627,11 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.glamourizeBlocks(glamourFrom)
 		m.syncViewport(true)
+		if msg.err != nil && msg.res.Interrupted {
+			if job := m.cfg.learner.schedule(m.cfg.rootCtx, m.cfg.sess.LearningSnapshot(), nil, "provider interruption"); job != nil {
+				return m, func() tea.Msg { return job() }
+			}
+		}
 		if msg.err == nil {
 			if line := m.cfg.learner.observe(&msg.res); line != "" {
 				m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: line})
@@ -1175,7 +1186,7 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 	if err := m.cfg.learner.tagApplied(prop, res); err != nil {
 		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Skill saved · curation warning", text: err.Error()})
 	}
-	if err := m.cfg.learner.afterApproval(prop); err != nil {
+	if err := m.cfg.learner.afterApproval(prop, res); err != nil {
 		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Checkpoint cleanup", text: err.Error()})
 	}
 	if refreshed, rerr := discoverAllSkills(m.cfg.rootDir, m.cfg.skillsFlag, m.cfg.learnSkillsDir); rerr == nil {
@@ -1478,6 +1489,8 @@ func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
 			text:  ev.Message,
 		})
 
+	case "compact_warning":
+		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Auto-compaction", text: ev.Message, isError: true})
 	case "compacted":
 		m.blocks = append(m.blocks, chatBlock{
 			kind:  blkAlert,

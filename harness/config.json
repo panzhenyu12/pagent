@@ -29,12 +29,14 @@
     "review_changes": true,
     "min_tools": 6,
     "max_cases": 5,
-    "organize_every": 4,
+    "organize_every": 0,
+    "auto_max_requests": 6,
     "max_output_tokens": 32768,
     "retry_max_output_tokens": 65536
   },
   "compaction": {
     "max_context_tokens": 1000000,
+    "model_windows": {},
     "trigger_ratio": 0.70,
     "keep_recent_messages": 8
   }

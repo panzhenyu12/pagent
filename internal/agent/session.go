@@ -27,14 +27,15 @@ type ToolEventItem struct {
 
 // TurnEvent 用于向 CLI / 调用方实时汇报 RunTurn 内部的步骤进展，保持内核与终端输出解耦。
 type TurnEvent struct {
-	Kind     string // "step_start", "step_done", "tool_calls", "tool_approved", "tool_blocked", "tool_denied", "tool_done", "guard_stop", "compacted", "final"
-	Step     int
-	Provider string
-	Model    string
-	Message  string
-	Usage    *provider.NormalizedUsage
-	Duration time.Duration
-	Tools    []ToolEventItem
+	Checkpoint *LearningSnapshot `json:"-"` // in-memory only, before folding an unfinished task
+	Kind       string            // "step_start", "step_done", "tool_calls", "tool_approved", "tool_blocked", "tool_denied", "tool_done", "guard_stop", "compacted", "final"
+	Step       int
+	Provider   string
+	Model      string
+	Message    string
+	Usage      *provider.NormalizedUsage
+	Duration   time.Duration
+	Tools      []ToolEventItem
 }
 
 // SessionConfig 配置外层多轮会话所需的全部依赖与策略。
@@ -200,6 +201,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 			s.origins = origins
 			s.totalUsage = usage
 			s.turnSteps = steps
+			s.restoreWindowLocked(events)
 			s.mu.Unlock()
 		}
 	}
@@ -301,6 +303,10 @@ func (s *Session) RecordUsage(u provider.NormalizedUsage) {
 
 // Compact 手动或由阈值触发执行上下文压缩，并将 compaction 事件追加到 JSONL 日志。
 func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
+	return s.compact(ctx, -1, false)
+}
+
+func (s *Session) compact(ctx context.Context, active int, checkpoint bool) (CompactionResult, error) {
 	history := s.History()
 	keep := s.compactionCfg.KeepRecentMessages
 	var advice hooks.CompactAdvice
@@ -311,35 +317,41 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 			advice.SummaryDirectives = ""
 		}
 	}
-	split := safeTurnSplit(history, s.origins, keep, advice.ProtectRecentTurns)
-	res, err := compactAt(ctx, s.provider, history, split, advice.SummaryDirectives)
+	split, pin := foldBoundary(history, s.origins, keep, advice.ProtectRecentTurns, active)
+	if ctx.Err() != nil {
+		return CompactionResult{}, ctx.Err()
+	}
+	if split <= 0 {
+		return CompactionResult{}, nil
+	}
+	if checkpoint && active >= 0 && pin != 0 && s.onEvent != nil {
+		snap := s.LearningSnapshot()
+		s.emit(TurnEvent{Kind: "before_compact", Checkpoint: &snap})
+	}
+	res, err := compactAt(ctx, s.provider, history, split, advice.SummaryDirectives, provider.TurnRequest{ThinkingLevel: s.ThinkingLevel(), Temperature: s.temperature, MaxTokens: s.maxOutputTokens})
+	if res.Usage.TotalTokens() > 0 {
+		if e := s.recordUsage(res.Usage); e != nil {
+			return CompactionResult{Usage: res.Usage}, e
+		}
+	}
 	if err != nil {
-		return CompactionResult{}, err
-	}
-	if !res.Compacted {
-		return res, nil
-	}
-
-	s.mu.Lock()
-	s.refreshPrefixLocked()
-	s.history = res.NewHistory
-	s.origins = compactedOrigins(s.origins, res.DroppedCount, len(res.NewHistory))
-	s.lastInputTokens = 0 // 压缩后重置输入水位估计，等待下次真实响应刷新
-	s.mu.Unlock()
-	if err := s.recordUsage(res.Usage); err != nil {
 		return res, err
 	}
+	if ctx.Err() != nil {
+		return CompactionResult{}, ctx.Err()
+	}
 	if s.store != nil {
-		if err := s.store.Append(SessionEvent{
-			Type:               EventCompaction,
-			DroppedCount:       res.DroppedCount,
-			Summary:            res.Summary,
-			Origin:             OriginCompaction,
-			OriginSubtype:      SubtypeCompaction,
-			HarnessFingerprint: s.harnessFP,
-		}); err != nil {
-			return res, fmt.Errorf("persist compaction event: %w", err)
+		if err := s.store.Append(SessionEvent{Type: EventCompaction, DroppedCount: split, PinnedUser: pin, Summary: res.Summary, Origin: OriginCompaction, OriginSubtype: SubtypeCompaction, HarnessFingerprint: s.harnessFP}); err != nil {
+			return CompactionResult{}, fmt.Errorf("persist compaction event: %w", err)
 		}
+	}
+	s.mu.Lock()
+	s.refreshPrefixLocked()
+	s.history, s.origins = foldHistory(history, s.origins, split, pin, res.Summary)
+	res.NewHistory = append([]provider.Message(nil), s.history...)
+	s.lastInputTokens = 0
+	s.mu.Unlock()
+	if s.store != nil {
 		// snapshot 追加在 compaction 之后，完整序列化压缩后的 history。
 		// 下次启动时 loadForResume 只回放 snapshot 起的事件，跳过之前所有旧事件，
 		// 使回放成本从 O(全部历史) 降为 O(当前 history + snapshot 后的新事件)。
@@ -357,8 +369,7 @@ func (s *Session) Compact(ctx context.Context) (CompactionResult, error) {
 			SnapshotOrigins:    snapOrigins,
 			HarnessFingerprint: s.harnessFP,
 		}); err != nil {
-			// snapshot 写入失败不是致命错误（compaction 已成功），仅记录警告继续
-			_ = err
+			s.emit(TurnEvent{Kind: "compact_warning", Message: "Summary saved. Snapshot unavailable. Resume will replay the log."})
 		}
 	}
 	s.emit(TurnEvent{
@@ -472,6 +483,7 @@ func (s *Session) appendTaggedMessage(msg provider.Message, tag messageTag) erro
 	s.mu.Lock()
 	s.history = append(s.history, msg)
 	s.origins = append(s.origins, tag.origin)
+	s.lastInputTokens += unseenTools(msg)
 	s.mu.Unlock()
 	if s.store != nil {
 		msgCopy := msg

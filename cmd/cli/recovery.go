@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -54,12 +55,26 @@ func (l *learningController) replaceQueue(q *learn.Review) error {
 	return nil
 }
 
-func (l *learningController) afterApproval(p *learn.Proposal) error {
+func (l *learningController) afterApproval(p *learn.Proposal, applied *learn.ApplyResult) error {
 	// Maintenance previews do not occupy a learning slot.
 	if p.Action != "create" && p.Action != "merge" {
 		return nil
 	}
-	return l.advanceReview()
+	err := l.advanceReview()
+	if p.Action != "merge" || l.catalog == nil {
+		return err
+	}
+	l.reviewMu.Lock()
+	defer l.reviewMu.Unlock()
+	file, e := l.reviewFile()
+	if e != nil {
+		return errors.Join(err, e)
+	}
+	items, e := file.AfterMerge(l.advice, l.catalog.List(), applied)
+	if e == nil && file == nil {
+		l.advice = items
+	}
+	return errors.Join(err, e)
 }
 
 func (l *learningController) remainingIssue() string {
@@ -261,7 +276,7 @@ func (l *learningController) retry(ctx context.Context, r *learn.Review) (func()
 	}
 	rest := learn.Queue(r.More)
 	r.More = nil
-	run := l.reviewJob(ctx, snap, existing, *r, rest)
+	run := l.reviewJob(ctx, snap, existing, *r, rest, nil)
 	return func() learnResult {
 		result := run()
 		// Never send a raw retry for approval if the queue held or

@@ -160,7 +160,7 @@ func (s *Session) ResumeDaily(id string) error {
 	s.store, s.id, s.history, s.totalUsage = next, id, history, usage
 	s.origins = origins
 	s.turnSteps = steps
-	s.lastInputTokens = 0
+	s.restoreWindowLocked(events)
 	s.turnSeq.Store(seq)
 	s.mu.Unlock()
 	s.ResetApprovals()

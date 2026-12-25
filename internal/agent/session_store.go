@@ -109,6 +109,7 @@ type SessionEvent struct {
 	Provider      string                    `json:"provider,omitempty"`
 	Model         string                    `json:"model,omitempty"`
 	Usage         *provider.NormalizedUsage `json:"usage,omitempty"`
+	PinnedUser    int                       `json:"pinned_user,omitempty"` // 1-based position in pre-fold history for an active task
 	DroppedCount  int                       `json:"dropped_count,omitempty"`
 	Summary       string                    `json:"summary,omitempty"`
 	// Snapshot 仅在 EventSnapshot 事件中非空，存储完整压缩后的 Canonical History。
@@ -503,15 +504,6 @@ func ReplaySessionEvents(events []SessionEvent) (sessionID string, history []pro
 	return
 }
 
-func compactedOrigins(old []Origin, split, size int) []Origin {
-	out := make([]Origin, size)
-	out[0], out[1] = OriginCompaction, OriginCompaction
-	if split < len(old) {
-		copy(out[2:], old[split:])
-	}
-	return out
-}
-
 func replayWithOrigins(events []SessionEvent) (sessionID string, history []provider.Message, totalUsage provider.NormalizedUsage, origins []Origin) {
 	heal := func() {
 		history = healDanglingToolCalls(history)
@@ -552,8 +544,7 @@ func replayWithOrigins(events []SessionEvent) (sessionID string, history []provi
 		case EventCompaction:
 			heal()
 			if ev.DroppedCount > 0 && ev.DroppedCount <= len(history) {
-				history = buildCompactedHistory(ev.Summary, history[ev.DroppedCount:])
-				origins = compactedOrigins(origins, ev.DroppedCount, len(history))
+				history, origins = foldHistory(history, origins, ev.DroppedCount, ev.PinnedUser, ev.Summary)
 			}
 		case EventSnapshot:
 			if ev.SessionID != "" {

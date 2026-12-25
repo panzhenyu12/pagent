@@ -17,7 +17,7 @@
   - **`LoopGuard`**：步数上限、可选的加权 Token 预算软阈值（默认关闭，启用时预留 15% 给无工具收尾）、SHA-256 规范化指纹（`json.Decoder.UseNumber()` 保 64 位大整数精度）拦截原地死循环与 A-B-A-B 乒乓循环。
   - **`ExecuteParallel`**：无锁预分配并发、工具存在性检查、`json.Valid` 校验、独立超时与 `defer recover()` 防 panic，严守 N-for-N `CallID` 强配对铁律。
   - **`OutputGuard` + `ArtifactStore`**：行数 + 字节数双阈值判定、UTF-8 Rune 边界安全头尾截断、不透明 `artifact_id` 落盘与 `read_artifact` 按行精读。
-  - **JSONL 持久化 + 安全压缩**：崩溃安全追加写，`findSafeSplitIndex` 严格对齐 `RoleUser` 边界绝不劈开工具配对。
+  - **JSONL 持久化 + 安全压缩**：崩溃安全追加写，优先按真实用户回合切分。单轮长任务只在整批工具结果返回后切分，原始日志保持追加写。
 - **Skill 渐进式披露（`internal/skill`）**：启动期仅扫 `skills/*/SKILL.md` 的 YAML frontmatter 元数据并按名称排序拼入 SystemPrompt；命中任务时由模型按需用 `read_skill` 读取完整步骤。
 - **MCP 协议桥接（`internal/mcp`）**：纯标准库 JSON-RPC 2.0 客户端，支持 `stdio` 子进程与 `Streamable HTTP`（含 SSE 响应与 `Mcp-Session-Id`），按 Server/Tool 排好序注册进 `ToolRegistry`（自动享受 `OutputGuard`、`ExecuteParallel`、`LoopGuard` 与 `allowed_tools` 白名单），自带 `cmd/demo-mcp-server` 开箱即测。
 
@@ -38,6 +38,10 @@ go build -o ./bin/pagent ./cmd/cli
 go build -o ./bin/rsi ./cmd/rsi
 go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 ```
+
+执行 `./install.sh` 统一构建并安装 `pagent`、`demo-mcp-server`、`pagent-rsi` 到 `~/.local/bin`，逐个原子替换并校验。`rsi` 短名若已被其他程序占用则保留原状。可用 `PAGENT_BIN_DIR` 指定目标目录。
+
+日常统计和导出使用 `pagent-rsi analyze` 和 [`pagent-rsi export`](docs/RSI_EXPORT.md)。运行 `pagent-rsi exp help` 查看历史实验，原先的顶层实验命令仍可用。
 
 ### 3. 启动交互式 Bubble Tea TUI
 
@@ -64,6 +68,12 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 - 敏感任务用 `pagent -auto-session=false`。管道和 `-p` 默认不自动保存，可用 `-auto-session` 开启。显式 `-session .artifacts/demo.jsonl` 始终优先，只读写指定日志及配套输出目录，不使用自动列表。
 
 **隐私**　日志是本地明文，可能包含提示词、模型回答、DeepSeek 多轮工具调用所需的 reasoning_content、工具参数、工具输出和错误中的敏感信息。自动会话目录权限为 0700，文件为 0600。原始图片和附件字节不随消息回放。保存与分析本身不发起模型调用，恢复后继续提问会把历史交给当前模型。`/reset` 只追加重置事件。磁盘记录不会自动过期，彻底清除时请在关闭会话后同时删除对应的 `<ID>.jsonl` 和 `<ID>.artifacts/`。
+
+#### 长任务的上下文窗口
+
+在个人 `harness/config.json` 配置 `compaction.model_windows`，键为 TUI 显示的完整协议名（如 `openai_responses`、`openai_chat`、`anthropic`、`gemini`）组成的 `provider:model` 或模型名，值为正整数。优先用前者，再与 `max_context_tokens` 取较小值。没有匹配项时只用全局值，程序不推测模型窗口。可按实际服务限制设置，例如 `{"schema_version":1,"compaction":{"model_windows":{"my-model":128000}}}`。
+
+默认按窗口的 70% 触发。换模型、恢复会话后沿用最近的输入计量，工具刚返回时再估算未计入的结果长度。跨轮保留近期对话，轮内保留原始请求和完整工具配对。服务端明确拒绝超长输入时，能安全压缩才重试同一步一次。摘要失败会提示并保留原历史。`-auto-compact 0` 关闭自动压缩和超窗重试，仍可手动 `/compact`。
 
 #### 本地 Trace 统计
 
@@ -99,7 +109,7 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M4j 学习时主动整理](docs/M4j.md) 让 `/learn` 和自动学习在复盘时比较相关手册。用 `/learn --suggestions` 看合并、修订和归档建议，用 `/learn --manage @ID` 复核具体差异。确认任务经验不会同时应用整理建议。
 
-**两级经验**。`read_skill` 返回方法论和少量案例线索。整册整理后，Agent 可用 `read_skill` 的 `topic` 参数查阅具体操作原文，也可按当前症状调用 `read_case` 获取一个案例，核对反例和验证步骤。`/learn --organize 名称` 通读整册，跨经历提炼共用方法、合并重复步骤、提取典型案例，再独立复核遗漏。默认每 4 个已保存版本后的下次合适修订也会自动整理。详见 [两级经验](docs/M4a.md) 和 [整册归纳](docs/M4b.md)。
+**两级经验**。`read_skill` 返回方法论和少量案例线索。整册整理后，Agent 可用 `read_skill` 的 `topic` 参数查阅具体操作原文，也可按当前症状调用 `read_case` 获取一个案例，核对反例和验证步骤。`/learn --organize 名称` 通读整册，跨经历提炼共用方法、合并重复步骤、提取典型案例，再独立复核遗漏。默认由用户发起整册整理。需要周期整理可设置 `learning.organize_every` 为正整数。详见 [两级经验](docs/M4a.md) 和 [整册归纳](docs/M4b.md)。
 
 **收尾开关**。日常 CLI 默认按步数上限收尾，持续统计 Token。`pagent -budget-stop` 或在个人 Harness 设 `guard.budget_stop` 为 `true` 可开启加权预算收尾。显式指定 `-budget 数值` 也会开启，`-budget-stop=false` 优先。关闭后长任务可能产生更多费用。上下文压缩、单次输出上限和步数限制独立生效。
 
@@ -117,7 +127,9 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 交互会话默认启用 [M4c 证据复核](docs/M4c.md)。提问时固定相对时间的参考点。本轮至少 6 次成功的工具返回后，若预算允许，交付前用当前模型额外复核一次。使用 `-evidence-review-min-tools 0` 关闭。下列显式复核模式优先，不叠加。
 
-用 `pagent -review-on-demand` 在本轮仍有证据缺口时复核一次。它检查搜索截断后未覆盖的范围、验证请求中未读的资料，以及没有相应命令结果支持的测试或构建成功声明。分段读齐或明确只要前几条时可以跳过范围检查。证据齐全仍可能推算出错。该功能默认关闭，开启后会等最终答复再展示正文。
+默认构建保留通用复核。复现实验时用 `go build -tags experiments -o ./bin/pagent-exp ./cmd/cli`，以下 `-review-on-demand`、`-experience`、`-review-dev` 和 `-verify-outcomes` 仅在该构建中可用。
+
+用 `./bin/pagent-exp -review-on-demand` 在本轮仍有证据缺口时复核一次。它检查搜索截断后未覆盖的范围、验证请求中未读的资料，以及没有相应命令结果支持的测试或构建成功声明。分段读齐或明确只要前几条时可以跳过范围检查。证据齐全仍可能推算出错。该功能默认关闭，开启后会等最终答复再展示正文。
 
 用 `pagent -self-review` 在交付前增加一次只读复核，也可用 `pagent -self-review -review-rule "核对测试覆盖的提交是否就是待合并版本"` 追加一条经验。首稿仍按当前权限执行，复核阶段禁止写操作和命令，共用本轮预算。终端只展示最终答复，保存的会话会保留首稿和复核。此功能默认关闭，会增加模型调用，无法撤销首稿阶段已执行的操作。
 
@@ -137,7 +149,7 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M3d 连续自主进化](docs/M3d.md) 在真实 Go 测试上连续运行 20 轮，2 次晋级。冻结经验在跨包留出上通过 31/40，通用复核 33/40，历史补丁影响预测均为 9/10。未达到稳定收益门槛，保留默认配置。
 
-[M3b 开发任务复核](docs/M3b-dev-check.md) 通过 `pagent -review-dev` 显式启用。单独列出 `验证命令：go test ./...` 和可选的 `修改文件：a.go, b.go`。漏改、全量检查失败或修改后未复验时，在原权限和预算内最多追加一次修复提示。
+[M3b 开发任务复核](docs/M3b-dev-check.md) 通过 `./bin/pagent-exp -review-dev` 显式启用。单独列出 `验证命令：go test ./...` 和可选的 `修改文件：a.go, b.go`。漏改、全量检查失败或修改后未复验时，在原权限和预算内最多追加一次修复提示。
 
 [M3b 复核后的确定性校验与补页](docs/M3b-final-check.md) 在新专项上从 42/48 提至 48/48，同类留出从 25/30 提至 30/30。相对行号复核没有增加模型步数或 Token，共增加 27 次本地只读调用。通过 `-review-on-demand -verify-outcomes` 显式开启，适用于有限的无序 CSV 状态查询。
 
@@ -182,6 +194,7 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 - `/model <spec>`：会话中途热切换模型，例如 `/model responses`、`/model chat`、`/model claude`、`/model gemini`
 - `/search [on|off]`：查看或切换原生联网搜索
 - `/skills`：查看已发现的渐进式披露 Skill 列表
+- `/learn --help` 查看分组帮助。后台每次学习默认最多 6 次模型请求，含补读和复核。中断或压缩前只提炼有证据支持的中间经验。
 - `/tools`：查看按 Prefix Cache 顺序注册的全部本地 + MCP 工具
 - `/usage` 展开最近一轮各步的输入、缓存读取、未命中、写入和命中率，并显示本轮汇总、会话总计与加权用量。
 - `/sessions [编号或ID]`：列出或恢复当前工作区的自动会话

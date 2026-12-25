@@ -55,7 +55,11 @@ func (l *learningController) findSuggestion(id string, dismiss bool) (*learn.Sug
 				guides = append(guides, r.Name)
 			}
 		}
-		fmt.Fprintf(&b, "%s · %s · %s %s · %s\n  Before · %s\n  After · %s\n", s.ID(), s.Issue, s.Action, s.Target, strings.Join(guides, ", "), s.Before, s.After)
+		issue := s.Issue
+		if s.RecheckOf != "" {
+			issue += " · changed after approval, recheck required"
+		}
+		fmt.Fprintf(&b, "%s · %s · %s %s · %s\n  Before · %s\n  After · %s\n", s.ID(), issue, s.Action, s.Target, strings.Join(guides, ", "), s.Before, s.After)
 	}
 	return nil, b.String() + "/learn --manage @ID to preview · /learn --dismiss @ID to discard · no Skills changed", nil
 }

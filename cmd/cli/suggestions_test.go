@@ -69,10 +69,11 @@ func TestLearningSuggestionsSeparateFromTaskApproval(t *testing.T) {
 			}
 			continue
 		}
-		if _, err = learn.Apply(c.reviewRoot, "", r.Candidate); err != nil {
+		saved, err := learn.Apply(c.reviewRoot, "", r.Candidate)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err = c.afterApproval(r.Candidate); err != nil {
+		if err = c.afterApproval(r.Candidate, saved); err != nil {
 			t.Fatal(err)
 		}
 		job, _, err := c.command(t.Context(), "--manage "+id, c.reviewRoot, "")

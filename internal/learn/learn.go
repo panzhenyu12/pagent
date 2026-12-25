@@ -98,10 +98,11 @@ type Proposal struct {
 
 // ApplyResult records the exact local files written after user confirmation.
 type ApplyResult struct {
-	Revision  string
-	SkillPath string
-	CasePath  string
-	Version   int
+	PreviousRevision string
+	Revision         string
+	SkillPath        string
+	CasePath         string
+	Version          int
 }
 
 // DefaultDirs returns the default personal storage directories outside any git repo:

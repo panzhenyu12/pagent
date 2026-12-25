@@ -60,6 +60,7 @@ type Config struct {
 
 // LearningConfig controls proposal generation. It never grants permission to save.
 type LearningConfig struct {
+	AutoMaxRequests      *int   `json:"auto_max_requests,omitempty"`
 	TaskReview           *bool  `json:"task_review,omitempty"`
 	ReviewChanges        *bool  `json:"review_changes,omitempty"`
 	MaxCases             *int   `json:"max_cases,omitempty"`
@@ -92,9 +93,10 @@ type OutputGuardConfig struct {
 
 // CompactionConfig maps to agent.CompactionConfig.
 type CompactionConfig struct {
-	MaxContextTokens   *int     `json:"max_context_tokens,omitempty"`
-	TriggerRatio       *float64 `json:"trigger_ratio,omitempty"`
-	KeepRecentMessages *int     `json:"keep_recent_messages,omitempty"`
+	ModelWindows       map[string]int `json:"model_windows,omitempty"`
+	MaxContextTokens   *int           `json:"max_context_tokens,omitempty"`
+	TriggerRatio       *float64       `json:"trigger_ratio,omitempty"`
+	KeepRecentMessages *int           `json:"keep_recent_messages,omitempty"`
 }
 
 // ── Harness ───────────────────────────────────────────────────────────────────
@@ -292,6 +294,9 @@ func mergeConfig(base, over Config) Config {
 	if over.Learning.MaxCases != nil {
 		out.Learning.MaxCases = over.Learning.MaxCases
 	}
+	if over.Learning.AutoMaxRequests != nil {
+		out.Learning.AutoMaxRequests = over.Learning.AutoMaxRequests
+	}
 	if over.Learning.OrganizeEvery != nil {
 		out.Learning.OrganizeEvery = over.Learning.OrganizeEvery
 	}
@@ -333,6 +338,9 @@ func mergeConfig(base, over Config) Config {
 	}
 	if over.OutputGuard.TailBytes != nil {
 		out.OutputGuard.TailBytes = over.OutputGuard.TailBytes
+	}
+	if over.Compaction.ModelWindows != nil {
+		out.Compaction.ModelWindows = over.Compaction.ModelWindows
 	}
 	if over.Compaction.MaxContextTokens != nil {
 		out.Compaction.MaxContextTokens = over.Compaction.MaxContextTokens
@@ -411,6 +419,14 @@ func validateConfig(cfg Config) error {
 	}
 	if n := cfg.Learning.MaxCases; n != nil && *n < 0 {
 		return fmt.Errorf("learning.max_cases must be non-negative")
+	}
+	if n := cfg.Learning.AutoMaxRequests; n != nil && *n < 1 {
+		return fmt.Errorf("learning.auto_max_requests must be positive")
+	}
+	for model, limit := range cfg.Compaction.ModelWindows {
+		if strings.TrimSpace(model) == "" || limit < 1 {
+			return fmt.Errorf("compaction.model_windows requires named models and positive token limits")
+		}
 	}
 	if n := cfg.Learning.OrganizeEvery; n != nil && *n < 0 {
 		return fmt.Errorf("learning.organize_every must be non-negative")

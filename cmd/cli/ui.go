@@ -213,6 +213,8 @@ func (u *TerminalUI) OnEvent(ev agent.TurnEvent) {
 		u.closeStreamsLocked()
 		fmt.Fprintf(u.out, "\n%s %s\n", styleWarn.Render("⚡ Guard Stop:"), styleDim.Render(ev.Message))
 
+	case "compact_warning":
+		fmt.Fprintln(u.out, styleWarn.Render(ev.Message))
 	case "compacted":
 		u.stopSpinnerLocked()
 		u.closeStreamsLocked()

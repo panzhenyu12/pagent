@@ -113,7 +113,7 @@ func TestPartialReviewStatusAndRecovery(t *testing.T) {
 	if err = c.tagApplied(q.Candidate, res); err != nil {
 		t.Fatal(err)
 	}
-	if err = c.afterApproval(q.Candidate); err != nil {
+	if err = c.afterApproval(q.Candidate, res); err != nil {
 		t.Fatal(err)
 	}
 	c.clear()

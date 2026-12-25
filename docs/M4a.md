@@ -21,7 +21,7 @@
   "schema_version": 1,
   "learning": {
     "max_cases": 5,
-    "organize_every": 4
+    "organize_every": 0
   },
   "guard": {
     "budget_stop": false

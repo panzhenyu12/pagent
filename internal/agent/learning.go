@@ -9,7 +9,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
-// LearningSnapshot is captured between turns. The provider contract treats
+// LearningSnapshot freezes a full turn or a completed tool batch. The provider contract treats
 // nested message data and tool schemas as immutable. No live event callbacks,
 // approvers or execution handles are handed to the learning branch.
 type LearningSnapshot struct {
@@ -25,12 +25,9 @@ type LearningSnapshot struct {
 func (s *Session) LearningSnapshot() LearningSnapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	last := len(s.history)
-	for i := last - 1; i >= 0; i-- {
-		if s.history[i].Role == provider.RoleUser && (i >= len(s.origins) || s.origins[i] == OriginUser || s.origins[i] == "") {
-			last = i
-			break
-		}
+	last := latestInput(s.history, s.origins)
+	if last < 0 {
+		last = len(s.history)
 	}
 	req := provider.TurnRequest{
 		SystemPrompt: s.systemPrompt, Messages: append([]provider.Message(nil), s.history...),

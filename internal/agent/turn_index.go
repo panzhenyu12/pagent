@@ -18,6 +18,7 @@ type TurnRef struct {
 	Seq         uint64
 	Count       int
 	Digest      string
+	Interrupted bool `json:"interrupted,omitempty"`
 	StepLimited bool `json:"step_limited,omitempty"`
 }
 

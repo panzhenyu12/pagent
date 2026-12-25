@@ -15,16 +15,16 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/curation"
-	"github.com/panzhenyu12/pagent/internal/experience"
 	iharness "github.com/panzhenyu12/pagent/internal/harness"
 	"github.com/panzhenyu12/pagent/internal/harness/substrate"
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/mcp"
 	"github.com/panzhenyu12/pagent/internal/provider"
-	"github.com/panzhenyu12/pagent/internal/rsi/review"
 	"github.com/panzhenyu12/pagent/internal/skill"
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
+
+type sessionFactory func(agent.SessionConfig) (*agent.Session, error)
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "skills" {
@@ -36,11 +36,7 @@ func main() {
 	}
 	var (
 		reviewMin    = flag.Int("evidence-review-min-tools", 0, "successful calls before a tool-free evidence review (interactive default from harness, 0 disables)")
-		reviewDev    = flag.Bool("review-dev", false, "one development recheck for explicit Verify: commands, keeping the existing approval policy")
-		verifyCSV    = flag.Bool("verify-outcomes", false, "check unordered CSV results locally and fill bounded page gaps (requires on-demand review)")
-		journal      = flag.String("experience", "", "trusted local journal with a confirmed active conflict check")
 		selfReview   = flag.Bool("self-review", false, "review the draft once with read-only tools before showing the answer (uses model)")
-		onDemand     = flag.Bool("review-on-demand", false, "review once only when this turn lacks evidence (uses model if triggered)")
 		reviewRule   = flag.String("review-rule", "", "optional check for fixed or on-demand review")
 		providerSpec = flag.String("provider", "", "initial provider spec (default from harness): responses[:model] | chat[:model] | claude[:model] | gemini[:model]")
 		rootDir      = flag.String("root", ".", "workspace root directory exposed to tools")
@@ -74,53 +70,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "-evidence-review-min-tools must be non-negative")
 		os.Exit(2)
 	}
-	var conflictGate string
-	if *journal != "" {
-		if *selfReview || *onDemand || *reviewRule != "" {
-			fmt.Fprintln(os.Stderr, "-experience cannot override another review")
-			os.Exit(2)
-		}
-		rule, err := experience.ActiveRule(*journal)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(2)
-		}
-		*reviewRule = rule.Rule
-		conflictGate = "rows"
-		if rule.CheckContract {
-			conflictGate = "contract"
-		}
-		if rule.CheckOutcomes {
-			conflictGate = "outcomes"
-		}
-		if rule.CheckPages {
-			conflictGate = "outcome-pages"
-		}
-		if rule.CheckFilters {
-			conflictGate = "filtered"
-		}
-		*onDemand = true
-	}
-	if *reviewDev && (*selfReview || *onDemand) {
-		fmt.Fprintln(os.Stderr, "-review-dev cannot be combined with another review")
-		os.Exit(2)
-	}
-	if *verifyCSV {
-		if !*onDemand || (*journal != "" && (conflictGate != "outcome-pages" || !strings.Contains(*reviewRule, review.OutcomeEvidence))) {
-			fmt.Fprintln(os.Stderr, "-verify-outcomes requires -review-on-demand or an active located experience")
-			os.Exit(2)
-		}
-		conflictGate = "outcome-pages"
-		if !strings.Contains(*reviewRule, review.OutcomeEvidence) {
-			*reviewRule = strings.TrimSpace(*reviewRule + " " + review.OutcomeEvidence)
-		}
-	}
-	if *selfReview && *onDemand {
-		fmt.Fprintln(os.Stderr, "choose either -self-review or -review-on-demand")
-		os.Exit(2)
-	}
-	if !*selfReview && !*onDemand && *reviewRule != "" {
-		fmt.Fprintln(os.Stderr, "-review-rule requires -self-review or -review-on-demand")
+	newSession, developmentReview := resolveExperiments(selfReview, reviewRule)
+	if !*selfReview && *reviewRule != "" {
+		fmt.Fprintln(os.Stderr, "-review-rule requires a review mode")
 		os.Exit(2)
 	}
 
@@ -326,7 +278,18 @@ func main() {
 
 	systemPrompt := h.SystemPrompt + skill.FormatPromptSection(discoveredSkills)
 
-	onEvent := ui.OnEvent
+	var learner *learningController
+	onEvent := func(ev agent.TurnEvent) {
+		if ev.Checkpoint != nil {
+			if isInteractiveTTY && *oneShot == "" {
+				if job := learner.schedule(ctx, *ev.Checkpoint, nil, "before compaction"); job != nil {
+					ui.PrintInfo(learner.receive(job()))
+				}
+			}
+			return
+		}
+		ui.OnEvent(ev)
+	}
 	onDelta := ui.OnDelta
 	if useBubbleTea {
 		onEvent = bridge.onEvent
@@ -358,22 +321,15 @@ func main() {
 	if !explicitFlags["evidence-review-min-tools"] && isInteractiveTTY && strings.TrimSpace(*oneShot) == "" && hcfg.EvidenceReviewMinTools != nil {
 		*reviewMin = *hcfg.EvidenceReviewMinTools
 	}
-	if *selfReview || *onDemand || *reviewDev {
-		*reviewMin = 0
-	}
 	var reviewPrompt string
-	if *selfReview || *onDemand {
-		if *onDemand && strings.TrimSpace(*reviewRule) == "" {
-			*reviewRule = review.EvidenceRule
-		}
+	if *selfReview || developmentReview {
+		*reviewMin = 0
+		onDelta = nil
+	}
+	if *selfReview {
 		reviewPrompt = agent.ReviewPrompt(*reviewRule)
-		// Both frontends render the final TurnResult when there are no deltas.
-		onDelta = nil
 	}
-	if *reviewDev {
-		onDelta = nil
-	}
-	sess, err := (review.Options{ReviewDevelopment: *reviewDev, VerifyOutcomes: *verifyCSV, ReviewOnDemand: *onDemand, ConflictGate: conflictGate}).NewSession(agent.SessionConfig{
+	sess, err := newSession(agent.SessionConfig{
 		EvidenceReviewMinTools: *reviewMin,
 
 		RecallSkills: recall,
@@ -405,6 +361,7 @@ func main() {
 		}(),
 		Compaction: agent.CompactionConfig{
 			MaxContextTokens: *autoCompact,
+			ModelWindows:     hcfg.Compaction.ModelWindows,
 			KeepRecentMessages: func() int {
 				if v := hcfg.Compaction.KeepRecentMessages; v != nil {
 					return *v
@@ -446,7 +403,7 @@ func main() {
 	if !isInteractiveTTY {
 		lc.Auto = nil
 	}
-	learner := &learningController{feedback: feedback, cfg: lc, sess: sess, catalog: skillCatalog}
+	learner = &learningController{feedback: feedback, cfg: lc, sess: sess, catalog: skillCatalog}
 	if store != nil {
 		learner.reviewRoot, learner.workspace, learner.curationRoot = learnSkillsDir, *rootDir, learnRoot
 		learner.restoreRecent()
@@ -537,6 +494,11 @@ func main() {
 		if err != nil {
 			learner.observe(nil)
 			ui.PrintError(err)
+			if res.Interrupted && isInteractiveTTY {
+				if job := learner.schedule(ctx, sess.LearningSnapshot(), nil, "provider interruption"); job != nil {
+					ui.PrintInfo(learner.receive(job()))
+				}
+			}
 			continue
 		}
 		if !ui.StreamedText() {
@@ -805,7 +767,7 @@ func confirmLearning(scanner *bufio.Scanner, learner *learningController, skillC
 	if err := learner.tagApplied(prop, res); err != nil {
 		ui.PrintInfo("Skill saved · curation warning: " + err.Error())
 	}
-	if err := learner.afterApproval(prop); err != nil {
+	if err := learner.afterApproval(prop, res); err != nil {
 		ui.PrintError(err)
 	}
 	if refreshed, rerr := discoverAllSkills(rootDir, skillsFlag, learnSkillsDir); rerr == nil {

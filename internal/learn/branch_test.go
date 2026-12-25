@@ -171,3 +171,28 @@ func TestReviewDraftCannotSubstantiateLesson(t *testing.T) {
 		t.Fatal("missing audit or repeated transcript")
 	}
 }
+
+type truncatedFirst struct{ stubProvider }
+
+func (p *truncatedFirst) Complete(ctx context.Context, req provider.TurnRequest) (provider.TurnResponse, error) {
+	resp, err := p.stubProvider.Complete(ctx, req)
+	if len(p.reqs) == 1 {
+		resp.StopReason = provider.StopMaxTokens
+	}
+	return resp, err
+}
+
+func TestTruncationLimitDoesNotLeakToLaterStages(t *testing.T) {
+	p := &truncatedFirst{stubProvider{replies: []string{"partial", initialTask, `{"proposals":[],"skip_reason":"nothing new"}`, noGaps}}}
+	req := sampleReq()
+	req.MaxTokens = 1000
+	_, _, err := DistillBatch(t.Context(), p, req, nil, "", Context, ReviewOptions{RetryMaxTokens: 2000})
+	if err != nil || len(p.reqs) != 4 {
+		t.Fatal(err, len(p.reqs))
+	}
+	for i, want := range []int{1000, 2000, 1000, 1000} {
+		if p.reqs[i].MaxTokens != want {
+			t.Fatalf("request %d got %d", i, p.reqs[i].MaxTokens)
+		}
+	}
+}

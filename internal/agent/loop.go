@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -15,6 +16,8 @@ import (
 
 // TurnResult 是单次 RunTurn 交还给外层循环的最终结构化结果。
 type TurnResult struct {
+	FoldedTrace    []provider.Message `json:"-"` // local attribution only, never prompt material
+	Interrupted    bool               // provider failure after completed, approved tool batches
 	EvidenceReview string
 	Skills         []skill.Use
 	OutcomeCheck   *OutcomeCheck // local verification counters for an opt-in review
@@ -76,11 +79,11 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	s.turnSteps = s.turnSteps[:0]
 	s.mu.Unlock()
 
-	// 1. 阈值自动上下文压缩（仅在上一轮输入水位触及阈值时触发，平时保持历史只增不减保 Prefix Cache）
 	if s.shouldAutoCompact() {
-		compRes, err := s.Compact(ctx)
-		if err == nil && compRes.Compacted {
-			result.Compacted = true
+		res, err := s.autoFold(ctx, -1, false)
+		result.Compacted = res.Compacted
+		if err != nil && ctx.Err() != nil {
+			return result, s.failTurn(turnID, turnStart, 0, false, 0, err)
 		}
 	}
 
@@ -113,8 +116,50 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 	// 输出被 max_tokens 截断时的自动续写状态：answerPrefix 累积被截断的正文片段
 	var answerPrefix strings.Builder
 	continuations := 0
+	var retriedWindow, foldFailed bool
+	canLearn := func() bool { return guard.Stats().BlockedCalls == 0 && result.DeniedCalls == 0 }
+	// Keep local attribution and checks on the actual trajectory, even when
+	// the provider sees a summary. Never put this trace back in its prompt.
+	var earlier []provider.Message
+	trajectory := func() []provider.Message {
+		if len(earlier) == 0 {
+			return s.History()[turnOffset:]
+		}
+		return append(earlier[:len(earlier):len(earlier)], s.history[turnOffset+1:]...)
+	}
+	fold := func() bool {
+		before := s.history
+		res, err := s.autoFold(ctx, turnOffset, canLearn())
+		// Auxiliary summaries consume the optional spend budget, never a tool step.
+		guard.weightedUsed += res.Usage.WeightedUnits(guard.cfg.Weights)
+		foldFailed = err != nil
+		if res.Compacted {
+			if res.DroppedCount > turnOffset {
+				start := turnOffset
+				if len(earlier) > 0 {
+					start++
+				}
+				earlier = append(earlier, before[start:res.DroppedCount]...)
+			}
+			result.Compacted = true
+			turnOffset = latestInput(s.history, s.origins)
+		}
+		return res.Compacted
+	}
 
+	finish := func(reason string) (TurnResult, error) {
+		s.emit(TurnEvent{Kind: "guard_stop", Step: guard.Stats().Steps, Message: reason})
+		finished, err := s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart, turnID, continuations, trajectory, suggested)
+		finished.DeniedCalls = result.DeniedCalls
+		if len(earlier) > 0 {
+			finished.FoldedTrace = trajectory()
+		}
+		return finished, err
+	}
 	for {
+		if err := ctx.Err(); err != nil {
+			return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations, err)
+		}
 		stepNo := guard.Stats().Steps + 1
 		review := anchor != "" && observations >= s.evidenceReviewMinTools && bounces == 0
 		delta := s.onDelta
@@ -133,14 +178,25 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			OnDelta:      delta,
 		})
 		if err != nil {
+			var failed *completionError
+			interrupted := errors.As(err, &failed) && ctx.Err() == nil && !errors.Is(err, context.Canceled)
+			if interrupted && !retriedWindow && !foldFailed && s.compactionCfg.MaxContextTokens > 0 && contextRejected(err) && fold() {
+				retriedWindow = true
+				if stop, reason := guard.ShouldStop(); stop {
+					return finish(reason)
+				}
+				continue
+			}
+			result.Interrupted = interrupted && ctx.Err() == nil && canLearn() && stepNo > 1
 			return result, s.failTurn(turnID, turnStart, guard.Stats().Steps, result.Compacted, continuations,
 				fmt.Errorf("provider %s failed at step %d: %w", s.provider.Name(), stepNo, err))
 		}
+		retriedWindow = false
 
 		var tag messageTag
 		if s.checkDraft != nil && len(resp.ToolCalls) == 0 && resp.StopReason != provider.StopMaxTokens && answerPrefix.Len() == 0 {
 			stop, _ := guard.ShouldStop()
-			check, subtype := s.checkDraft(ctx, userMessage.Content, resp.Text, s.History()[turnOffset:], guard.cfg.MaxSteps-stepNo, bounces > 0, stop)
+			check, subtype := s.checkDraft(ctx, userMessage.Content, resp.Text, trajectory(), guard.cfg.MaxSteps-stepNo, bounces > 0, stop)
 			if check.Verified || check.Calls > 0 {
 				result.OutcomeCheck = &check
 			}
@@ -187,7 +243,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 			if stop, _ := guard.ShouldStop(); !stop && !truncated && tag.originSubtype == "" {
 				note := s.reviewAnswer(ctx, stepNo, bounces, answer)
 				if s.reviewAdvice != nil {
-					note = s.reviewAdvice(userMessage.Content, answer, note, s.History()[turnOffset:], guard.cfg.MaxSteps-stepNo, bounces)
+					note = s.reviewAdvice(userMessage.Content, answer, note, trajectory(), guard.cfg.MaxSteps-stepNo, bounces)
 				}
 				if note != "" && len(note) <= 4096 {
 					if err := s.appendTaggedMessage(provider.NewUserMessage(note), messageTag{origin: OriginHook, originSubtype: SubtypeBeforeComplete}); err != nil {
@@ -237,8 +293,14 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 				Usage:    &stats.Usage,
 				Duration: result.Duration,
 			})
-			if s.recall != nil {
-				result.Skills = collectSkillActivity(s.history[turnOffset:], suggested, s.nativeCitationField)
+			if s.recall != nil || len(earlier) > 0 {
+				trace := trajectory()
+				if s.recall != nil {
+					result.Skills = collectSkillActivity(trace, suggested, s.nativeCitationField)
+				}
+				if len(earlier) > 0 {
+					result.FoldedTrace = trace
+				}
 			}
 			s.endTurnTrace(turnID, TurnTrace{
 				EvidenceReview: result.EvidenceReview,
@@ -399,12 +461,19 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 				}
 			}
 		}
-		// 检查步数上限或加权预算软阈值；触及则禁用工具进行无工具总结收尾
+		// Finish an exhausted turn before folding away its last observations.
+		// Only a live, fully paired batch may trigger background learning.
+		if ctx.Err() != nil {
+			return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, ctx.Err())
+		}
 		if stop, reason := guard.ShouldStop(); stop {
-			s.emit(TurnEvent{Kind: "guard_stop", Step: stepNo, Message: reason})
-			finished, err := s.finishWithoutTools(ctx, guard, reason, result.Compacted, turnStart, turnID, continuations, turnOffset, suggested)
-			finished.DeniedCalls = result.DeniedCalls
-			return finished, err
+			return finish(reason)
+		}
+		if !foldFailed && s.shouldAutoCompact() {
+			fold()
+			if stop, reason := guard.ShouldStop(); stop && ctx.Err() == nil {
+				return finish(reason)
+			}
 		}
 	}
 }
@@ -443,7 +512,8 @@ func (s *Session) finishWithoutTools(
 	compacted bool,
 	turnStart time.Time,
 	turnID uint64,
-	continuations, turnOffset int,
+	continuations int,
+	trajectory func() []provider.Message,
 	suggested []skill.Suggestion,
 ) (TurnResult, error) {
 	stepLimited := guard.stepLimited()
@@ -488,7 +558,7 @@ func (s *Session) finishWithoutTools(
 			OnDelta:        filter.OnDelta,
 		})
 		filter.Flush()
-		if err != nil {
+		if err != nil && !(attempt == 0 && ctx.Err() == nil && s.compactionCfg.MaxContextTokens > 0 && contextRejected(err)) {
 			return fail(fmt.Errorf("finishWithoutTools failed (%s): %w", reason, err))
 		}
 
@@ -513,6 +583,9 @@ func (s *Session) finishWithoutTools(
 				},
 			)
 			retryFilter.Flush()
+			if retryErr != nil && err != nil {
+				return fail(fmt.Errorf("final summary after context rejection: %w", retryErr))
+			}
 			if retryErr == nil {
 				retryClean, _ := stripDSMLMarkup(retryResp.Text)
 				if strings.TrimSpace(retryClean) != "" {
@@ -533,7 +606,7 @@ func (s *Session) finishWithoutTools(
 
 		var tag messageTag
 		if s.checkDraft != nil && attempt == 0 && resp.StopReason != provider.StopMaxTokens {
-			check, subtype := s.checkDraft(ctx, s.turnInput, resp.Text, s.History()[turnOffset:], 0, false, true)
+			check, subtype := s.checkDraft(ctx, s.turnInput, resp.Text, trajectory(), 0, false, true)
 			if check.Changed {
 				resp.Text, resp.ProviderMeta = check.Answer, nil
 				tag = messageTag{origin: OriginHook, originSubtype: subtype}
@@ -574,7 +647,7 @@ func (s *Session) finishWithoutTools(
 	})
 	var uses []skill.Use
 	if s.recall != nil {
-		uses = collectSkillActivity(s.history[turnOffset:], suggested, s.nativeCitationField)
+		uses = collectSkillActivity(trajectory(), suggested, s.nativeCitationField)
 	}
 	s.endTurnTrace(turnID, TurnTrace{
 		Skills:         uses,
@@ -628,6 +701,10 @@ func formatGuardPlainSummaryPrompt(history []provider.Message, reason string) st
 	)
 }
 
+type completionError struct{ error }
+
+func (e *completionError) Unwrap() error { return e.error }
+
 // callModel 发起单步模型调用：发出 step_start/step_done 事件、注入流式回调与输出上限，并记账 Usage。
 // 用量通过 EventStep 落盘（携带请求参数与 stop_reason），与 EventUsage 互斥，避免重放时重复记账。
 func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, phase, label string, req provider.TurnRequest) (provider.TurnResponse, error) {
@@ -658,7 +735,7 @@ func (s *Session) callModel(ctx context.Context, guard *LoopGuard, stepNo int, p
 			s.emit(TurnEvent{Kind: "step_done", Step: stepNo, Message: "evidence review unavailable"})
 			return provider.TurnResponse{}, nil
 		}
-		return provider.TurnResponse{}, err
+		return provider.TurnResponse{}, &completionError{err}
 	}
 
 	guard.RecordStep(resp.Usage)
@@ -704,6 +781,15 @@ func (s *Session) shouldAutoCompactLocked() bool {
 	if s.compactionCfg.MaxContextTokens <= 0 || s.lastInputTokens <= 0 {
 		return false
 	}
-	threshold := int(float64(s.compactionCfg.MaxContextTokens) * s.compactionCfg.TriggerRatio)
+	limit := s.compactionCfg.MaxContextTokens
+	windows := s.compactionCfg.ModelWindows
+	override := windows[s.provider.Name()+":"+s.provider.Model()]
+	if override == 0 {
+		override = windows[s.provider.Model()]
+	}
+	if override > 0 {
+		limit = min(limit, override)
+	}
+	threshold := int(float64(limit) * s.compactionCfg.TriggerRatio)
 	return s.lastInputTokens >= threshold
 }

@@ -40,6 +40,7 @@ type ReviewOptions struct {
 	MaxCases, OrganizeEvery int
 	ReviewChanges           bool // Have the model assess support before accepting any new lesson.
 	Organize                bool
+	Interrupted             bool // checkpoint before compaction or after a provider failure
 	StepLimited             bool // allow only locally evidenced intermediate lessons
 	observations            []stepObservation
 

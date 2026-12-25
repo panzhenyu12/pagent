@@ -143,3 +143,17 @@ func TestSuggestionScopePagesAndIndependentMode(t *testing.T) {
 		t.Fatal(err, tips)
 	}
 }
+
+func TestRecheckRetainsDistinctQuestions(t *testing.T) {
+	_, catalog := suggestionFixture(t)
+	g := catalog[0]
+	var previous []Suggestion
+	for _, quote := range []string{"first", "second"} {
+		previous = append(previous, Suggestion{Issue: "duplicate", Action: "revise", Target: g.Name, Before: quote, Refs: []GuideRef{{Name: g.Name, Scope: g.Scope, Revision: "previous", Evidence: quote}}})
+	}
+	var file *ReviewFile
+	items, err := file.AfterMerge(previous, catalog, &ApplyResult{PreviousRevision: "previous", Revision: currentRevision(g), SkillPath: g.AbsPath})
+	if err != nil || len(items) != 2 || items[0].ID() == items[1].ID() || items[0].Refs[0].Evidence != "" || previous[0].Refs[0].Evidence == "" {
+		t.Fatal("lost distinct diagnostics or changed original", err, items)
+	}
+}

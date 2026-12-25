@@ -29,6 +29,7 @@ type Suggestion struct {
 	Issue, Action, Target string
 	Before, After         string
 	Refs                  []GuideRef
+	RecheckOf             string `json:"recheck,omitempty"`
 }
 
 type GuideRef struct {
@@ -36,7 +37,11 @@ type GuideRef struct {
 }
 
 func (s Suggestion) ID() string {
-	data, _ := json.Marshal([]any{s.Target, s.Issue, s.Action, s.Refs})
+	identity := []any{s.Target, s.Issue, s.Action, s.Refs}
+	if s.RecheckOf != "" {
+		identity = append(identity, s.RecheckOf)
+	}
+	data, _ := json.Marshal(identity)
 	return "@" + skill.Revision(data)[:10]
 }
 
@@ -103,8 +108,19 @@ items:
 // Suggestions outlive the task approval queue. Pin to this workspace and
 // session, and drop superseded revisions on the next update.
 func (f *ReviewFile) Suggestions(memory []Suggestion, catalog []skill.Skill, add []Suggestion, dismiss string) ([]Suggestion, error) {
+	return f.updateSuggestions(memory, catalog, add, dismiss, nil)
+}
+
+// Only an approved merge may carry a diagnostic question to a new revision.
+// Drop the obsolete evidence fingerprint. The next preview must read the
+// current originals and substantiate every edit again.
+func (f *ReviewFile) AfterMerge(memory []Suggestion, catalog []skill.Skill, applied *ApplyResult) ([]Suggestion, error) {
+	return f.updateSuggestions(memory, catalog, nil, "", applied)
+}
+
+func (f *ReviewFile) updateSuggestions(memory []Suggestion, catalog []skill.Skill, add []Suggestion, dismiss string, applied *ApplyResult) ([]Suggestion, error) {
 	all := slices.Clone(memory)
-	write := len(add) > 0 || dismiss != ""
+	write := len(add) > 0 || dismiss != "" || applied != nil
 	var path string
 	if f != nil {
 		if err := f.checkDir(); err != nil {
@@ -135,6 +151,19 @@ func (f *ReviewFile) Suggestions(memory []Suggestion, catalog []skill.Skill, add
 	var out []Suggestion
 	seen := map[string]bool{}
 	for _, s := range append(slices.Clone(add), all...) {
+		if applied != nil && applied.Revision != applied.PreviousRevision {
+			s.Refs = slices.Clone(s.Refs)
+			for i, ref := range s.Refs {
+				g, ok := findSkillByName(catalog, ref.Name)
+				if ok && g.AbsPath == applied.SkillPath && ref.Revision == applied.PreviousRevision {
+					if s.RecheckOf == "" {
+						s.RecheckOf = s.ID()
+					}
+					s.Refs[i].Revision = applied.Revision
+					s.Refs[i].Evidence = ""
+				}
+			}
+		}
 		id := s.ID()
 		if id != dismiss && !seen[id] && s.Current(catalog) {
 			seen[id] = true

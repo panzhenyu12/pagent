@@ -57,6 +57,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 	if opts.Organize && opts.Target == "" {
 		return nil, usage, fmt.Errorf("whole review requires a target skill")
 	}
+	opts.StepLimited = opts.StepLimited || opts.Interrupted
 	if opts.StepLimited {
 		// Recompute the evidence boundary on retry, including after compaction.
 		opts.EvidenceStart = opts.turnStart(history)
@@ -94,14 +95,17 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		candidates, answer = traceCandidates(history, opts.Synthetic, existing, base.Tools...)
 		index = effectPrompt(candidates)
 	}
+	// One truncation retry per review. Only this stage may use the larger limit.
 	retried := false
 	ask := func(text string, decode func(string) error) error {
 		repaired := false
+		limit := base.MaxTokens
 		for {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			req := base
+			req.MaxTokens = limit
 			req.Messages = append(base.Messages[:len(base.Messages):len(base.Messages)], provider.NewUserMessage(text))
 			resp, err := p.Complete(ctx, req)
 			usage = usage.Add(resp.Usage)
@@ -116,9 +120,9 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 					return ErrTruncated
 				}
 				retried = true
-				base.MaxTokens = max(base.MaxTokens, opts.RetryMaxTokens)
+				limit = max(limit, opts.RetryMaxTokens)
 				if opts.OnRetry != nil {
-					opts.OnRetry(base.MaxTokens)
+					opts.OnRetry(limit)
 				}
 				// Restart from the immutable prefix. Never parse or append an incomplete draft.
 				text += "\nPrevious output hit the limit. Return a fresh, concise, complete proposal. Keep only the most useful evidence-backed changes."

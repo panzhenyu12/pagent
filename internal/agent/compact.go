@@ -24,9 +24,10 @@ Be dense, factual, and omit conversational filler.`
 // CompactionConfig 控制阈值阶梯式上下文压缩行为。
 // 平时保持历史只增不减以吃满 Prefix Cache；仅在输入 Token 触达阈值或手动 /compact 时一次性折叠前段历史。
 type CompactionConfig struct {
-	MaxContextTokens   int     // 模型的上下文预算参考值（<=0 表示关闭自动压缩，仍可手动调用 Compact）
-	TriggerRatio       float64 // 触发自动压缩的比例（默认 0.75）
-	KeepRecentMessages int     // 压缩时尽量保留最近多少条完整消息（默认 8，覆盖两个完整 turn）
+	ModelWindows       map[string]int // exact provider:model or model name, configured by the owner
+	MaxContextTokens   int            // 模型的上下文预算参考值（<=0 表示关闭自动压缩，仍可手动调用 Compact）
+	TriggerRatio       float64        // 触发自动压缩的比例（默认 0.75）
+	KeepRecentMessages int            // 压缩时尽量保留最近多少条完整消息（默认 8，覆盖两个完整 turn）
 }
 
 // DefaultCompactionConfig 返回默认压缩配置（默认关闭自动触发，由调用方按模型窗口显式开启；手动 /compact 始终可用）。
@@ -106,8 +107,7 @@ func safeTurnSplit(history []provider.Message, origins []Origin, keepRecent, pro
 }
 
 // buildCompactedHistory 用一对 User + Assistant 承载摘要并拼接保留的尾部消息。
-// 成对 User+Assistant 天然满足 Anthropic/Gemini 的严格交替角色约束，且 ProviderMeta 为 nil，
-// 可让 OpenAI Responses 自动放弃旧 previous_response_id 并基于精简历史重建新链。
+// 摘要对不绑定旧请求，保留的尾部消息也要从精简历史重建续接链。
 func buildCompactedHistory(summary string, tail []provider.Message) []provider.Message {
 	out := make([]provider.Message, 0, 2+len(tail))
 	out = append(out,
@@ -117,7 +117,16 @@ func buildCompactedHistory(summary string, tail []provider.Message) []provider.M
 			Content: compactionAckText,
 		},
 	)
-	out = append(out, tail...)
+	// A retained call may still point to the entire uncompressed server
+	// history. Detach its chain on the copy, keeping reasoning and original logs.
+	for _, msg := range tail {
+		if meta := msg.ProviderMeta; meta != nil && meta.ResponseID != "" {
+			local := *meta
+			local.ResponseID = ""
+			msg.ProviderMeta = &local
+		}
+		out = append(out, msg)
+	}
 	return out
 }
 
@@ -130,10 +139,14 @@ func CompactHistory(ctx context.Context, p provider.Provider, history []provider
 		keepRecent = 8
 	}
 	splitIdx := findSafeSplitIndex(history, keepRecent)
-	return compactAt(ctx, p, history, splitIdx, "")
+	res, err := compactAt(ctx, p, history, splitIdx, "", provider.TurnRequest{})
+	if res.Compacted {
+		res.NewHistory = buildCompactedHistory(res.Summary, history[splitIdx:])
+	}
+	return res, err
 }
 
-func compactAt(ctx context.Context, p provider.Provider, history []provider.Message, splitIdx int, directives string) (CompactionResult, error) {
+func compactAt(ctx context.Context, p provider.Provider, history []provider.Message, splitIdx int, directives string, req provider.TurnRequest) (CompactionResult, error) {
 	if splitIdx <= 0 {
 		return CompactionResult{Compacted: false, NewHistory: history}, nil
 	}
@@ -143,30 +156,23 @@ func compactAt(ctx context.Context, p provider.Provider, history []provider.Mess
 		prompt += "\nAlso preserve:\n" + directives
 	}
 	transcript := formatHistoryForCompaction(history[:splitIdx])
-	resp, err := p.Complete(ctx, provider.TurnRequest{
-		SystemPrompt: prompt,
-		Messages: []provider.Message{
-			provider.NewUserMessage("Please summarize the following earlier conversation turns:\n\n" + transcript),
-		},
-		Tools: nil, // 严禁带工具，确保单步纯文本收口
-	})
+	req.SystemPrompt = prompt
+	req.Messages = []provider.Message{provider.NewUserMessage("Please summarize the following earlier conversation turns:\n\n" + transcript)}
+	req.DisableToolUse = true
+	resp, err := p.Complete(ctx, req)
+	failed := CompactionResult{Usage: resp.Usage}
 	if err != nil {
-		return CompactionResult{}, fmt.Errorf("compaction summary failed: %w", err)
+		return failed, fmt.Errorf("compaction summary failed: %w", err)
 	}
-
 	summary := strings.TrimSpace(resp.Text)
-	if summary == "" {
-		return CompactionResult{}, fmt.Errorf("compaction returned empty summary")
+	if resp.StopReason != "" && resp.StopReason != provider.StopEndTurn || len(resp.ToolCalls) > 0 || summary == "" {
+		return failed, fmt.Errorf("compaction returned an incomplete summary")
 	}
-
-	tailCopy := make([]provider.Message, len(history[splitIdx:]))
-	copy(tailCopy, history[splitIdx:])
 
 	return CompactionResult{
 		Compacted:    true,
 		DroppedCount: splitIdx,
 		Summary:      summary,
-		NewHistory:   buildCompactedHistory(summary, tailCopy),
 		Usage:        resp.Usage,
 	}, nil
 }

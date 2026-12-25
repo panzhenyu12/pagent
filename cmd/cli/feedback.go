@@ -132,7 +132,11 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 		lines = append(lines, u.Name+" · "+state)
 	}
 	cost := learn.TurnCost{Steps: turn.Steps, Tokens: turn.Usage.TotalTokens(), CacheRead: turn.Usage.CacheRead}
-	for _, m := range snap.Request.Messages[snap.LastTurn:] {
+	recent := snap.Request.Messages[snap.LastTurn:]
+	if len(turn.FoldedTrace) > 0 {
+		recent = turn.FoldedTrace
+	}
+	for _, m := range recent {
 		cost.Calls += len(m.ToolCalls)
 		for _, result := range m.ToolResults {
 			if result.IsError {
@@ -145,7 +149,6 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 			}
 		}
 	}
-	recent := snap.Request.Messages[snap.LastTurn:]
 	var paths []learn.MethodPath
 	if len(lines) > 0 && !turn.StoppedByGuard && !turn.Truncated {
 		paths = learn.TracePaths(recent, snap.Request.Tools...)
@@ -283,13 +286,13 @@ func (l *learningController) tagApplied(p *learn.Proposal, result *learn.ApplyRe
 	}
 	// Never use the newest turn to label a delayed review. For an older
 	// checkpoint only use the live reference if the entire snapshot matches.
-	if r.Turn.Seq == 0 && l.sess.LearningSnapshot().Digest() == r.Digest {
+	if r.Turn.Seq == 0 && !r.Turn.Interrupted && l.sess.LearningSnapshot().Digest() == r.Digest {
 		r.Turn, _ = l.sess.LastRecordedTurn()
 	}
 	var warnings []error
 	for _, ref := range r.References() {
 		// Approving a local lesson does not endorse the unfinished trajectory.
-		if ref.StepLimited {
+		if ref.StepLimited || ref.Interrupted || ref.Seq == 0 {
 			continue
 		}
 		if err := curation.Append(cmp.Or(l.curationRoot, l.reviewRoot), l.workspace, l.sess.ID(), ref, curation.Positive, p.SkillName, result.Revision, "", ""); err != nil {
