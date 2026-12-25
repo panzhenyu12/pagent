@@ -181,6 +181,9 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 		b.WriteString("\n\n")
 	}
 
+	if !opts.Organize && opts.Recheck == nil && !limited {
+		b.WriteString(stripFrontmatter(skill.Guide) + "\n\n")
+	}
 	b.WriteString("## Existing Skills\n")
 	loaded := make(map[string]sourceStamp)
 	if len(existing) == 0 {
@@ -188,9 +191,12 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 	} else {
 		totalBodyRunes := 0
 		for _, s := range existing {
+			if s.Scope == "builtin" {
+				continue
+			}
 			fmt.Fprintf(&b, "- %s [topic=%s]: %s\n", s.Name, s.Topic, s.Description)
 			if s.Scope == "shared" {
-				b.WriteString("  Shared across workspaces. Keep revisions transferable. Propose a separate new private Skill for local details.\n")
+				b.WriteString("  Shared across workspaces. Keep revisions transferable. Keep local details private and prefer a fitting private Skill.\n")
 			}
 			if !included[s.Name] || s.AbsPath == "" || (forceInclude != nil && !forceInclude[s.Name]) {
 				continue

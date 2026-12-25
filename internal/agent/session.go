@@ -42,6 +42,7 @@ type SessionConfig struct {
 	EvidenceReviewMinTools int // zero disables automatic draft review
 
 	RecallSkills      RecallSkills
+	SkillNames        func() []string // current catalog, names only
 	SelfReviewPrompt  string
 	CheckDraft        DraftCheck
 	ReviewAdvice      DraftAdvice
@@ -87,6 +88,7 @@ type Session struct {
 	evidenceReviewMinTools int
 
 	recall           RecallSkills
+	skillNames       func() []string
 	checkDraft       DraftCheck
 	reviewAdvice     DraftAdvice
 	selfReview       bool
@@ -139,6 +141,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		evidenceReviewMinTools: cfg.EvidenceReviewMinTools,
 
 		recall:        cfg.RecallSkills,
+		skillNames:    cfg.SkillNames,
 		id:            cfg.ID,
 		systemPrompt:  cfg.SystemPrompt,
 		provider:      cfg.Provider,

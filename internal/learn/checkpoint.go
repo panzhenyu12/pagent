@@ -17,6 +17,7 @@ import (
 type Review struct {
 	Organize                bool `json:",omitempty"`
 	State                   string
+	Failure                 string `json:",omitempty"`
 	Turn                    agent.TurnRef
 	Mode                    Mode
 	Automatic               bool
@@ -30,6 +31,31 @@ type Review struct {
 	Origins       []agent.TurnRef `json:",omitempty"`
 	EvidenceStart int             `json:",omitempty"`
 	More          []Review        `json:"-"`
+}
+
+// Only locally defined stage labels may reach the checkpoint. Provider
+// errors and malformed model output can contain private data.
+type reviewError struct {
+	error
+	stage string
+}
+
+func (e *reviewError) Unwrap() error { return e.error }
+
+func failedAt(stage string, err error) error {
+	var inner *reviewError
+	if errors.As(err, &inner) {
+		stage += " / " + inner.stage
+	}
+	return &reviewError{err, stage}
+}
+
+func FailureStage(err error) string {
+	var issue *reviewError
+	if errors.As(err, &issue) {
+		return issue.stage
+	}
+	return "review"
 }
 
 // Private merge metadata must survive restart, but must never be accepted

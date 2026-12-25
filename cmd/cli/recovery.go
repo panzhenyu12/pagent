@@ -1,11 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/agent"
+	"github.com/panzhenyu12/pagent/internal/curation"
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
@@ -53,11 +55,20 @@ func (l *learningController) replaceQueue(q *learn.Review) error {
 }
 
 func (l *learningController) afterApproval(p *learn.Proposal) error {
-	// A project sync has its own preview and never occupies a learning slot.
-	if p.Action == "sync" {
+	// Maintenance previews do not occupy a learning slot.
+	if p.Action != "create" && p.Action != "merge" {
 		return nil
 	}
 	return l.advanceReview()
+}
+
+func (l *learningController) remainingIssue() string {
+	if l.ready == nil {
+		if r, err := l.storedReview(); err == nil && r != nil && r.State != "skipped" && r.Candidate == nil {
+			return "\n" + l.status(r)
+		}
+	}
+	return ""
 }
 
 func (l *learningController) advanceReview() error {
@@ -135,7 +146,7 @@ func (l *learningController) otherReviews() string {
 			continue
 		}
 		r, err := file.Load()
-		if err != nil || r == nil || r.Candidate == nil {
+		if err != nil || r == nil || r.Candidate == nil && r.State != "failed" {
 			continue
 		}
 		fmt.Fprintf(&b, "\nRSI · %s in this workspace · /sessions %s", r.State, log.ID)
@@ -152,6 +163,41 @@ func (l *learningController) previewClosed(p *learn.Proposal) string {
 		return "Skill unchanged. Draft kept locally · /learn --review or /learn --dismiss"
 	}
 	return "Cancelled /learn (nothing saved)."
+}
+
+// A saved sibling and a failed review can share the same snapshot.
+func (l *learningController) savedInTurn(ref agent.TurnRef) string {
+	if ref.Seq == 0 || l.reviewRoot == "" {
+		return ""
+	}
+	hash, err := curation.WorkspaceHash(l.workspace)
+	if err != nil {
+		return ""
+	}
+	labels, _ := curation.Load(cmp.Or(l.curationRoot, l.reviewRoot), hash, l.sess.ID())
+	var saved []string
+	for _, label := range labels {
+		if label.Kind == curation.Positive && label.TurnStart == ref.Seq && label.MsgCount == ref.Count && label.Digest == ref.Digest {
+			saved = append(saved, label.SkillName)
+		}
+	}
+	if len(saved) == 0 {
+		return ""
+	}
+	return " · already saved from this turn: " + strings.Join(saved, ", ")
+}
+
+func (l *learningController) issueDetail(r learn.Review) string {
+	var detail string
+	if r.Turn.Seq != 0 {
+		detail = fmt.Sprintf(" · turn %d", r.Turn.Seq)
+	}
+	if r.Failure != "" {
+		detail += " · " + r.Failure
+	} else if r.State == "failed" {
+		detail += " · failure stage not recorded"
+	}
+	return detail + l.savedInTurn(r.Turn)
 }
 
 func (l *learningController) status(r *learn.Review) string {
@@ -179,14 +225,18 @@ func (l *learningController) status(r *learn.Review) string {
 		state += " · /learn --review or /learn --dismiss"
 	}
 	if r.Candidate == nil && r.State != "skipped" {
-		state += " · /learn --retry or /learn --dismiss"
+		state += l.issueDetail(*r) + " · /learn --retry or /learn --dismiss"
 	}
 	for i, v := range r.More {
-		name := v.Target
+		state += fmt.Sprintf("\n  #%d · %s", i+2, v.State)
 		if v.Candidate != nil {
-			name = v.Candidate.SkillName
+			state += " · " + v.Candidate.SkillName
+		} else {
+			state += l.issueDetail(v)
 		}
-		state += fmt.Sprintf("\n  #%d · %s · %s", i+2, v.State, name)
+	}
+	if r.Candidate == nil && r.Usage.TotalTokens() == 0 {
+		return "RSI · " + state
 	}
 	return "RSI · " + state + " · " + learnUsage(learnResult{mode: r.Mode, usage: r.Usage, retryLimit: r.RetryLimit})
 }

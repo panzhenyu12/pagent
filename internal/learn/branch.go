@@ -69,7 +69,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		if opts.StepLimited {
 			base.SystemPrompt = stepPrompt
 		}
-		if opts.routing {
+		if opts.routing || opts.management != nil {
 			base.SystemPrompt = ""
 		}
 		base.Messages = nil
@@ -89,8 +89,8 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 	}
 	var candidates []assessment
 	var answer, index string
-	if !opts.Organize && !opts.StepLimited && opts.OnEffects != nil && mode == Context && opts.Recheck == nil {
-		candidates, answer = traceCandidates(history, opts.Synthetic)
+	if opts.management == nil && !opts.Organize && !opts.StepLimited && opts.OnEffects != nil && mode == Context && opts.Recheck == nil {
+		candidates, answer = traceCandidates(history, opts.Synthetic, existing, base.Tools...)
 		index = effectPrompt(candidates)
 	}
 	retried := false
@@ -105,10 +105,10 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			resp, err := p.Complete(ctx, req)
 			usage = usage.Add(resp.Usage)
 			if err != nil {
-				return fmt.Errorf("learn model call failed: %w", err)
+				return failedAt("provider request", fmt.Errorf("learn model call failed: %w", err))
 			}
 			if len(resp.ToolCalls) > 0 || resp.StopReason == provider.StopToolUse {
-				return fmt.Errorf("learn: unexpected tool call")
+				return failedAt("unexpected tool call", fmt.Errorf("learn: unexpected tool call"))
 			}
 			if resp.StopReason == provider.StopMaxTokens {
 				if retried || opts.RetryMaxTokens <= 0 {
@@ -128,19 +128,26 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 				return nil
 			}
 			if repaired {
-				return fmt.Errorf("parse learn proposal: %w", err)
+				return failedAt("invalid response", fmt.Errorf("parse learn proposal: %w", err))
 			}
 			repaired = true
 			if strings.HasPrefix(text, organizePrompt) {
 				text += "\nReturn <learn_meta> with valid JSON and <learn_markdown> with the complete raw manual or skip."
 				continue
 			}
-			if opts.StepLimited || opts.routing {
+			if opts.StepLimited || opts.routing || opts.management != nil {
 				text += "\nReturn only the requested complete JSON object in the exact schema."
 				continue
 			}
 			text += "\nFormat Repair Reminder: Return a single JSON object with action and evidence-backed changes or skip."
 		}
+	}
+	if opts.management != nil {
+		prop, err := opts.management.plan(ask, existing, notes)
+		if err != nil {
+			return nil, usage, err
+		}
+		return []*Proposal{prop}, usage, nil
 	}
 	propose := func(text string) (*Proposal, error) {
 		var prop *Proposal
@@ -156,7 +163,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		input = taskInput(history, notes, mode, opts)
 		review, err := reviewTask(ask, input)
 		if err != nil {
-			return nil, usage, fmt.Errorf("learn task review: %w", err)
+			return nil, usage, failedAt("task review", fmt.Errorf("learn task review: %w", err))
 		}
 		guidance = "Reviewed task (reference only):\n" + review + "\n" + guidance
 	}
@@ -321,7 +328,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 				if err == nil {
 					err = errors.New(warning)
 				}
-				return nil, fmt.Errorf("learn: evidence review: %w", err)
+				return nil, failedAt("evidence review / "+warning, fmt.Errorf("learn: evidence review: %w", err))
 			}
 			if old, ok := findSkillByName(existing, prop.SkillName); ok {
 				if err := prop.prepareMerge(old, sources[prop.SkillName], history, notes, opts, repair); err != nil {
@@ -385,8 +392,23 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		return []*Proposal{prop}, usage, nil
 	}
 	var batch proposalBatch
-	if err := ask(prompt+index+batchFormat, batch.decode); err != nil {
-		return nil, usage, err
+	instruction := prompt + index + batchFormat
+	if len(existing) > 0 {
+		instruction += "\nIf you need to compare additional guides before choosing a destination, you may instead request one grouped lookup with {\"inspect\":[\"exact-name\",\"other-name\"]}. Include all destinations needed."
+	}
+	if err := ask(instruction, batch.lookupOrDecode); err != nil {
+		return nil, usage, failedAt("proposal generation", err)
+	}
+	if len(batch.Inspect) > 0 {
+		names := map[string]bool{}
+		for _, name := range batch.Inspect {
+			names[name] = true
+		}
+		prompt, loaded = buildLearnPrompt(history, existing, guidance, names, mode, opts)
+		batch = proposalBatch{}
+		if err := ask(prompt+index+batchFormat, batch.decode); err != nil {
+			return nil, usage, failedAt("catalog comparison", err)
+		}
 	}
 	if index != "" {
 		effects = validateEffects(candidates, answer, batch.Effects)
@@ -397,7 +419,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		covered = verifiedOutline(proposals)
 		extra, err := missingLessons(ask, input, covered)
 		if err != nil {
-			batchErr = fmt.Errorf("learn coverage review: %w", err)
+			batchErr = failedAt("coverage review", fmt.Errorf("learn coverage review: %w", err))
 		} else if extra != "" {
 			// Keep the same instructions on follow-up page requests.
 			prompt += extra
@@ -409,7 +431,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 				proposals = append(proposals, additions...)
 			}
 			if err != nil {
-				batchErr = fmt.Errorf("learn supplement: %w", err)
+				batchErr = failedAt("supplement", fmt.Errorf("learn supplement: %w", err))
 			}
 		}
 	}

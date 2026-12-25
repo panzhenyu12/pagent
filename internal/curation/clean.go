@@ -160,7 +160,7 @@ func (t *trajectory) batch(a message, calls []provider.ToolCall, e agent.Session
 		delete(byID, c.ID)
 		if strip {
 			switch c.Name {
-			case "read_skill", "read_case":
+			case "read_skill", "read_case", "search_skills":
 				if id := agent.SkillArtifactID(r.Content); id != "" {
 					t.skillPages[id] = true
 				}

@@ -29,7 +29,7 @@ func traceFixture() []provider.Message {
 
 func evaluate(t *testing.T, m []provider.Message, claim effectClaim) []Effect {
 	t.Helper()
-	cs, answer := traceCandidates(m, nil)
+	cs, answer := traceCandidates(m, nil, nil)
 	effectPrompt(cs)
 	raw, _ := json.Marshal([]effectClaim{claim})
 	return validateEffects(cs, answer, raw)
@@ -192,7 +192,7 @@ func TestTraceFeedbackPrivateIdempotentAndSeparate(t *testing.T) {
 }
 
 func TestTraceAbstentionAndAmbiguity(t *testing.T) {
-	candidates, answer := traceCandidates(traceFixture(), nil)
+	candidates, answer := traceCandidates(traceFixture(), nil, nil)
 	effectPrompt(candidates)
 	for _, tc := range []struct{ raw, want string }{
 		{`[]`, "abstained"},
@@ -228,5 +228,131 @@ func TestEffectDoesNotReplaceMergeEvidence(t *testing.T) {
 	}
 	if opts := (ReviewOptions{Automatic: true}); opts.evidence(m, "", ruleExcerpt) != "" {
 		t.Fatal("rule text counted as fresh proof")
+	}
+}
+
+func citedFixture() []provider.Message {
+	h := traceFixture()
+	h[3].ToolCalls[0].Arguments = json.RawMessage(`{"id":17,"skill_use":"trace|Run inspect-jobs using legacy_column"}`)
+	h[4].ToolResults[0].Content = `{"pending":17,"committed":0}`
+	h[5].Content = "还有十七条未送达。"
+	return h
+}
+
+func TestCitedDecisionNeedsSeparateEvidence(t *testing.T) {
+	claim := effectClaim{ID: 1, Rule: "cited", Verdict: "helpful", Finding: `"pending":17`, Answer: "十七条未送达"}
+	for _, tc := range []struct {
+		name   string
+		change func([]provider.Message, *effectClaim)
+		want   string
+	}{
+		{"translated answer", func([]provider.Message, *effectClaim) {}, "helpful"},
+		{"missing observation", func(h []provider.Message, c *effectClaim) { c.Finding = "" }, "unknown"},
+		{"wrong result", func(h []provider.Message, c *effectClaim) { c.Finding = "not observed" }, "unknown"},
+		{"wrong answer", func(h []provider.Message, c *effectClaim) { c.Answer = "not in the answer" }, "unknown"},
+		{"failed action", func(h []provider.Message, c *effectClaim) { h[4].ToolResults[0].IsError = true }, "unknown"},
+		{"user echo", func(h []provider.Message, c *effectClaim) { h[0].Content = c.Finding }, "unknown"},
+		{"ambiguous method", func(h []provider.Message, c *effectClaim) {
+			h[2].ToolResults[0].Content += "\n- " + ruleExcerpt + " again"
+		}, ""},
+		{"invented quote", func(h []provider.Message, c *effectClaim) {
+			h[3].ToolCalls[0].Arguments = json.RawMessage(`{"id":17,"skill_use":"trace|invented quote"}`)
+		}, ""},
+		{"no judgement", func(h []provider.Message, c *effectClaim) { c.Verdict = "unknown" }, "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, c := citedFixture(), claim
+			tc.change(h, &c)
+			es := evaluate(t, h, c)
+			if tc.want == "" && len(es) == 0 {
+				return
+			}
+			if len(es) != 1 || es[0].Verdict != tc.want || (es[0].FindingHash != "") != (tc.want == "helpful") {
+				t.Fatal(es)
+			}
+		})
+	}
+	h := citedFixture()
+	final := h[5]
+	h = append(h[:5], tracePair("mcp__check", `{"queue":"verify pending records"}`, "checked", false)...)
+	h = append(h, final)
+	claim.Answer, claim.Next, claim.Action = "", 3, "verify pending records"
+	if es := evaluate(t, h, claim); len(es) != 1 || es[0].Verdict != "helpful" {
+		t.Fatal(es)
+	}
+	claim.Next = 2
+	if es := evaluate(t, h, claim); len(es) != 1 || es[0].Verdict != "unknown" {
+		t.Fatal(es)
+	}
+}
+
+func TestCitationsSurviveLongTaskAndUseExistingReview(t *testing.T) {
+	h := citedFixture()
+	history := append([]provider.Message(nil), h[:3]...)
+	for range 60 {
+		history = append(history, tracePair("mcp__check", `{"query":"inspect-jobs legacy_column"}`, "status unknown", false)...)
+	}
+	history = append(history, h[3:]...)
+	cs, answer := turnCandidates(history)
+	index := effectPrompt(cs)
+	if len(cs) != 61 || !cs[60].indexed || !cs[60].cited || len(cs[60].anchors) != 0 || !strings.Contains(index, "61 trace step=62 mcp__search cited") {
+		t.Fatal("lost citation in a long turn")
+	}
+	if es := validateEffects(cs, answer, nil); len(es) != 1 || es[0].Verdict != "abstained" {
+		t.Fatal(es)
+	}
+	model := &stubProvider{replies: []string{initialTask, `{"proposals":[],"effects":[{"id":61,"rule":"cited","verdict":"helpful","finding":"\"pending\":17","answer_quote":"十七条未送达"}]}`, noGaps}}
+	req := provider.TurnRequest{SystemPrompt: "stable", ThinkingLevel: provider.ThinkingMedium, Tools: []provider.ToolSpec{{Name: "mcp__search"}}, Messages: history}
+	var got []Effect
+	_, _, err := DistillBatch(t.Context(), model, req, nil, "", Context, ReviewOptions{OnEffects: func(es []Effect, _ []MethodPath) { got = es }})
+	if err != nil || len(model.reqs) != 3 || len(got) != 1 || got[0].Verdict != "helpful" || got[0].Step != 62 {
+		t.Fatal(err, got)
+	}
+	for i, r := range model.reqs {
+		if !reflect.DeepEqual(r.Messages[:len(history)], history) || r.SystemPrompt != req.SystemPrompt || !reflect.DeepEqual(r.Tools, req.Tools) || r.ThinkingLevel != req.ThinkingLevel || strings.Contains(r.Messages[len(history)].Content, "Review Skill use") != (i == 1) {
+			t.Fatal("review prefix or call changed", i)
+		}
+	}
+}
+
+func TestUnverifiedClaimsExplainWhyWithoutSavingText(t *testing.T) {
+	for _, c := range []effectClaim{{ID: 95}, {ID: 1, Rule: "invented private quote"}, {ID: 1, Rule: "matched", Verdict: "helpful", FactID: 55}} {
+		es := evaluate(t, traceFixture(), c)
+		if len(es) != 1 || es[0].Verdict != "unsupported" || es[0].Reason == "" || strings.Contains(es[0].String(), "private") {
+			t.Fatal(es)
+		}
+	}
+}
+
+func TestPriorReadNeedsUnchangedVisibleRevisionAndCurrentEvidence(t *testing.T) {
+	root := t.TempDir()
+	v := saveVersion(t, root, "", initial(), 1)
+	ss, err := skill.Discover(".", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := traceFixture()
+	h[2].ToolResults[0].Content = "# Revision: " + v.Revision + "\n- " + ruleExcerpt
+	h = append(h, provider.NewUserMessage("next job"))
+	h = append(h, tracePair("mcp__search", `{"query":"inspect-jobs legacy_column"}`, "job reports different_delay", false)...)
+	h = append(h, provider.Message{Role: provider.RoleAssistant, Content: "Confirmed different_delay."})
+	cs, answer := traceCandidates(h, nil, ss)
+	if len(cs) != 1 || cs[0].action.Step != 1 || !strings.Contains(effectPrompt(cs), "prior_read") {
+		t.Fatal("earlier action included or prior read missing")
+	}
+	raw := json.RawMessage(`[{"id":1,"rule":"matched","verdict":"helpful","fact_id":1}]`)
+	got := validateEffects(cs, answer, raw)
+	if len(got) != 1 || !got[0].PriorRead || got[0].Verdict != "helpful" || got[0].FindingHash != skill.Revision([]byte("different_delay")) {
+		t.Fatal(got)
+	}
+	if es := validateEffects(cs, answer, json.RawMessage(`[{"id":1,"rule":"matched","verdict":"helpful","finding":"delayed_delivery"}]`)); len(es) != 1 || es[0].Verdict != "unknown" {
+		t.Fatal("earlier finding reused", es)
+	}
+	if cs, _ := traceCandidates(h[6:], nil, ss); len(cs) > 0 {
+		t.Fatal("invisible prior read")
+	}
+	h[2].ToolResults[0].Content = "# Revision: 1234567890abcdef\n- " + ruleExcerpt
+	if cs, _ := traceCandidates(h, nil, ss); len(cs) > 0 {
+		t.Fatal("stale version reused")
 	}
 }

@@ -89,7 +89,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
 	}
 	var suggested []skill.Suggestion
-	if err := s.suggest(userMessage.Content, &suggested); err != nil {
+	if err := s.suggest(userMessage.Content, "request", &suggested); err != nil {
 		return result, s.failTurn(turnID, turnStart, 0, result.Compacted, 0, err)
 	}
 	var anchor string
@@ -343,7 +343,7 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		toolStart := time.Now()
 		executed := executeParallel(ctx, s.registry, approved, s.toolTimeout, s.postProcess)
 		for _, tr := range executed {
-			if tool.Successful(tr) && tr.ToolName != "read_skill" && tr.ToolName != "read_case" {
+			if tool.Successful(tr) && tr.ToolName != "read_skill" && tr.ToolName != "read_case" && tr.ToolName != "search_skills" {
 				observations++
 			}
 		}
@@ -388,11 +388,11 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		// Look for a more specific symptom when a tool fails.
 		if stop, _ := guard.ShouldStop(); s.recall != nil && !stop && len(suggested) < 2 {
 			for _, tr := range executed {
-				if tr.ToolName == "read_skill" || tr.ToolName == "read_case" || tr.ToolName == "read_artifact" {
+				if tr.ToolName == "read_skill" || tr.ToolName == "read_case" || tr.ToolName == "search_skills" || tr.ToolName == "read_artifact" {
 					continue
 				}
 				if !tool.Successful(tr) {
-					if err := s.suggest(tr.Content[:min(len(tr.Content), 1024)], &suggested); err != nil {
+					if err := s.suggest(tr.Content[:min(len(tr.Content), 1024)], "tool_error", &suggested); err != nil {
 						return result, s.failTurn(turnID, turnStart, stepNo, result.Compacted, continuations, err)
 					}
 					break

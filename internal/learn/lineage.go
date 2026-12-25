@@ -73,6 +73,9 @@ type SkillInfo struct {
 }
 
 func InspectSkill(s skill.Skill) (SkillInfo, error) {
+	if s.Scope == "builtin" {
+		return SkillInfo{Kind: "builtin", Version: skill.Revision([]byte(skill.Guide)), Source: s.Scope}, nil
+	}
 	if s.Scope == "project" {
 		b, err := projectCopy(s)
 		if err != nil {

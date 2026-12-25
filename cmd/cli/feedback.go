@@ -112,8 +112,11 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 		if !u.Complete {
 			state = "partial"
 		}
-		if u.Adopted {
-			state += " · cited action"
+		if u.CitedActions > 0 {
+			state += fmt.Sprintf(" · cited actions %d", u.CitedActions)
+		}
+		if u.UnmatchedCitations > 0 {
+			state += fmt.Sprintf(" · unmatched citations %d", u.UnmatchedCitations)
 		}
 		if u.Check != "" {
 			state += " · command " + u.Check
@@ -145,7 +148,7 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 	recent := snap.Request.Messages[snap.LastTurn:]
 	var paths []learn.MethodPath
 	if len(lines) > 0 && !turn.StoppedByGuard && !turn.Truncated {
-		paths = learn.TracePaths(recent)
+		paths = learn.TracePaths(recent, snap.Request.Tools...)
 		if len(paths) > 0 && l.feedbackReason == "" && l.mode() == learn.Context {
 			if name := l.feedback.Methods().Recheck(paths); name != "" {
 				l.feedbackReason = "method recheck"

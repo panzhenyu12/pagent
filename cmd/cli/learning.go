@@ -16,7 +16,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
-const learnHelp = "/learn [--context|--independent] [notes] | /learn --organize NAME | /learn --sync NAME | /learn --review | /learn --status | /learn --retry | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
+const learnHelp = "/learn [--context|--independent] [notes] | /learn --manage REQUEST | /learn --organize NAME | /learn --sync NAME | /learn --review | /learn --status | /learn --retry | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
 
 // The UI owns scheduling. Workers have frozen inputs and may only read the
 // waiting checkpoint metadata under reviewMu, never dispatch tools or apply skills.
@@ -115,7 +115,7 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 	recheck := record.Candidate
 	record.State, record.Count, record.Digest = "running", len(req.Messages), snap.Digest()
 	record.Candidate = nil
-	record.RetryLimit = 0
+	record.RetryLimit, record.Failure = 0, ""
 	l.reviewMu.Lock()
 	l.epoch++
 	epoch := l.epoch
@@ -193,7 +193,11 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 			default:
 				failed.State = "failed"
 			}
+			if failed.Candidate == nil {
+				failed.Failure = learn.FailureStage(runErr)
+			}
 			if len(proposals) > 0 {
+				failed.Failure = "partial review / " + failed.Failure
 				failed.Usage = provider.NormalizedUsage{}
 			}
 			queue, detail = learn.Combine(queue, failed)
@@ -220,7 +224,7 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 		if prop != nil && prop.Action != "skip" && queue != nil && queue.State == "pending" {
 			prop = queue.Candidate
 			if runErr != nil && ctx.Err() == nil {
-				detail = fmt.Sprintf("partial review · %v · /learn --status for remaining work", runErr)
+				detail = fmt.Sprintf("partial review · %s · /learn --status for remaining work", learn.FailureStage(runErr))
 				runErr = nil
 			}
 		}
@@ -299,7 +303,7 @@ func (l *learningController) command(ctx context.Context, args, root, cases stri
 				command = fields[0]
 			}
 			switch command {
-			case "--stats", "--timeline", "--history", "--feedback", "--sync":
+			case "--stats", "--timeline", "--history", "--feedback", "--sync", "--manage":
 				// An independent sync or local inspection need not consume a failed checkpoint.
 			default:
 				return nil, "", errors.New(l.status(state))
@@ -328,6 +332,20 @@ func (l *learningController) command(ctx context.Context, args, root, cases stri
 				return nil, line, err
 			}
 			return l.rate(ctx, fields)
+		case "--manage":
+			if len(fields) < 2 {
+				return nil, "", fmt.Errorf("usage: /learn --manage REQUEST")
+			}
+			if l.cancel != nil || l.ready != nil {
+				return nil, "", fmt.Errorf("finish the pending review before managing Skills")
+			}
+			snap, mode, catalog := l.sess.LearningSnapshot(), l.mode(), l.catalog.List()
+			request := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(args), fields[0]))
+			return func() learnResult {
+				prop, usage, err := learn.PlanManagement(ctx, snap.Provider, l.learningRequest(snap.Request), mode, catalog, root, cases, request)
+				snap.RecordUsage(usage)
+				return learnResult{prop: prop, usage: usage, mode: mode, err: err}
+			}, "", nil
 		case "--sync":
 			if len(fields) != 2 {
 				return nil, "", fmt.Errorf("usage: /learn --sync NAME")
@@ -641,6 +659,9 @@ func (l *learningController) receive(r autoResult) string {
 
 func refreshSkills(sess *agent.Session, catalog *skill.Catalog, base string, skills []skill.Skill, prop *learn.Proposal) {
 	if catalog != nil {
+		if slices.ContainsFunc(catalog.List(), func(s skill.Skill) bool { return s.Scope == "builtin" }) {
+			skills = skill.WithGuide(skills)
+		}
 		catalog.Replace(skills)
 	}
 	if base != "" {

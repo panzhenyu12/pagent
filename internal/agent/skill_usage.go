@@ -52,14 +52,19 @@ func (s *Session) nativeCitationField(name string) bool {
 	if !ok {
 		return false
 	}
-	var schema struct {
-		Properties map[string]json.RawMessage `json:"properties"`
-	}
-	return json.Unmarshal(def.InputSchema, &schema) == nil && schema.Properties["skill_use"] != nil
+	return citationField(def.InputSchema) != nil
+}
+
+func citationField(raw json.RawMessage) json.RawMessage {
+	var schema struct{ Properties map[string]json.RawMessage }
+	_ = json.Unmarshal(raw, &schema)
+	return schema.Properties["skill_use"]
 }
 
 // No extra model step or extra tool is needed.
 // Keep citations in canonical history but strip them before approval/dispatch.
+const citationSpec = `{"type":"string","description":"Applied step only: skill-name|exact quote (6+ chars, no secrets)."}`
+
 func (s *Session) toolSpecs() []provider.ToolSpec {
 	specs := s.registry.Specs()
 	if s.recall == nil {
@@ -73,7 +78,7 @@ func (s *Session) toolSpecs() []provider.ToolSpec {
 		if schema == nil {
 			continue
 		}
-		fields["skill_use"] = json.RawMessage(`{"type":"string","description":"Applied step only: skill-name|exact quote (6+ chars, no secrets)."}`)
+		fields["skill_use"] = json.RawMessage(citationSpec)
 		schema["properties"], _ = json.Marshal(fields)
 		specs[i].InputSchema, _ = json.Marshal(schema)
 	}
@@ -93,7 +98,7 @@ func withoutCitation(name string, raw json.RawMessage) json.RawMessage {
 	return stripped
 }
 
-func (s *Session) suggest(query string, shown *[]skill.Suggestion) error {
+func (s *Session) suggest(query, source string, shown *[]skill.Suggestion) error {
 	if s.recall == nil || len(*shown) >= 2 {
 		return nil
 	}
@@ -108,6 +113,7 @@ func (s *Session) suggest(query string, shown *[]skill.Suggestion) error {
 		if duplicate {
 			continue
 		}
+		hit.Source = source
 		*shown = append(*shown, hit)
 		hints = append(hints, hit.Name+" "+hit.Advice)
 		if len(*shown) >= 2 {
@@ -218,6 +224,18 @@ func (r *reading) cites(step string) bool {
 	return false
 }
 
+func (r *reading) citation(quote string) *reading {
+	if r == nil || !r.use.Read {
+		return nil
+	}
+	if !r.cites(quote) {
+		r.use.UnmatchedCitations++
+		return nil
+	}
+	r.use.CitedActions++
+	return r
+}
+
 func (r *reading) lines(yield func(string) bool) {
 	for _, part := range r.visible {
 		for line := range strings.SplitSeq(part, "\n") {
@@ -272,8 +290,10 @@ func collectSkillActivity(msgs []provider.Message, shown []skill.Suggestion, nat
 // SkillTrail contains private, in-memory evidence only. Each action sees the
 // same Skill pages the model had before that parallel batch, never later ones.
 type SkillTrail struct {
-	Reads   []skill.Use
-	Actions []SkillAction
+	start     int
+	keepPrior func(skill.Use) bool
+	Reads     []skill.Use
+	Actions   []SkillAction
 }
 
 type SkillAction struct {
@@ -281,6 +301,20 @@ type SkillAction struct {
 	Tool, Arguments, Result string
 	Failed                  bool
 	visible                 map[string]reading
+	citedName, citedLine    string
+}
+
+// CitedMethod is resolved against the pages delivered before this call.
+// A citation identifies the method only. It cannot establish its effect.
+func (a SkillAction) CitedMethod(use skill.Use) string {
+	if a.citedName == use.Name && a.AfterRead(use) {
+		return a.citedLine
+	}
+	return ""
+}
+
+func (a SkillAction) PriorRead(u skill.Use) bool {
+	return a.AfterRead(u) && a.visible[u.Name].use.ReadStep == 0
 }
 
 func (a SkillAction) AfterRead(use skill.Use) bool {
@@ -293,9 +327,24 @@ func (a SkillAction) Saw(use skill.Use, quote string) bool {
 	return ok && r.use.Version == use.Version && r.cites(quote)
 }
 
-func TraceSkills(turn []provider.Message) SkillTrail {
-	var trail SkillTrail
-	for _, u := range scanSkillActivity(turn, nil, nil, &trail) {
+func TraceSkills(turn []provider.Message, tools ...provider.ToolSpec) SkillTrail {
+	return TraceSkillsSince(turn, 0, nil, tools...)
+}
+
+// TraceSkillsSince carries only visible, versioned pages from the same
+// request prefix. Actions, outcomes and step numbers start at the new turn.
+func TraceSkillsSince(turn []provider.Message, start int, keep func(skill.Use) bool, tools ...provider.ToolSpec) SkillTrail {
+	// MCP servers can own a field with the same name. Use the original
+	// request schemas to distinguish it from the agent's annotation.
+	native := map[string]bool{}
+	for _, spec := range tools {
+		if strings.HasPrefix(spec.Name, "mcp__") {
+			field := citationField(spec.InputSchema)
+			native[spec.Name] = field != nil && string(field) != citationSpec
+		}
+	}
+	trail := SkillTrail{start: start, keepPrior: keep}
+	for _, u := range scanSkillActivity(turn, nil, func(name string) bool { return native[name] }, &trail) {
 		if u.Read && u.Version != "" {
 			trail.Reads = append(trail.Reads, u)
 		}
@@ -315,20 +364,30 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 	for _, s := range shown {
 		r := lookup(s.Name)
 		r.use.Suggested = true
+		r.use.SuggestionSource = s.Source
 		r.use.Version = s.Version
 	}
 	stepNo := 0
 	var calls map[string]provider.ToolCall
-	for _, m := range msgs {
+	for i, m := range msgs {
+		prior := trail != nil && i < trail.start
+		if trail != nil && i == trail.start && i > 0 {
+			calls = nil
+			for name, r := range byName {
+				if !r.use.Read || trail.keepPrior == nil || !trail.keepPrior(r.use) {
+					delete(byName, name)
+				}
+			}
+		}
 		if m.Role == provider.RoleAssistant {
-			stepNo++
+			if !prior {
+				stepNo++
+			}
 			calls = map[string]provider.ToolCall{}
 			for _, c := range m.ToolCalls {
-				if trail != nil {
-					if _, exists := calls[c.ID]; exists || c.ID == "" {
-						calls[c.ID] = provider.ToolCall{}
-						continue
-					}
+				if _, exists := calls[c.ID]; exists || c.ID == "" {
+					calls[c.ID] = provider.ToolCall{}
+					continue
 				}
 				calls[c.ID] = c
 			}
@@ -343,21 +402,23 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 			Citation               string `json:"skill_use"`
 		}
 		type paired struct {
-			a args
-			r provider.ToolResult
+			a     args
+			r     provider.ToolResult
+			cited *reading
 		}
-		if trail != nil {
-			seen := map[string]bool{}
-			for _, res := range m.ToolResults {
-				if seen[res.CallID] {
-					delete(calls, res.CallID)
-				}
-				seen[res.CallID] = true
+		seen := map[string]bool{}
+		for _, res := range m.ToolResults {
+			if seen[res.CallID] {
+				delete(calls, res.CallID)
 			}
+			seen[res.CallID] = true
 		}
 		var batch []paired
 		edited := false
 		for _, res := range m.ToolResults {
+			if prior && res.ToolName != "read_skill" && res.ToolName != "read_artifact" {
+				continue
+			}
 			c, ok := calls[res.CallID]
 			if !ok || c.Name != res.ToolName {
 				continue
@@ -379,21 +440,30 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 			} else if json.Unmarshal(c.Arguments, &a) != nil {
 				continue
 			}
-			if trail != nil && len(byName) > 0 && supportsCitation(c.Name) && c.ID != "" {
+			var cited *reading
+			if supportsCitation(c.Name) && len(byName) != 0 {
+				name, quote, _ := strings.Cut(a.Citation, "|")
 				body, status := tool.Observe(res)
 				if status == tool.Unknown {
 					continue
 				}
-				action := SkillAction{Step: stepNo, Tool: c.Name, Arguments: string(withoutCitation(c.Name, c.Arguments)), Result: body, Failed: status == tool.Failed, visible: make(map[string]reading)}
-				// Snapshot the slice headers. Visible text is append-only.
-				for name, r := range byName {
-					if r.use.Read && r.use.Version != "" {
-						action.visible[name] = reading{use: r.use, visible: r.visible}
+				cited = byName[strings.TrimSpace(name)].citation(quote)
+				if trail != nil {
+					action := SkillAction{Step: stepNo, Tool: c.Name, Arguments: string(withoutCitation(c.Name, c.Arguments)), Result: body, Failed: status == tool.Failed, visible: make(map[string]reading)}
+					// Snapshot the slice headers. Visible text is append-only.
+					for name, r := range byName {
+						if r.use.Read && r.use.Version != "" {
+							action.visible[name] = reading{use: r.use, visible: r.visible}
+						}
 					}
+					if cited != nil {
+						action.citedName = cited.use.Name
+						action.citedLine = action.MethodLine(cited.use, []string{strings.TrimSpace(quote)}, 1)
+					}
+					trail.Actions = append(trail.Actions, action)
 				}
-				trail.Actions = append(trail.Actions, action)
 			}
-			batch = append(batch, paired{a, res})
+			batch = append(batch, paired{a, res, cited})
 			if res.ToolName == "write_file" && !res.IsError {
 				edited = true
 			}
@@ -415,14 +485,9 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 			if !supportsCitation(res.ToolName) {
 				continue
 			}
-			name, step, ok := strings.Cut(a.Citation, "|")
-			cited := byName[strings.TrimSpace(name)]
-			if !ok || cited == nil || !cited.cites(step) || res.IsError {
-				cited = nil
-			} else {
-				if !cited.use.Adopted {
-					cited.use.AdoptStep = stepNo
-				}
+			cited := pair.cited
+			if cited != nil && !res.IsError && !cited.use.Adopted {
+				cited.use.AdoptStep = stepNo
 				cited.use.Adopted = true
 			}
 			if res.ToolName != "exec" || strings.TrimSpace(a.Command) == "" {
@@ -486,7 +551,7 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 				} else if trail != nil {
 					continue // never attribute an unversioned page to a previous read
 				}
-				if !r.use.Read {
+				if r.use.ReadStep == 0 {
 					r.use.ReadStep = stepNo
 				}
 				if id := r.read(res.Content); id != "" {

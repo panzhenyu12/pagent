@@ -16,11 +16,11 @@ type MethodPath struct {
 	InAnswer            bool
 }
 
-func TracePaths(turn []provider.Message) []MethodPath {
+func TracePaths(turn []provider.Message, tools ...provider.ToolSpec) []MethodPath {
 	if len(turn) == 0 {
 		return nil
 	}
-	cs, _ := turnCandidates(turn)
+	cs, _ := turnCandidates(turn, tools...)
 	return methodPaths(cs, false)
 }
 

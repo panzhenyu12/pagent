@@ -204,6 +204,7 @@ type restorePlan struct {
 	checksum      string
 	from          int
 	upstream      *upstreamUpdate
+	inputs        []guideInput
 }
 
 // PlanRestore is read-only. Version zero denotes disabling the personal
@@ -301,6 +302,12 @@ func nextSnapshot(s *store, p *Proposal) (snapshot, error) {
 	if p.restore != nil {
 		if !reflect.DeepEqual(s.current, p.restore.before) || s.journal.Checksum != p.restore.checksum {
 			return snapshot{}, fmt.Errorf("skill or history changed; review the proposal again")
+		}
+		for _, in := range p.restore.inputs {
+			current, err := readLocal(in.path)
+			if err != nil || current != in.body {
+				return snapshot{}, fmt.Errorf("source changed during review; run /learn --manage again")
+			}
 		}
 		if u := p.restore.upstream; u != nil {
 			current, err := readLocal(u.path)

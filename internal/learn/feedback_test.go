@@ -86,3 +86,24 @@ func TestFeedbackCountersDoNotLoseConcurrentUpdates(t *testing.T) {
 		t.Fatal(all, err)
 	}
 }
+
+func TestCitationsAreCountedPerAction(t *testing.T) {
+	root := t.TempDir()
+	f, err := NewFeedback(root, root, skill.NewCatalog([]skill.Skill{{Name: "unused"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err := f.Report("unused"); err != nil || !strings.Contains(s, "Visible in current Skill index") {
+		t.Fatal(s, err)
+	}
+	u := skill.Use{Name: "example", Version: "0123456789abcdef", Read: true, Adopted: true, CitedActions: 4, UnmatchedCitations: 1}
+	if err = f.Record([]skill.Use{u}, TurnCost{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, report := range []func(string) (string, error){f.Report, f.Timeline} {
+		line, err := report("example")
+		if err != nil || !strings.Contains(line, "adopted turns 1 · explicitly cited actions 4 · unmatched citations 1") {
+			t.Fatal(line, err)
+		}
+	}
+}

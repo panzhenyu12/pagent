@@ -196,3 +196,57 @@ func TestProjectSkillsInventoryAndSync(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSearchAndBuiltinGuide(t *testing.T) {
+	cat := skill.NewCatalog(skill.WithGuide([]skill.Skill{{Name: "events", Scope: "workspace", Topic: "records", Description: "Compare clocks", AbsPath: "not-a-public-path"}}))
+	search := searchSkillsTool(cat)
+	got, err := search.Handler(t.Context(), json.RawMessage(`{"query":"CLOCKS"}`))
+	if err != nil || !strings.Contains(got, "events [workspace]") || strings.Contains(got, "not-a-public-path") || strings.Contains(got, "builtin") {
+		t.Fatal(err, got)
+	}
+	read := substrate.ReadSkill(cat, nil)
+	got, err = read.Handler(t.Context(), json.RawMessage(`{"name":"pagent-skill-guide"}`))
+	if err != nil || !strings.Contains(got, "Prefer improving an existing method") {
+		t.Fatal(err, got)
+	}
+	cat.Replace(skill.WithGuide(nil))
+	got, err = search.Handler(t.Context(), json.RawMessage(`{}`))
+	if err != nil || strings.Contains(got, "events") || !strings.Contains(got, "[builtin]") {
+		t.Fatal("stale search", err, got)
+	}
+}
+
+func TestManageCommandKeepsReviewQueue(t *testing.T) {
+	c, _, _ := continuousFixture(t)
+	ss := c.catalog.List()
+	ss[0].Scope = "workspace"
+	c.catalog.Replace(ss)
+	p := &taskModel{stubProvider{"mock", "runtime"}, []string{`{"inspect":["job-trace"]}`, `{"action":"archive","target":"job-trace","summary":"Stored elsewhere","quote":"Inspect job events"}`}}
+	if err := c.sess.SwitchProvider(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.replaceQueue(&learn.Review{State: "failed", Mode: learn.Context, Digest: "older"}); err != nil {
+		t.Fatal(err)
+	}
+	job, _, err := c.command(t.Context(), "--manage review superseded material", c.reviewRoot, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := job()
+	if res.err != nil || res.prop.Action != "disable" || res.mode != learn.Context {
+		t.Fatal(res.err)
+	}
+	if _, err = os.Stat(ss[0].AbsPath); err != nil {
+		t.Fatal("changed before approval")
+	}
+	if _, err = learn.Apply(c.reviewRoot, "", res.prop); err != nil {
+		t.Fatal(err)
+	}
+	if err = c.afterApproval(res.prop); err != nil {
+		t.Fatal(err)
+	}
+	q, err := c.storedReview()
+	if err != nil || q == nil || q.Digest != "older" {
+		t.Fatal("consumed unrelated review", err)
+	}
+}

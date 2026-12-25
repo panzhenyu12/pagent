@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -148,7 +149,7 @@ func TestLiveRecallAfterFailureAndCitedAction(t *testing.T) {
 		t.Fatal(turn, err)
 	}
 	u := turn.Skills[0]
-	if !u.Suggested || !u.Adopted || u.Check != "passed" || u.AdoptStep != 3 {
+	if !u.Suggested || u.SuggestionSource != "tool_error" || !u.Adopted || u.Check != "passed" || u.AdoptStep != 3 {
 		t.Fatal(u)
 	}
 	snap := s.LearningSnapshot()
@@ -168,7 +169,9 @@ func TestMCPCitationBoundary(t *testing.T) {
 			schema = `{"type":"object","properties":{"skill_use":{"type":"string"}}}`
 		}
 		reg := tool.NewRegistry()
-		if err := reg.Register(tool.ToolDef{Name: "read_skill", RiskLevel: tool.RiskReadOnly, InputSchema: json.RawMessage(`{"type":"object"}`), Handler: func(context.Context, json.RawMessage) (string, error) { return "Compare timestamps.", nil }}); err != nil {
+		if err := reg.Register(tool.ToolDef{Name: "read_skill", RiskLevel: tool.RiskReadOnly, InputSchema: json.RawMessage(`{"type":"object"}`), Handler: func(context.Context, json.RawMessage) (string, error) {
+			return "# Revision: 0123456789abcdef\nCompare timestamps.", nil
+		}}); err != nil {
 			t.Fatal(err)
 		}
 		if err := reg.Register(tool.ToolDef{Name: name, RiskLevel: tool.RiskReadOnly, InputSchema: json.RawMessage(schema), Handler: func(_ context.Context, raw json.RawMessage) (string, error) {
@@ -191,6 +194,10 @@ func TestMCPCitationBoundary(t *testing.T) {
 		s.Close()
 		if err != nil || len(turn.Skills) != 1 || turn.Skills[0].Adopted == native {
 			t.Fatal(err, turn.Skills)
+		}
+		trail := TraceSkills(s.History(), p.requests[0].Tools...)
+		if len(trail.Reads) != 1 || (trail.Reads[0].CitedActions > 0) == native {
+			t.Fatal("MCP field mistaken for Skill citation during review")
 		}
 		if strings.Contains(string(p.requests[0].Tools[1].InputSchema), "exact quote") == native {
 			t.Fatal("schema conflict")
@@ -231,5 +238,49 @@ func TestCitedExitDoesNotRequireKnownCommand(t *testing.T) {
 	h = append(h, useBatch("exec", `{"command":"pwd"}`, "exit_code: 0")...)
 	if got := skillActivity(h, nil)[0]; !got.Adopted || got.Check != "passed" {
 		t.Fatal(got)
+	}
+}
+
+func TestCitationCountsAndPairing(t *testing.T) {
+	read := useBatch("read_skill", `{"name":"demo"}`, "# Revision: 0123456789abcdef\n- Compare timestamps.")
+	call := useBatch("mcp__check", `{"id":1,"skill_use":"demo|Compare timestamps"}`, "verified")
+	bad := useBatch("mcp__check", `{"id":2,"skill_use":"demo|Compare amounts"}`, "verified")
+	h := append(read, call...)
+	h = append(h, call...)
+	h = append(h, bad...)
+	tr := TraceSkills(h)
+	u := tr.Reads[0]
+	if !u.Adopted || u.CitedActions != 2 || u.UnmatchedCitations != 1 || tr.Actions[0].CitedMethod(u) != "- Compare timestamps." || tr.Actions[2].CitedMethod(u) != "" {
+		t.Fatal(u)
+	}
+	call[1].ToolResults = append(call[1].ToolResults, call[1].ToolResults[0])
+	if u := skillActivity(append(read, call...), nil)[0]; u.Adopted || u.CitedActions != 0 {
+		t.Fatal("unpaired citation", u)
+	}
+}
+
+func TestIndexVisibilityIsSeparateFromSuggestionAndRead(t *testing.T) {
+	store, id, err := NewDailyStore(filepath.Join(t.TempDir(), "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat := skill.NewCatalog([]skill.Skill{{Name: "second"}, {Name: "first"}})
+	p := newMockProvider("mock", "model", provider.TurnResponse{Text: "done", StopReason: provider.StopEndTurn})
+	s, err := NewSession(SessionConfig{ID: id, Store: store, Provider: p, Registry: tool.NewRegistry(), SkillNames: cat.Names,
+		SystemPrompt: skill.FormatPromptSection(cat.List()), RecallSkills: func(string) []skill.Suggestion { return []skill.Suggestion{{Name: "second"}} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err = s.RunTurn(t.Context(), "check"); err != nil {
+		t.Fatal(err)
+	}
+	ev, err := LoadAllSessionEvents(store.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn := ev[len(ev)-1].Turn
+	if turn == nil || !reflect.DeepEqual(turn.VisibleSkills, []string{"first", "second"}) || len(turn.Skills) != 1 || turn.Skills[0].SuggestionSource != "request" || turn.Skills[0].Read {
+		t.Fatal(turn)
 	}
 }

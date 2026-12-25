@@ -1,15 +1,19 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/learn"
 	"github.com/panzhenyu12/pagent/internal/skill"
+	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
 // Library administration is local and never starts a provider, tools or a session.
@@ -145,4 +149,33 @@ func skillLabel(s skill.Skill) string {
 		label += " · " + info.Status
 	}
 	return label
+}
+
+// Search only the metadata already exposed in this session's live catalog.
+func searchSkillsTool(catalog *skill.Catalog) tool.ToolDef {
+	return tool.ToolDef{Name: "search_skills", RiskLevel: tool.RiskReadOnly,
+		Description: "Find visible Skills by words in their name, topic or description. Omit query to list. Compare matches, then use read_skill by exact name.",
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"},"scope":{"type":"string","description":"Optional exact catalog scope"}},"additionalProperties":false}`),
+		Handler: func(ctx context.Context, raw json.RawMessage) (string, error) {
+			var in struct{ Query, Scope string }
+			if err := json.Unmarshal(raw, &in); err != nil {
+				return "", err
+			}
+			words := strings.Fields(strings.ToLower(in.Query))
+			var out strings.Builder
+			for _, s := range catalog.List() {
+				if in.Scope != "" && in.Scope != s.Scope {
+					continue
+				}
+				meta := strings.ToLower(s.Name + " " + s.Topic + " " + s.Description)
+				if len(words) > 0 && !slices.ContainsFunc(words, func(w string) bool { return strings.Contains(meta, w) }) {
+					continue
+				}
+				fmt.Fprintf(&out, "%s [%s] %s · %s\n", s.Name, s.Scope, s.Topic, s.Description)
+			}
+			if out.Len() == 0 {
+				return "No matching Skill in this catalog.", nil
+			}
+			return out.String(), ctx.Err()
+		}}
 }

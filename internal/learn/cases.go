@@ -14,7 +14,7 @@ import (
 const casePrompt = `
 Keep the primary Skill concise: methods, checks, conditions and counterexamples. Prefer improving existing sections over appending incident narratives. If a concrete example helps distinguish when to change a decision, include it in the proposal. Otherwise omit it. Shape:
 "example":{"title":"short distinct label","clue":"when to recall","turn":"wrong assumption and the observation that changed direction","check":"how to verify independently","except":"when this analogy breaks","quote":"6+ characters copied from this turn's successful tool output","replace":"exact prior title only if improving or superseding it"}
-A case alone may justify merge with empty changes. Prefer contrasting decisions over repeats. Omit routine successes, identifiers, private logs, secrets and speculative outcomes. Keep each field brief. Omit the replace key unless actually replacing a listed case. At most %d active cases, never evict by age. An old example is not fresh evidence.
+When only the example is new, prefer merge with empty changes over a new Skill. Prefer contrasting decisions over repeats. Omit routine successes, identifiers, private logs, secrets and speculative outcomes. Keep each field brief. Omit the replace key unless actually replacing a listed case. At most %d active cases, never evict by age. An old example is not fresh evidence.
 `
 
 // Cases belong to a Skill revision. Only the lookup cues enter read_skill.

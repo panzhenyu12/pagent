@@ -12,9 +12,10 @@
 
 | 指标 | 计入条件 |
 | --- | --- |
-| `explicitly cited actions` | M3i 显式引用已读步骤并成功调用工具的回合数 |
+| `adopted turns` | 显式采纳的回合数 |
+| `explicitly cited actions` | [M4i](M4i.md) 新增的逐次引用计数，旧回合没有逐次统计 |
 | `trace matched` | 模型指出具体步骤，引用可见的规则原文，并提供共同标识或对应的操作参数原文 |
-| `inferred helpful` | 成功操作返回的新事实也出现在最终结论中 |
+| `inferred helpful` | 成功操作返回新事实，模型关联到结论或后续决策，引用通过校验 |
 | `stale` | 有明确的失效错误，如字段已不存在，替换目标后取得新证据 |
 | `misleading` | 本轮结论明确反驳原做法，并有替代操作的新结果支持 |
 | `unknown` | 操作能对应上，效果证据不足或归因冲突 |

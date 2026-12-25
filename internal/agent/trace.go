@@ -92,6 +92,9 @@ func (s *Session) beginTurnTrace() uint64 {
 // endTurnTrace 落盘本次 RunTurn 的终态摘要（携带 turnID 作为序号）。
 func (s *Session) endTurnTrace(turnID uint64, tt TurnTrace) {
 	tt.Seq = turnID
+	if s.recall != nil && s.skillNames != nil {
+		tt.VisibleSkills = s.skillNames()
+	}
 	s.appendTurnTrace(tt)
 }
 

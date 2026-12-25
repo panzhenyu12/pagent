@@ -92,3 +92,56 @@ func TestFailedSiblingKeepsVerifiedDraft(t *testing.T) {
 		t.Fatal("lost partial work", err, line)
 	}
 }
+
+func TestPartialReviewStatusAndRecovery(t *testing.T) {
+	c, _, turn := continuousFixture(t)
+	on := true
+	c.cfg.TaskReview, c.cfg.ReviewChanges = &on, &on
+	p := &taskModel{stubProvider{"mock", "runtime"}, []string{goalReview, `{"proposals":[` + createDraft + `]}`, decisionKeep, "private invalid response", "private invalid response", goalReview, `{"proposals":[]}`, `{"missing":[]}`}}
+	if err := c.sess.SwitchProvider(p); err != nil {
+		t.Fatal(err)
+	}
+	line := c.receive(c.automatic(t.Context(), &turn)())
+	q, err := c.storedReview()
+	if err != nil || q == nil || q.Candidate == nil || len(q.More) != 1 || q.More[0].Failure != "partial review / coverage review / invalid response" || strings.Contains(line, "private invalid response") {
+		t.Fatal(err, line)
+	}
+	res, err := learn.Apply(c.reviewRoot, "", q.Candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.tagApplied(q.Candidate, res); err != nil {
+		t.Fatal(err)
+	}
+	if err = c.afterApproval(q.Candidate); err != nil {
+		t.Fatal(err)
+	}
+	c.clear()
+	status := c.remainingIssue()
+	if !strings.Contains(status, "coverage review") || !strings.Contains(status, "already saved from this turn: delivery") || !strings.Contains(status, "--retry") || strings.Contains(status, "input 0") {
+		t.Fatal(status)
+	}
+	r, err := c.storedReview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Failure = ""
+	if !strings.Contains(c.status(r), "failure stage not recorded") {
+		t.Fatal("legacy failure presented as diagnosed")
+	}
+	r.Turn.Digest = "unrelated"
+	if strings.Contains(c.status(r), "already saved") {
+		t.Fatal("matched wrong evidence")
+	}
+	retry, _, err := c.command(t.Context(), "--retry", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := retry()
+	if result.err != nil || result.queue == nil || result.queue.State != "skipped" || result.queue.Failure != "" || c.remainingIssue() != "" || len(p.replies) != 0 {
+		t.Fatal(result.err, c.remainingIssue())
+	}
+	if _, err := os.Stat(res.SkillPath); err != nil {
+		t.Fatal("retry lost saved skill", err)
+	}
+}

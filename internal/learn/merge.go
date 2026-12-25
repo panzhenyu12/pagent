@@ -35,6 +35,7 @@ type ChangeNote struct {
 }
 
 type ReviewOptions struct {
+	management              *management
 	Methods                 MethodHistory
 	MaxCases, OrganizeEvery int
 	ReviewChanges           bool // Have the model assess support before accepting any new lesson.

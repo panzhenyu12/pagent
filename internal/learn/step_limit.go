@@ -66,7 +66,7 @@ func stepObservations(history []provider.Message, start int) []stepObservation {
 		for _, r := range history[i].ToolResults {
 			call, ok := calls[r.CallID]
 			delete(calls, r.CallID)
-			if !ok || r.CallID == "" || call.Name == "" || call.Name != r.ToolName || r.ToolName == "read_skill" || r.ToolName == "read_case" {
+			if !ok || r.CallID == "" || call.Name == "" || call.Name != r.ToolName || r.ToolName == "read_skill" || r.ToolName == "read_case" || r.ToolName == "search_skills" {
 				continue
 			}
 			text, status := tool.Observe(r)

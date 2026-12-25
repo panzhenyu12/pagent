@@ -34,7 +34,20 @@ func (p PathCounts) String() string {
 	return fmt.Sprintf("method matches %d · result overlaps %d · later user clues %d", p.Matched, p.InAnswer, p.Followup)
 }
 
+type CitationCounts struct {
+	CitedActions       int `json:"cited_actions,omitempty"`
+	UnmatchedCitations int `json:"unmatched_citations,omitempty"`
+}
+
+func (c CitationCounts) summary(turns int) string {
+	if turns > 0 && c.CitedActions == 0 {
+		return fmt.Sprintf("adopted turns %d · action count unavailable for legacy turns", turns)
+	}
+	return fmt.Sprintf("adopted turns %d · explicitly cited actions %d · unmatched citations %d", turns, c.CitedActions, c.UnmatchedCitations)
+}
+
 type Day struct {
+	CitationCounts
 	Paths PathCounts  `json:"paths,omitzero"`
 	Trace TraceCounts `json:"trace,omitzero"`
 	TurnCost
@@ -44,6 +57,7 @@ type Day struct {
 }
 
 type Counts struct {
+	CitationCounts
 	Paths   PathCounts              `json:"paths,omitzero"`
 	Methods map[string]MethodCounts `json:"methods,omitempty"`
 
@@ -178,6 +192,10 @@ func (f *Feedback) Observe(uses []skill.Use, cost TurnCost, paths []MethodPath, 
 			if u.Revisited {
 				c.Revisited++
 			}
+			c.CitedActions += u.CitedActions
+			c.UnmatchedCitations += u.UnmatchedCitations
+			d.CitedActions += u.CitedActions
+			d.UnmatchedCitations += u.UnmatchedCitations
 			if u.Adopted {
 				d.Adopted++
 				c.Adopted++
@@ -203,6 +221,9 @@ func (f *Feedback) Observe(uses []skill.Use, cost TurnCost, paths []MethodPath, 
 }
 
 func currentRevision(s skill.Skill) string {
+	if s.Scope == "builtin" {
+		return skill.Revision([]byte(skill.Guide))
+	}
 	raw, err := readLocal(s.AbsPath)
 	if err != nil || raw == "" {
 		return ""
@@ -335,6 +356,9 @@ func (f *Feedback) Report(name string) (string, error) {
 		}
 	}
 	if len(keys) == 0 {
+		if _, ok := f.catalog.Get(name); ok {
+			return "Visible in current Skill index · no recorded suggestions or reads in this workspace.", nil
+		}
 		return "No skill observations in this workspace.", nil
 	}
 	sort.Strings(keys)
@@ -354,7 +378,7 @@ func (f *Feedback) Report(name string) (string, error) {
 			}
 		}
 		c := all[k]
-		lines = append(lines, fmt.Sprintf("%s%s · %s\nsuggested %d · requested %d · read %d (partial %d, revisited %d) · explicitly cited actions %d · cited commands passed %d / failed %d / stale %d · reminders %d\nhelpful %d · misleading %d · outdated %d · irrelevant %d", k, mark, c.Status(), c.Suggested, c.Requested, c.Read, c.Partial, c.Revisited, c.Adopted, c.Passed, c.Failed, c.StaleCheck, c.Reminders, c.Helpful, c.Misleading, c.Outdated, c.Irrelevant))
+		lines = append(lines, fmt.Sprintf("%s%s · %s\nsuggested %d · requested %d · read %d (partial %d, revisited %d) · %s · cited commands passed %d / failed %d / stale %d · reminders %d\nhelpful %d · misleading %d · outdated %d · irrelevant %d", k, mark, c.Status(), c.Suggested, c.Requested, c.Read, c.Partial, c.Revisited, c.summary(c.Adopted), c.Passed, c.Failed, c.StaleCheck, c.Reminders, c.Helpful, c.Misleading, c.Outdated, c.Irrelevant))
 		if len(states) > 0 {
 			lines = append(lines, "unchanged methods across revisions · "+strings.Join(states, " · "))
 		}
@@ -389,7 +413,7 @@ func (f *Feedback) Timeline(name string) (string, error) {
 			continue
 		}
 		for day, d := range c.Days {
-			lines = append(lines, fmt.Sprintf("%s %s · turns %d · suggested %d · read %d · explicitly cited actions %d · avg first read/action step %s/%s · pass/fail %d/%d · reminders %d · helpful/misleading/stale/irrelevant %d/%d/%d/%d · timeouts %d · avg turn steps/calls/tokens/cached %s/%s/%s/%s", day, k, d.Turns, d.Suggested, d.Read, d.Adopted, avg(d.StepsToRead, d.Read), avg(d.StepsToAdopt, d.Adopted), d.Passed, d.Failed, d.Reminders, d.Helpful, d.Misleading, d.Outdated, d.Irrelevant, d.Timeouts, avg(d.Steps, d.Turns), avg(d.Calls, d.Turns), avg(d.Tokens, d.Turns), avg(d.CacheRead, d.Turns)))
+			lines = append(lines, fmt.Sprintf("%s %s · turns %d · suggested %d · read %d · %s · avg first read/action step %s/%s · pass/fail %d/%d · reminders %d · helpful/misleading/stale/irrelevant %d/%d/%d/%d · timeouts %d · avg turn steps/calls/tokens/cached %s/%s/%s/%s", day, k, d.Turns, d.Suggested, d.Read, d.summary(d.Adopted), avg(d.StepsToRead, d.Read), avg(d.StepsToAdopt, d.Adopted), d.Passed, d.Failed, d.Reminders, d.Helpful, d.Misleading, d.Outdated, d.Irrelevant, d.Timeouts, avg(d.Steps, d.Turns), avg(d.Calls, d.Turns), avg(d.Tokens, d.Turns), avg(d.CacheRead, d.Turns)))
 			if d.Paths != (PathCounts{}) {
 				lines[len(lines)-1] += " · " + d.Paths.String()
 			}
@@ -496,6 +520,7 @@ func (f *Feedback) Recall(query string) []skill.Suggestion {
 }
 
 type TraceCounts struct {
+	PriorRead                                                   int `json:"prior_read,omitempty"`
 	Helpful, Stale, Misleading, Unknown, Abstained, Unsupported int
 }
 
@@ -504,7 +529,7 @@ func (t TraceCounts) Total() int {
 }
 
 func (t TraceCounts) String() string {
-	return fmt.Sprintf("trace matched %d · inferred helpful %d / stale %d / misleading %d / unknown %d · unmatched abstained %d / unsupported %d", t.Total()-t.Abstained-t.Unsupported, t.Helpful, t.Stale, t.Misleading, t.Unknown, t.Abstained, t.Unsupported)
+	return fmt.Sprintf("trace matched %d (prior read %d) · inferred helpful %d / stale %d / misleading %d / unknown %d · unmatched abstained %d / unsupported %d", t.Total()-t.Abstained-t.Unsupported, t.PriorRead, t.Helpful, t.Stale, t.Misleading, t.Unknown, t.Abstained, t.Unsupported)
 }
 
 func (t *TraceCounts) add(verdict string) {
@@ -525,14 +550,21 @@ func (t *TraceCounts) add(verdict string) {
 }
 
 func (e Effect) String() string {
+	state := e.Verdict
+	if e.Reason != "" {
+		state += " · " + e.Reason
+	}
 	if e.Step == 0 {
-		return fmt.Sprintf("trace %s@%s · unmatched (%s)", e.Name, e.Version, e.Verdict)
+		return fmt.Sprintf("trace %s@%s · unmatched (%s)", e.Name, e.Version, state)
 	}
 	line := fmt.Sprintf("trace %s@%s step %d", e.Name, e.Version, e.Step)
+	if e.PriorRead {
+		line += " · prior read"
+	}
 	if e.Recovery > 0 {
 		line += fmt.Sprintf(" → %d", e.Recovery)
 	}
-	return line + " · inferred " + e.Verdict
+	return line + " · inferred " + state
 }
 
 // RecordEffects is independent of votes and curation. A retry or a manual
@@ -586,6 +618,10 @@ func (f *Feedback) RecordEffects(turn string, effects []Effect, reviewed ...Meth
 			d := c.Days[today]
 			if !seen[k] {
 				primary := overall[k]
+				if primary.PriorRead {
+					c.Trace.PriorRead++
+					d.Trace.PriorRead++
+				}
 				c.Trace.add(primary.Verdict)
 				d.Trace.add(primary.Verdict)
 				c.LastEffect = &primary

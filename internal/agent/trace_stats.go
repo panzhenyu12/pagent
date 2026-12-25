@@ -10,20 +10,24 @@ import (
 )
 
 type SkillStats struct {
-	Suggested int `json:"suggested"`
-	Requested int `json:"requested"`
-	Read      int `json:"read"`
-	Truncated int `json:"truncated"`
-	Revisited int `json:"revisited"`
-	Complete  int `json:"complete"`
-	Adopted   int `json:"adopted"`
-	Passed    int `json:"passed"`
-	Failed    int `json:"failed"`
-	Stale     int `json:"stale"`
+	CitedActions       int `json:"cited_actions,omitempty"`
+	UnmatchedCitations int `json:"unmatched_citations,omitempty"`
+	Suggested          int `json:"suggested"`
+	Requested          int `json:"requested"`
+	Read               int `json:"read"`
+	Truncated          int `json:"truncated"`
+	Revisited          int `json:"revisited"`
+	Complete           int `json:"complete"`
+	Adopted            int `json:"adopted"`
+	Passed             int `json:"passed"`
+	Failed             int `json:"failed"`
+	Stale              int `json:"stale"`
 }
 
 func (s *SkillStats) add(uses []skill.Use) {
 	for _, u := range uses {
+		s.CitedActions += u.CitedActions
+		s.UnmatchedCitations += u.UnmatchedCitations
 		if u.Suggested {
 			s.Suggested++
 		}

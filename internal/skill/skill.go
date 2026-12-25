@@ -1,6 +1,7 @@
 package skill
 
 import (
+	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,22 @@ import (
 	"strings"
 	"sync"
 )
+
+//go:embed guide/SKILL.md
+var Guide string
+
+// WithGuide keeps the built-in guide out of the writable library.
+func WithGuide(items []Skill) []Skill {
+	name, description, topic, _ := ParseFrontmatter(Guide)
+	for _, s := range items {
+		if s.Name == name {
+			return items
+		}
+	}
+	out := append([]Skill{{Name: name, Description: description, Topic: topic, Scope: "builtin", RelPath: "builtin"}}, items...)
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
 
 // Skill 描述一个采用渐进式披露（Progressive Disclosure）的 Markdown 技能包。
 // 启动期仅加载元数据（Name / Description / Topic / RelPath）注入 SystemPrompt 索引；
@@ -174,7 +191,7 @@ func FormatPromptSection(skills []Skill) string {
 	}
 	var b strings.Builder
 	b.WriteString("\n\n## Available Skills (Progressive Disclosure)\n")
-	b.WriteString("Use read_skill(name) or read_file on a workspace path when relevant. Check applicability against current evidence.\n")
+	b.WriteString("Use read_skill(name) or read_file on a workspace path when relevant. Reconsider the index as new evidence clarifies the task. Check applicability before using a method.\n")
 	for _, s := range skills {
 		if s.Scope == "shared" {
 			fmt.Fprintf(&b, "- %s (shared): %s\n", s.Name, s.Description)

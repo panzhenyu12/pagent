@@ -149,7 +149,7 @@ func TestSeparateMethodClaimsAndFollowupClues(t *testing.T) {
 	h[2].ToolResults[0].Content += "\n- Run compare-counts with warehouse_code"
 	h = append(h, tracePair("mcp__search", `{"query":"compare-counts warehouse_code"}`, "surplus_detected", false)...)
 	h = append(h, provider.Message{Role: provider.RoleAssistant, Content: "delayed_delivery surplus_detected"})
-	cs, answer := traceCandidates(h, nil)
+	cs, answer := traceCandidates(h, nil, nil)
 	effectPrompt(cs)
 	raw := json.RawMessage(`[{"id":1,"rule":"inspect-jobs using legacy_column","finding":"delayed_delivery","verdict":"helpful"},{"id":2,"rule":"compare-counts with warehouse_code","finding":"surplus_detected","verdict":"helpful"}]`)
 	es := validateEffects(cs, answer, raw)
@@ -166,7 +166,7 @@ func TestSeparateMethodClaimsAndFollowupClues(t *testing.T) {
 }
 
 func TestIndexedFindingIsBoundToAction(t *testing.T) {
-	cs, answer := traceCandidates(traceFixture(), nil)
+	cs, answer := traceCandidates(traceFixture(), nil, nil)
 	if !strings.Contains(effectPrompt(cs), `fact_id=1:"delayed_delivery"`) {
 		t.Fatal("verified fact missing from index")
 	}

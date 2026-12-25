@@ -1179,8 +1179,11 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Checkpoint cleanup", text: err.Error()})
 	}
 	if refreshed, rerr := discoverAllSkills(m.cfg.rootDir, m.cfg.skillsFlag, m.cfg.learnSkillsDir); rerr == nil {
-		m.cfg.skills = refreshed
 		refreshSkills(m.cfg.sess, m.cfg.skillCatalog, m.cfg.basePrompt, refreshed, prop)
+		m.cfg.skills = refreshed
+		if m.cfg.skillCatalog != nil {
+			m.cfg.skills = m.cfg.skillCatalog.List()
+		}
 	} else {
 		m.blocks = append(m.blocks, chatBlock{kind: blkAlert, title: "Skill saved but index refresh failed", text: rerr.Error(), isError: true})
 		m.syncViewport(true)
@@ -1191,7 +1194,7 @@ func (m tuiModel) commitPendingLearn(prop *learn.Proposal) (tea.Model, tea.Cmd) 
 	if res.CasePath != "" {
 		savedMsg += fmt.Sprintf("\n  Abstract regression pattern -> %s", res.CasePath)
 	}
-	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: savedMsg})
+	m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: savedMsg + m.cfg.learner.remainingIssue()})
 	m.offerLearning(false)
 	m.syncViewport(true)
 	return m, nil

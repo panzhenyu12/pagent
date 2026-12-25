@@ -223,6 +223,7 @@ func main() {
 		ui.PrintError(fmt.Errorf("discover skills failed: %w", err))
 		os.Exit(1)
 	}
+	discoveredSkills = skill.WithGuide(discoveredSkills)
 	skillCatalog := skill.NewCatalog(discoveredSkills)
 	if !explicitFlags["skill-feedback"] {
 		*trackSkills = isInteractiveTTY && strings.TrimSpace(*oneShot) == "" && hcfg.Learning.Feedback != nil && *hcfg.Learning.Feedback
@@ -293,6 +294,7 @@ func main() {
 	for _, def := range []tool.ToolDef{
 		tool.NewRGSearchToolWithGuard(*rootDir, guardCfg),
 		tool.NewReadFileTool(*rootDir),
+		searchSkillsTool(skillCatalog),
 		readSkillTool,
 		tool.NewReadAttachmentTool(*rootDir),
 		tool.NewWriteFileTool(*rootDir),
@@ -375,6 +377,7 @@ func main() {
 		EvidenceReviewMinTools: *reviewMin,
 
 		RecallSkills: recall,
+		SkillNames:   skillCatalog.Names,
 
 		SelfReviewPrompt: reviewPrompt,
 
@@ -814,5 +817,5 @@ func confirmLearning(scanner *bufio.Scanner, learner *learningController, skillC
 	if res.CasePath != "" {
 		msg += fmt.Sprintf(" (abstract case -> %s)", res.CasePath)
 	}
-	ui.PrintSuccess(msg)
+	ui.PrintSuccess(msg + learner.remainingIssue())
 }

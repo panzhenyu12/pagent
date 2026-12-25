@@ -21,7 +21,7 @@ func (s *Signals) Observe(turn []provider.Message, threshold int, compact bool) 
 	for _, msg := range turn {
 		var failures []string
 		for _, result := range msg.ToolResults {
-			if result.ToolName == "read_case" || result.ToolName == "read_skill" {
+			if result.ToolName == "read_case" || result.ToolName == "read_skill" || result.ToolName == "search_skills" {
 				continue
 			}
 			s.calls++

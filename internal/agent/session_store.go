@@ -137,6 +137,7 @@ type SessionEvent struct {
 // TurnTrace 是一次 RunTurn 的终态摘要，使日志在没有内存状态的情况下也能重建完整轨迹。
 type TurnTrace struct {
 	EvidenceReview string        `json:"evidence_review,omitempty"`
+	VisibleSkills  []string      `json:"visible_skills,omitempty"`
 	Skills         []skill.Use   `json:"skills,omitempty"`
 	OutcomeCheck   *OutcomeCheck `json:"outcome_check,omitempty"`
 	Seq            uint64        `json:"seq"`

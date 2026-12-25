@@ -31,11 +31,17 @@ type syncEdit struct {
 // cannot create a new target for another.
 func applySyncEdits(personal, old, latest string, edits []syncEdit) (string, error) {
 	for i, e := range edits {
-		if strings.TrimSpace(e.Before) == "" || strings.Count(personal, e.Before) != 1 {
-			return "", fmt.Errorf("edit %d needs a unique personal anchor", i+1)
-		}
 		if strings.TrimSpace(e.Quote) == "" || (!strings.Contains(latest, e.Quote) && !strings.Contains(old, e.Quote)) {
 			return "", fmt.Errorf("edit %d lacks project evidence", i+1)
+		}
+	}
+	return applyAnchoredEdits(personal, edits)
+}
+
+func applyAnchoredEdits(personal string, edits []syncEdit) (string, error) {
+	for i, e := range edits {
+		if strings.TrimSpace(e.Before) == "" || strings.Count(personal, e.Before) != 1 {
+			return "", fmt.Errorf("edit %d needs a unique personal anchor", i+1)
 		}
 		edits[i].offset = strings.Index(personal, e.Before)
 	}
