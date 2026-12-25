@@ -199,6 +199,7 @@ func encodeReview(r *Review) (reviewDisk, error) {
 			return d, errors.New("cannot checkpoint a rollback")
 		}
 		candidate := *p
+		candidate.Suggestions = nil
 		candidate.Effects = nil
 		// Keep conflict details for review, without duplicating raw evidence.
 		candidate.Changes = append([]Change(nil), p.Changes...)

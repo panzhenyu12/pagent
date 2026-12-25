@@ -1210,7 +1210,7 @@ func (m tuiModel) renderLearnCard() string {
 		styleToolName.Render(prop.SkillName),
 		styleDim.Render(strings.ToUpper(prop.Action)+" -> "+truncateRunes(targetPath, max(20, innerW-28))),
 	))
-	if prop.Action == "merge" && prop.ExistingLines > 0 {
+	if prop.ExistingLines > 0 {
 		lines = append(lines, styleInfo.Render(fmt.Sprintf(
 			"Diff: +%d / -%d lines (existing %d -> new %d lines)",
 			prop.LinesAdded, prop.LinesRemoved, prop.ExistingLines, prop.NewLines,

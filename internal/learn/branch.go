@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
@@ -211,6 +212,13 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			prompt += fmt.Sprintf("\nAdditional pages of %q. Return one proposal for this skill only (merge, read_more or skip).\n%s", name, opts.Methods.annotate(name, part))
 		}
 	}
+	var advice string
+	if opts.OnSuggestions != nil && opts.Target == "" && !opts.StepLimited && !opts.Organize && opts.Recheck == nil && slices.ContainsFunc(existing, func(g skill.Skill) bool { return g.Scope == "workspace" }) {
+		advice = suggestionPrompt
+		if !opts.routing {
+			prompt += advice
+		}
+	}
 	var effects []Effect
 	var covered string
 	// Each destination gets its own source, repair and validation. Unrelated
@@ -255,6 +263,10 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		if !opts.routing && index != "" {
 			effects = validateEffects(candidates, answer, prop.Effects)
 		}
+		if !opts.routing && advice != "" && len(prop.Suggestions) > 0 {
+			opts.OnSuggestions(checkSuggestions(prop.Suggestions, sources, existing))
+		}
+		prop.Suggestions = nil
 		prop.Effects = nil
 		prop.source = "manual/" + string(mode)
 		if opts.Automatic {
@@ -392,8 +404,11 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		return []*Proposal{prop}, usage, nil
 	}
 	var batch proposalBatch
-	instruction := prompt + index + batchFormat
-	if len(existing) > 0 {
+	format := batchFormat(advice != "")
+	instruction := prompt + index + advice + format
+	if advice != "" {
+		instruction += compareBeforeRouting
+	} else if len(existing) > 0 {
 		instruction += "\nIf you need to compare additional guides before choosing a destination, you may instead request one grouped lookup with {\"inspect\":[\"exact-name\",\"other-name\"]}. Include all destinations needed."
 	}
 	if err := ask(instruction, batch.lookupOrDecode); err != nil {
@@ -406,13 +421,16 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		}
 		prompt, loaded = buildLearnPrompt(history, existing, guidance, names, mode, opts)
 		batch = proposalBatch{}
-		if err := ask(prompt+index+batchFormat, batch.decode); err != nil {
+		if err := ask(prompt+index+advice+format, batch.decode); err != nil {
 			return nil, usage, failedAt("catalog comparison", err)
 		}
 	}
 	if index != "" {
 		effects = validateEffects(candidates, answer, batch.Effects)
 		index = ""
+	}
+	if advice != "" && len(batch.Suggestions) > 0 {
+		opts.OnSuggestions(checkSuggestions(batch.Suggestions, loaded, existing))
 	}
 	proposals, batchErr := checkBatch(ctx, batch, nil, finish)
 	if batchErr == nil {
@@ -425,7 +443,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			prompt += extra
 			guidance += extra
 			var more proposalBatch
-			if err = ask(prompt+batchFormat, more.decode); err == nil {
+			if err = ask(prompt+batchFormat(false), more.decode); err == nil {
 				var additions []*Proposal
 				additions, err = checkBatch(ctx, more, proposals, finish)
 				proposals = append(proposals, additions...)

@@ -16,7 +16,7 @@ import (
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
-const learnHelp = "/learn [--context|--independent] [notes] | /learn --manage REQUEST | /learn --organize NAME | /learn --sync NAME | /learn --review | /learn --status | /learn --retry | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
+const learnHelp = "/learn [--context|--independent] [notes] | /learn --suggestions | /learn --manage REQUEST|@ID | /learn --dismiss @ID | /learn --organize NAME | /learn --sync NAME | /learn --review | /learn --status | /learn --retry | /learn --dismiss | /learn --history NAME [VERSION] | /learn --rollback NAME VERSION | /learn --disable NAME | /learn --stats [NAME] | /learn --timeline [NAME] | /learn --feedback NAME helpful|stale|misleading|irrelevant [evidence]"
 
 // The UI owns scheduling. Workers have frozen inputs and may only read the
 // waiting checkpoint metadata under reviewMu, never dispatch tools or apply skills.
@@ -37,6 +37,7 @@ type learningController struct {
 	offer                              bool // one automatic prompt per usable draft
 	cancel                             context.CancelFunc
 	generation                         uint64
+	advice                             []learn.Suggestion
 	memory                             *learn.Review // when the session has no persistent store
 	before                             *learn.Review // stable queue before a cancellable worker
 	waiting                            []autoWork
@@ -79,6 +80,7 @@ func (l *learningController) clear() {
 	l.generation++
 	l.signals = learn.Signals{}
 	l.memory, l.before, l.waiting, l.lastAuto = nil, nil, nil, ""
+	l.advice = nil
 	l.ready = nil
 	l.offer = false
 	l.recent = nil
@@ -137,6 +139,8 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 		if l.cfg.OrganizeEvery != nil && prior.PendingHint() == "" {
 			options.OrganizeEvery = *l.cfg.OrganizeEvery
 		}
+		var suggestions []learn.Suggestion
+		options.OnSuggestions = func(items []learn.Suggestion) { suggestions = items }
 		var effects []learn.Effect
 		var reviewed []learn.MethodPath
 		if l.feedback != nil {
@@ -237,16 +241,26 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 			} else if file == nil && !record.Automatic {
 				l.memory = queue
 			}
+			if len(suggestions) > 0 && ctx.Err() == nil {
+				all, saveErr := l.suggestions(file, existing, suggestions, "")
+				switch {
+				case saveErr != nil:
+					summary = "Skill suggestions could not be saved"
+				case len(all) > 0:
+					first := all[0]
+					summary = fmt.Sprintf("Skill suggestions · %d · %s %s · %s → %s · /learn --suggestions", len(all), first.Action, first.Target, truncateRunes(first.Before, 120), truncateRunes(first.After, 120))
+				}
+			}
 			if runErr == nil && len(effects) > 0 {
 				digest := record.Turn.Digest
 				if digest == "" {
 					digest = record.Digest
 				}
-				var effectErr error
-				summary, effectErr = l.feedback.RecordEffects(digest, effects, reviewed...)
+				report, effectErr := l.feedback.RecordEffects(digest, effects, reviewed...)
 				if effectErr != nil {
-					summary = "trace feedback not saved"
+					report = "trace feedback not saved"
 				}
+				summary = strings.TrimSpace(report + " " + summary)
 			}
 		}
 		l.reviewMu.Unlock()
@@ -272,6 +286,18 @@ func (l *learningController) mode() learn.Mode {
 // History and restore use local storage only. They never dispatch model calls.
 func (l *learningController) command(ctx context.Context, args, root, cases string) (func() learnResult, string, error) {
 	fields := strings.Fields(args)
+	if strings.TrimSpace(args) == "--suggestions" || len(fields) == 2 && fields[0] == "--dismiss" && strings.HasPrefix(fields[1], "@") {
+		id := ""
+		if len(fields) == 2 {
+			id = fields[1]
+		}
+		_, info, err := l.findSuggestion(id, id != "")
+		if err == nil && info == "" {
+			info = "No current Skill suggestions for this session."
+		}
+		return nil, info, err
+	}
+	var state *learn.Review
 	if strings.TrimSpace(args) == "--dismiss" {
 		if l.cancel != nil {
 			if err := l.cancelWork(); err != nil {
@@ -284,7 +310,8 @@ func (l *learningController) command(ctx context.Context, args, root, cases stri
 		}
 		return nil, "Learning dismissed.", nil
 	} else {
-		state, err := l.storedReview()
+		var err error
+		state, err = l.storedReview()
 		if err != nil {
 			return nil, "", err
 		}
@@ -293,7 +320,16 @@ func (l *learningController) command(ctx context.Context, args, root, cases stri
 		}
 		switch strings.TrimSpace(args) {
 		case "--status":
-			return nil, l.status(state), nil
+			status := l.status(state)
+			if l.catalog != nil {
+				_, info, err := l.findSuggestion("", false)
+				if err != nil {
+					status += "\nCannot read Skill suggestions"
+				} else if info != "" {
+					status += "\n" + info
+				}
+			}
+			return nil, status, nil
 		case "--retry":
 			return l.retry(ctx, state)
 		}
@@ -336,13 +372,34 @@ func (l *learningController) command(ctx context.Context, args, root, cases stri
 			if len(fields) < 2 {
 				return nil, "", fmt.Errorf("usage: /learn --manage REQUEST")
 			}
-			if l.cancel != nil || l.ready != nil {
+			request := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(args), fields[0]))
+			if l.cancel != nil || l.ready != nil && !strings.HasPrefix(request, "@") {
 				return nil, "", fmt.Errorf("finish the pending review before managing Skills")
 			}
 			snap, mode, catalog := l.sess.LearningSnapshot(), l.mode(), l.catalog.List()
-			request := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(args), fields[0]))
+			var advice *learn.Suggestion
+			if strings.HasPrefix(request, "@") {
+				var err error
+				advice, _, err = l.findSuggestion(request, false)
+				if err != nil {
+					return nil, "", err
+				}
+				for _, item := range state.Items() {
+					if item.Candidate != nil && item.Candidate.SkillName == advice.Target {
+						return nil, "", fmt.Errorf("review the task draft for %s first · /learn --review", advice.Target)
+					}
+				}
+			}
 			return func() learnResult {
-				prop, usage, err := learn.PlanManagement(ctx, snap.Provider, l.learningRequest(snap.Request), mode, catalog, root, cases, request)
+				var prop *learn.Proposal
+				var usage provider.NormalizedUsage
+				var err error
+				req := l.learningRequest(snap.Request)
+				if advice != nil {
+					prop, usage, err = advice.Preview(ctx, snap.Provider, req, mode, catalog, root, cases)
+				} else {
+					prop, usage, err = learn.PlanManagement(ctx, snap.Provider, req, mode, catalog, root, cases, request)
+				}
 				snap.RecordUsage(usage)
 				return learnResult{prop: prop, usage: usage, mode: mode, err: err}
 			}, "", nil

@@ -43,6 +43,7 @@ type ReviewOptions struct {
 	StepLimited             bool // allow only locally evidenced intermediate lessons
 	observations            []stepObservation
 
+	OnSuggestions  func([]Suggestion)
 	OnEffects      func([]Effect, []MethodPath)
 	EvidenceStart  int // earliest original message eligible as new evidence
 	RetryMaxTokens int // zero disables the single truncation retry
@@ -84,6 +85,7 @@ func (opts ReviewOptions) evidence(history []provider.Message, guidance, quote s
 }
 
 type sourceStamp struct {
+	visible        string // unannotated body excerpt shown during routing
 	cases          []Case
 	versions       int
 	skill, history [sha256.Size]byte

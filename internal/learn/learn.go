@@ -70,11 +70,12 @@ type Proposal struct {
 	SimilarSkill string   `json:"similar_skill,omitempty"`
 	Similarity   float64  `json:"similarity,omitempty"`
 
-	Changes []Change        `json:"changes,omitempty"`
-	Pages   []int           `json:"pages,omitempty"`
-	Effects json.RawMessage `json:"effects,omitempty"` // untrusted, removed at decode before any checkpoint
-	Blocked string          `json:"-"`
-	Checks  []Check         `json:"-"`
+	Changes     []Change        `json:"changes,omitempty"`
+	Pages       []int           `json:"pages,omitempty"`
+	Suggestions json.RawMessage `json:"suggestions,omitempty"`
+	Effects     json.RawMessage `json:"effects,omitempty"` // untrusted, removed at decode before any checkpoint
+	Blocked     string          `json:"-"`
+	Checks      []Check         `json:"-"`
 	// Local evidence only, never accepted from model output.
 	notes         []ChangeNote
 	retryable     *bool
@@ -194,7 +195,7 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 			if s.Scope == "builtin" {
 				continue
 			}
-			fmt.Fprintf(&b, "- %s [topic=%s]: %s\n", s.Name, s.Topic, s.Description)
+			fmt.Fprintf(&b, "- %s [topic=%s] [%s]: %s\n", s.Name, s.Topic, s.Scope, s.Description)
 			if s.Scope == "shared" {
 				b.WriteString("  Shared across workspaces. Keep revisions transferable. Keep local details private and prefer a fitting private Skill.\n")
 			}
@@ -240,7 +241,15 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 			if err != nil {
 				continue
 			}
-			stamp := sourceStamp{skill: sha256.Sum256(raw), history: historyHash, pages: pages}
+			stamp := sourceStamp{skill: sha256.Sum256(raw), history: historyHash, pages: pages, visible: body}
+			if pages != nil {
+				for i, part := range pages.parts {
+					if pages.seen[i+1] {
+						stamp.visible = part
+						break
+					}
+				}
+			}
 			if s.Scope != "project" && !limited && (opts.MaxCases > 0 || opts.OrganizeEvery > 0 || opts.Organize) {
 				j, err := readJournal(filepath.Join(filepath.Dir(s.AbsPath), historyFile), s.Name)
 				if err != nil {
