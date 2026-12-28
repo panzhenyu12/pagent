@@ -59,9 +59,10 @@ type Config struct {
 	Compaction CompactionConfig `json:"compaction,omitempty"`
 }
 
-// LearningConfig controls proposal generation. It never grants permission to save.
+// LearningConfig controls extraction and application of private Skill revisions.
 type LearningConfig struct {
-	AutoMaxRequests      *int   `json:"auto_max_requests,omitempty"`
+	AutoMaxRequests      *int   `json:"auto_max_requests,omitempty"` // legacy config only, ignored
+	AutoMerge            *bool  `json:"auto_merge,omitempty"`
 	TaskReview           *bool  `json:"task_review,omitempty"`
 	ReviewChanges        *bool  `json:"review_changes,omitempty"`
 	MaxCases             *int   `json:"max_cases,omitempty"`
@@ -298,8 +299,8 @@ func mergeConfig(base, over Config) Config {
 	if over.Learning.MaxCases != nil {
 		out.Learning.MaxCases = over.Learning.MaxCases
 	}
-	if over.Learning.AutoMaxRequests != nil {
-		out.Learning.AutoMaxRequests = over.Learning.AutoMaxRequests
+	if over.Learning.AutoMerge != nil {
+		out.Learning.AutoMerge = over.Learning.AutoMerge
 	}
 	if over.Learning.OrganizeEvery != nil {
 		out.Learning.OrganizeEvery = over.Learning.OrganizeEvery
@@ -423,9 +424,6 @@ func validateConfig(cfg Config) error {
 	}
 	if n := cfg.Learning.MaxCases; n != nil && *n < 0 {
 		return fmt.Errorf("learning.max_cases must be non-negative")
-	}
-	if n := cfg.Learning.AutoMaxRequests; n != nil && *n < 1 {
-		return fmt.Errorf("learning.auto_max_requests must be positive")
 	}
 	for model, limit := range cfg.Compaction.ModelWindows {
 		if strings.TrimSpace(model) == "" || limit < 1 {

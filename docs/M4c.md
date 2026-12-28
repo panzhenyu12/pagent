@@ -7,7 +7,7 @@
 - 交互默认读取 harness 的 `evidence_review_min_tools`，内置值为 6。只计本轮实际执行且返回成功的工具调用，命令需退出码为零，排除 `read_skill` 和 `read_case`。成功返回只决定是否复核。
 - `pagent -evidence-review-min-tools 0` 同时关闭时间提示和自动复核。一次性命令和管道默认关闭，可显式传正数启用。显式选择 `-self-review`、`-review-on-demand` 或 `-review-dev` 时使用原有模式。
 - 复核至多再调用一次当前模型，沿用会话的思考等级与输出预算。复用系统提示、工具声明和历史前缀，禁止工具执行及联网搜索。缓存命中取决于提供方，复核输入和输出都计入本轮。步数或预算已触发护栏、答案仍截断时跳过。
-- 达到门槛后先暂存草稿正文。复核保留原稿时显示 `review unchanged`，修订后显示 `review revised`。复核请求失败、截断或返回工具调用时保留原稿并标记 `review unavailable`。取消操作仍中止本轮。
+- 达到门槛后，全屏 TUI 流式显示标有 `Draft · unverified` 的临时草稿，复核结束后用最终答复替换，取消则移除预览。行式终端继续暂存草稿正文。复核保留原稿时显示 `review unchanged`，修订后显示 `review revised`。复核请求失败、截断或返回工具调用时保留原稿并标记 `review unavailable`。取消操作仍中止本轮。
 
 ## 复核与学习
 

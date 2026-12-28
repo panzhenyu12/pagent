@@ -35,6 +35,16 @@ func (l *learningController) forgetReview() error {
 	return l.replaceQueue(nil)
 }
 
+func pendingDrafts(q *learn.Review) int {
+	n := 0
+	for _, r := range q.Items() {
+		if r.State == "pending" {
+			n++
+		}
+	}
+	return n
+}
+
 func (l *learningController) replaceQueue(q *learn.Review) error {
 	l.invalidateReview()
 	f, err := l.reviewFile()
@@ -48,6 +58,7 @@ func (l *learningController) replaceQueue(q *learn.Review) error {
 		l.memory = q
 	}
 	l.ready, l.offer = nil, false
+	l.pending = pendingDrafts(q)
 	if q != nil {
 		l.ready = q.Candidate
 		l.offer = q.State == "pending"
@@ -99,7 +110,14 @@ func (l *learningController) advanceReview() error {
 
 func (l *learningController) cancelWork() error {
 	l.cancel()
-	l.invalidateReview()
+	l.reviewMu.Lock()
+	l.epoch++
+	saved := l.committed
+	l.reviewMu.Unlock()
+	if saved != "" {
+		// The result in flight owns the remaining queue. Do not roll it back.
+		return fmt.Errorf("review already applied · %s", saved)
+	}
 	l.cancel = nil
 	l.generation++
 	l.waiting = nil
@@ -135,6 +153,7 @@ func (l *learningController) notice() string {
 	// launch or explicit switch. Pipes and one-shot runs have Auto disabled.
 	if r.Automatic && r.State == "pending" && l.cfg.Auto != nil && *l.cfg.Auto {
 		l.ready, l.offer = r.Candidate, true
+		l.pending = pendingDrafts(r)
 		return "\nRSI · restored local draft · " + r.Candidate.SkillName
 	}
 	return "\n" + l.status(r)
@@ -276,7 +295,7 @@ func (l *learningController) retry(ctx context.Context, r *learn.Review) (func()
 	}
 	rest := learn.Queue(r.More)
 	r.More = nil
-	run := l.reviewJob(ctx, snap, existing, *r, rest, nil)
+	run := l.reviewJob(ctx, snap, existing, *r, rest, false)
 	return func() learnResult {
 		result := run()
 		// Never send a raw retry for approval if the queue held or

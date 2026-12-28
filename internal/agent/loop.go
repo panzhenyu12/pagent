@@ -164,10 +164,12 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 		review := anchor != "" && progress.observations >= s.evidenceReviewMinTools && bounces == 0
 		delta := s.onDelta
 		if review && delta != nil {
-			// Keep the draft out of both frontends until the review finishes.
+			// Only a replaceable preview can receive provisional text.
 			delta = func(d provider.StreamDelta) {
 				if d.Kind != provider.DeltaText {
 					s.onDelta(d)
+				} else if s.onDraft != nil {
+					s.onDraft(d.Text)
 				}
 			}
 		}
@@ -403,7 +405,11 @@ func (s *Session) runTurnMessage(ctx context.Context, userMessage provider.Messa
 
 		// 3) 无锁并发执行已放行的工具，并按原 ToolCalls 顺序与拦截/拒绝结果拼齐
 		toolStart := time.Now()
-		executed := executeParallel(ctx, s.registry, approved, s.toolTimeout, s.postProcess)
+		executed := executeParallel(ctx, s.registry, approved, s.toolTimeout, s.postProcess, func(tr provider.ToolResult) {
+			s.emit(TurnEvent{Kind: "tool_progress", Step: stepNo, Tools: []ToolEventItem{{
+				CallID: tr.CallID, Name: tr.ToolName, IsError: tr.IsError, Output: tr.Content,
+			}}})
+		})
 		rejected := make([]provider.ToolResult, 0, len(blocked)+len(denied))
 		rejected = append(rejected, blocked...)
 		rejected = append(rejected, denied...)

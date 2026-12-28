@@ -36,8 +36,8 @@ func completeText(text string) provider.TurnResponse {
 func TestEvidenceReviewPreservesScopeAndReplacesDraft(t *testing.T) {
 	store, path := openTraceStore(t)
 	p := &streamingReviewProvider{mockProvider: newMockProvider("fake", "chosen", observed(), completeText("one item"), completeText("two items"), completeText("next"))}
-	var visible strings.Builder
-	sess, err := NewSession(SessionConfig{Provider: p, Registry: newEchoRegistry(t, tool.RiskReadOnly), Store: store, SystemPrompt: "stable", WebSearch: true, MaxOutputTokens: 1729, EvidenceReviewMinTools: 1, OnDelta: func(d provider.StreamDelta) { visible.WriteString(d.Text) }})
+	var visible, preview strings.Builder
+	sess, err := NewSession(SessionConfig{Provider: p, Registry: newEchoRegistry(t, tool.RiskReadOnly), Store: store, SystemPrompt: "stable", WebSearch: true, MaxOutputTokens: 1729, EvidenceReviewMinTools: 1, OnDraft: func(s string) { preview.WriteString(s) }, OnDelta: func(d provider.StreamDelta) { visible.WriteString(d.Text) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,6 +46,9 @@ func TestEvidenceReviewPreservesScopeAndReplacesDraft(t *testing.T) {
 	res, err := sess.RunTurn(context.Background(), "count all items")
 	if err != nil || res.Answer != "two items" || res.EvidenceReview != "revised" || visible.String() != res.Answer || res.Steps != 3 || res.Usage.Output != 6 {
 		t.Fatal(res, err, visible.String())
+	}
+	if preview.String() != "one item" {
+		t.Fatalf("unexpected draft %q", preview.String())
 	}
 	draft, review := p.requestsSeen[1], p.requestsSeen[2]
 	if review.OnDelta != nil || !review.DisableToolUse || review.WebSearch || review.MaxTokens != 1729 || review.ThinkingLevel != provider.ThinkingMedium || review.SystemPrompt != "stable" || !reflect.DeepEqual(review.Tools, draft.Tools) || !reflect.DeepEqual(review.Messages[:len(draft.Messages)], draft.Messages) {

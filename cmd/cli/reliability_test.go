@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,21 +10,31 @@ import (
 
 	"github.com/panzhenyu12/pagent/internal/agent"
 	"github.com/panzhenyu12/pagent/internal/learn"
+	"github.com/panzhenyu12/pagent/internal/provider"
 )
 
-func TestAutomaticBudgetAndExplicitRetry(t *testing.T) {
+type interruptedReview struct{ *taskModel }
+
+func (p interruptedReview) Complete(ctx context.Context, r provider.TurnRequest) (provider.TurnResponse, error) {
+	if len(p.replies) == 0 {
+		return provider.TurnResponse{}, errors.New("interrupted")
+	}
+	return p.taskModel.Complete(ctx, r)
+}
+
+func TestAutomaticFailureAndExplicitRetry(t *testing.T) {
 	for _, limit := range []int{1, 2, 3} {
 		c, _, turn := continuousFixture(t)
 		on := true
-		c.cfg.AutoMaxRequests, c.cfg.TaskReview, c.cfg.ReviewChanges = &limit, &on, &on
+		c.cfg.TaskReview, c.cfg.ReviewChanges = &on, &on
 		answers := []string{goalReview, `{"proposals":[` + createDraft + `]}`, decisionKeep, `{"missing":[]}`}
-		p := &taskModel{stubProvider{"mock", "runtime"}, answers}
+		p := interruptedReview{&taskModel{stubProvider{"mock", "runtime"}, answers[:limit]}}
 		if err := c.sess.SwitchProvider(p); err != nil {
 			t.Fatal(err)
 		}
 		r := c.automatic(t.Context(), &turn)()
 		line := c.receive(r)
-		if len(p.replies) != len(answers)-limit || r.usage.Output != limit*42 || !strings.Contains(line, "budget exhausted") {
+		if len(p.replies) != 0 || r.usage.Output != limit*42 {
 			t.Fatal("lost accounting", line)
 		}
 		q, err := c.storedReview()
@@ -52,7 +64,7 @@ func TestAutomaticBudgetAndExplicitRetry(t *testing.T) {
 			t.Fatal(err)
 		}
 		if result := retry(); result.err != nil || result.prop == nil || len(p.replies) != 0 {
-			t.Fatal("retry prevented by background cap", result.err)
+			t.Fatal("retry failed", result.err)
 		}
 	}
 }

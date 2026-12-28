@@ -15,7 +15,6 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/panzhenyu12/pagent/internal/agent"
@@ -25,51 +24,18 @@ import (
 	"github.com/panzhenyu12/pagent/internal/tool"
 )
 
-// tuiBridge 将 Session 的 OnEvent / OnDelta 线程安全地转发给运行中的 tea.Program。
-type tuiBridge struct {
-	mu   sync.RWMutex
-	prog *tea.Program
-}
-
-func (b *tuiBridge) attach(p *tea.Program) {
-	b.mu.Lock()
-	b.prog = p
-	b.mu.Unlock()
-}
-
-func (b *tuiBridge) onEvent(ev agent.TurnEvent) {
-	b.mu.RLock()
-	p := b.prog
-	b.mu.RUnlock()
-	if p != nil {
-		p.Send(tuiEventMsg(ev))
-	}
-}
-
-func (b *tuiBridge) onDelta(d provider.StreamDelta) {
-	b.mu.RLock()
-	p := b.prog
-	b.mu.RUnlock()
-	if p != nil {
-		p.Send(tuiDeltaMsg(d))
-	}
-}
-
 // approve 将后台 RunTurn 的高危工具审批请求同步桥接到 Bubble Tea 主线程。
 // 使用带缓冲 replyCh + ctx.Done() 双路 select，确保用户在弹窗期间按 Esc / Ctrl+C 取消时绝不死锁。
 func (b *tuiBridge) approve(ctx context.Context, req agent.ApprovalRequest) (agent.ApprovalResponse, error) {
 	if err := ctx.Err(); err != nil {
 		return agent.ApprovalResponse{Decision: agent.ApprovalDeny}, err
 	}
-	b.mu.RLock()
-	p := b.prog
-	b.mu.RUnlock()
-	if p == nil {
+	b.flush()
+	if b.send == nil {
 		return agent.ApprovalResponse{Decision: agent.ApprovalDeny, Reason: "TUI is not attached"}, nil
 	}
-
 	replyCh := make(chan agent.ApprovalResponse, 1)
-	p.Send(tuiApprovalReqMsg{req: req, replyCh: replyCh})
+	b.send(tuiApprovalReqMsg{req: req, replyCh: replyCh})
 	select {
 	case resp := <-replyCh:
 		return resp, nil
@@ -87,8 +53,11 @@ type (
 		replyCh chan agent.ApprovalResponse
 	}
 	tuiTurnDone struct {
-		res agent.TurnResult
-		err error
+		input    reviewInput
+		feedback turnFeedback
+		notice   string
+		res      agent.TurnResult
+		err      error
 	}
 	tuiCompactDone struct {
 		res agent.CompactionResult
@@ -102,7 +71,6 @@ type (
 		usage         provider.NormalizedUsage
 		err           error
 	}
-	tuiTickElapsed time.Time
 )
 
 type tuiRunState string
@@ -111,6 +79,8 @@ const (
 	stateIdle         tuiRunState = "IDLE"
 	stateThinking     tuiRunState = "THINKING"
 	stateStreaming    tuiRunState = "STREAMING"
+	stateDrafting     tuiRunState = "DRAFT"
+	stateReviewing    tuiRunState = "REVIEW"
 	stateApproval     tuiRunState = "APPROVAL"
 	stateTools        tuiRunState = "TOOLS"
 	stateCompacting   tuiRunState = "COMPACTING"
@@ -134,24 +104,26 @@ const (
 	blkThinking  blockKind = "thinking"
 	blkTools     blockKind = "tools"
 	blkAssistant blockKind = "assistant"
+	blkDraft     blockKind = "draft"
 	blkFooter    blockKind = "footer"
 	blkAlert     blockKind = "alert"
 )
 
 type chatBlock struct {
-	kind      blockKind
-	title     string
-	text      string
-	rawMd     string // 原始 Markdown 文本（仅 blkAssistant 在 glamourize 前保存），供 resize 时重渲使用
-	step      int
-	tools     []agent.ToolEventItem
-	done      bool
-	duration  time.Duration
-	isError   bool
-	glamoured bool // true 表示 text 已经过 glamour 渲染，不再二次处理
+	kind     blockKind
+	title    string
+	text     string
+	rich     string // rendered Markdown, text remains the original source
+	step     int
+	tools    []agent.ToolEventItem
+	done     bool
+	duration time.Duration
+	isError  bool
+	finished map[int]bool // partial results in request order
 }
 
 type tuiConfig struct {
+	bridge          *tuiBridge
 	learner         *learningController
 	rootCtx         context.Context
 	sess            *agent.Session
@@ -173,7 +145,7 @@ type tuiConfig struct {
 
 type tuiModel struct {
 	cfg      tuiConfig
-	viewport viewport.Model
+	viewport transcript
 	input    textinput.Model
 	spinner  spinner.Model
 
@@ -186,16 +158,15 @@ type tuiModel struct {
 	opStartedAt  time.Time
 	turnCancel   context.CancelFunc
 	hideThinking bool
+	draft        string
+	continuing   bool
 
-	blocks          []chatBlock
-	activeIdx       int // 当前正在流式追加的 block 索引，-1 表示无
-	activeKind      blockKind
-	turnBlockStart  int                   // 本轮第一个流式 block 的索引（用于 glamourize），-1 表示本轮无流式
-	glamourWidth    int                   // 上次构建 glamourRenderer 时的宽度，宽度变化时重建
-	glamourRenderer *glamour.TermRenderer // 按宽度缓存的 renderer，nil 表示尚未初始化
-
-	cmdHistory []string
-	historyPos int
+	blocks         []chatBlock
+	activeIdx      int // 当前正在流式追加的 block 索引，-1 表示无
+	activeKind     blockKind
+	turnBlockStart int // 本轮第一个流式 block 的索引（用于 glamourize），-1 表示本轮无流式
+	cmdHistory     []string
+	historyPos     int
 
 	pendingApproval *tuiApprovalReqMsg
 	denyReasonMode  bool
@@ -399,26 +370,37 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		oldWidth := m.viewport.Width
+		follow := m.viewport.AtBottom()
 		m.width = msg.Width
 		m.height = msg.Height
 		m.resizeLayout()
-		// 窗口宽度变化时清掉缓存 renderer 并重新 glamourize 所有已渲染 block
-		m.glamourRenderer = nil
-		m.reglamourizeAll()
+		var cmd tea.Cmd
+		if oldWidth != m.viewport.Width {
+			for i := range m.blocks {
+				m.blocks[i].rich = ""
+			}
+			if oldWidth != 0 {
+				width := m.viewport.Width
+				cmd = tea.Tick(m.spinner.Spinner.FPS, func(time.Time) tea.Msg { return tuiReflow(width) })
+			}
+		}
 		m.offerLearning(false)
-		m.syncViewport(true)
+		m.syncViewport(follow)
+		return m, cmd
+	case tuiReflow:
+		if int(msg) == m.viewport.Width {
+			return m, m.formatMarkdown(0)
+		}
+		return m, nil
+	case tuiMarkdown:
+		m.applyMarkdown(msg)
 		return m, nil
 
 	case spinner.TickMsg:
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
 		return m, cmd
-
-	case tuiTickElapsed:
-		if m.state != stateIdle {
-			return m, tickElapsedCmd()
-		}
-		return m, nil
 
 	case tuiApprovalReqMsg:
 		reqCopy := msg
@@ -465,7 +447,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case tea.KeyCtrlT:
 			m.hideThinking = !m.hideThinking
-			m.syncViewport(false)
+			m.syncViewport(m.viewport.AtBottom())
 			return m, nil
 
 		case tea.KeyShiftTab:
@@ -544,40 +526,30 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case tea.MouseMsg:
-		var cmd tea.Cmd
-		m.viewport, cmd = m.viewport.Update(msg)
-		return m, cmd
-
-	case tuiDeltaMsg:
-		d := provider.StreamDelta(msg)
-		if d.Text != "" {
-			atBottom := m.viewport.AtBottom()
-			switch d.Kind {
-			case provider.DeltaThinking:
-				m.state = stateThinking
-				m.appendStreamBlock(blkThinking, d.Text)
-			case provider.DeltaText:
-				m.state = stateStreaming
-				m.appendStreamBlock(blkAssistant, d.Text)
-			}
-			m.syncViewport(atBottom)
-		}
+		m.viewport.mouse(msg)
 		return m, nil
 
+	case tuiDeltaMsg:
+		m.applyFrame(tuiFrame{msg})
+		return m, nil
+	case tuiFrame:
+		m.applyFrame(msg)
+		return m, nil
+
+	case reviewInput:
+		if job := m.cfg.learner.enqueue(m.cfg.rootCtx, msg, nil, "before compaction"); job != nil {
+			return m, func() tea.Msg { return job() }
+		}
+		return m, nil
 	case tuiEventMsg:
 		ev := agent.TurnEvent(msg)
-		if ev.Checkpoint != nil {
-			if job := m.cfg.learner.schedule(m.cfg.rootCtx, *ev.Checkpoint, nil, "before compaction"); job != nil {
-				return m, func() tea.Msg { return job() }
-			}
-			return m, nil
-		}
 		atBottom := m.viewport.AtBottom()
 		m.handleTurnEvent(ev)
 		m.syncViewport(atBottom)
 		return m, nil
 
 	case tuiTurnDone:
+		follow := m.viewport.AtBottom()
 		m.turnCancel = nil
 		m.pendingApproval = nil
 		m.denyReasonMode = false
@@ -585,15 +557,14 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.input.Focus()
 		m.state = stateIdle
 		m.statusText = ""
-		// 使用本轮第一个流式 block 的索引（由 appendStreamBlock 记录），而非最后一个
-		glamourFrom := m.turnBlockStart
-		m.activeIdx = -1
-		m.activeKind = ""
-		m.turnBlockStart = -1
-
-		// 把本轮所有未完成的流式 blkAssistant block 标记为 done
-		for i := 0; i < len(m.blocks); i++ {
-			if m.blocks[i].kind == blkAssistant && !m.blocks[i].done && !m.blocks[i].glamoured {
+		m.draft, m.continuing = "", false
+		from := m.turnBlockStart
+		m.activeIdx, m.activeKind, m.turnBlockStart = -1, "", -1
+		if from < 0 {
+			from = len(m.blocks)
+		}
+		for i := from; i < len(m.blocks); i++ {
+			if m.blocks[i].kind == blkAssistant {
 				m.blocks[i].done = true
 			}
 		}
@@ -621,31 +592,33 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				text: formatTurnFooterText(m.cfg.sess.Provider(), msg.res),
 			})
 		}
-		// 把本轮所有已完成的 blkAssistant block 渲染为 glamour Markdown
-		if glamourFrom < 0 {
-			glamourFrom = 0
-		}
-		m.glamourizeBlocks(glamourFrom)
-		m.syncViewport(true)
+		format := m.formatMarkdown(from)
+		m.syncViewport(follow)
 		if msg.err != nil && msg.res.Interrupted {
-			if job := m.cfg.learner.schedule(m.cfg.rootCtx, m.cfg.sess.LearningSnapshot(), nil, "provider interruption"); job != nil {
-				return m, func() tea.Msg { return job() }
+			if job := m.cfg.learner.enqueue(m.cfg.rootCtx, msg.input, nil, "provider interruption"); job != nil {
+				return m, tea.Batch(format, func() tea.Msg { return job() })
 			}
 		}
 		if msg.err == nil {
-			if line := m.cfg.learner.observe(&msg.res); line != "" {
-				m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: line})
-				m.syncViewport(true)
+			if m.cfg.learner.feedback != nil {
+				m.cfg.learner.turnFeedback = msg.feedback
 			}
-			if job := m.cfg.learner.automatic(m.cfg.rootCtx, &msg.res); job != nil {
-				return m, func() tea.Msg { return job() }
+			if line := msg.notice; line != "" {
+				m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: line})
+				m.syncViewport(follow)
+			}
+			if job := m.cfg.learner.enqueue(m.cfg.rootCtx, msg.input, &msg.res, ""); job != nil {
+				return m, tea.Batch(format, func() tea.Msg { return job() })
 			}
 		}
 		m.offerLearning(false)
-		return m, nil
+		return m, format
 
 	case autoResult:
 		if text := m.cfg.learner.receive(msg); text != "" {
+			if msg.mergeNotice != "" && m.cfg.skillCatalog != nil {
+				m.cfg.skills = m.cfg.skillCatalog.List()
+			}
 			m.blocks = append(m.blocks, chatBlock{kind: blkInfo, text: text})
 			m.syncViewport(m.viewport.AtBottom())
 			if job := m.cfg.learner.nextAutomatic(m.cfg.rootCtx); job != nil {
@@ -675,7 +648,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.blocks = append(m.blocks, chatBlock{
 				kind:  blkAlert,
 				title: "🗜 Compacted",
-				text:  fmt.Sprintf("Folded %d message(s) into summary (%d chars) -> active history now %d message(s).", msg.res.DroppedCount, len(msg.res.Summary), len(m.cfg.sess.History())),
+				text:  fmt.Sprintf("Folded %d message(s) into summary (%d chars) -> active history now %d message(s).", msg.res.DroppedCount, len(msg.res.Summary), m.cfg.sess.HistoryLen()),
 			})
 		}
 		m.syncViewport(true)
@@ -797,7 +770,7 @@ func (m tuiModel) handleApprovalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyCtrlT:
 		m.hideThinking = !m.hideThinking
-		m.syncViewport(false)
+		m.syncViewport(m.viewport.AtBottom())
 		return m, nil
 	case tea.KeyEnter:
 		m.resolveApproval(agent.ApprovalResponse{Decision: agent.ApprovalAllowOnce})
@@ -936,11 +909,19 @@ func (m *tuiModel) resizeLayout() {
 	vpWidth := max(20, m.width)
 
 	if !m.ready {
-		m.viewport = viewport.New(vpWidth, vpHeight)
+		m.viewport.Model = viewport.New(vpWidth, vpHeight)
 		m.ready = true
 	} else {
+		atBottom := m.viewport.AtBottom()
 		m.viewport.Width = vpWidth
-		m.viewport.Height = vpHeight
+		if m.viewport.Height != vpHeight {
+			m.viewport.Height = vpHeight
+			top := m.viewport.top
+			if atBottom {
+				top = len(m.viewport.lines)
+			}
+			m.viewport.show(top)
+		}
 	}
 }
 
@@ -991,46 +972,53 @@ func (m *tuiModel) startAttachmentTurn(attachment provider.Attachment, prompt st
 	if prompt != "Please inspect the attached file." {
 		label += " — " + prompt
 	}
-	m.blocks = append(m.blocks, chatBlock{kind: blkUser, text: label})
-	m.activeIdx, m.activeKind = -1, ""
-	m.state = stateThinking
-	m.opStartedAt = time.Now()
-	m.statusText = fmt.Sprintf("Calling %s (%s)...", m.cfg.sess.Provider().Name(), m.cfg.sess.Provider().Model())
-	m.syncViewport(true)
-	turnCtx, cancel := context.WithCancel(m.cfg.rootCtx)
-	m.turnCancel = cancel
-	sess := m.cfg.sess
-	runCmd := func() tea.Msg {
-		defer cancel()
-		res, err := sess.RunTurnWithAttachments(turnCtx, provider.Message{
-			Role:        provider.RoleUser,
-			Content:     prompt,
-			Attachments: []provider.Attachment{attachment},
-		})
-		return tuiTurnDone{res: res, err: err}
-	}
-	return tea.Batch(runCmd, tickElapsedCmd())
+	return m.startMessage(label, provider.Message{Role: provider.RoleUser, Content: prompt, Attachments: []provider.Attachment{attachment}})
 }
 
 func (m *tuiModel) startTurn(userInput string) tea.Cmd {
-	m.blocks = append(m.blocks, chatBlock{kind: blkUser, text: userInput})
-	m.activeIdx = -1
-	m.activeKind = ""
+	return m.startMessage(userInput, provider.NewUserMessage(userInput))
+}
+
+func (m *tuiModel) startMessage(label string, msg provider.Message) tea.Cmd {
+	m.blocks = append(m.blocks, chatBlock{kind: blkUser, text: label})
+	m.activeIdx, m.activeKind = -1, ""
+	m.turnBlockStart = len(m.blocks)
 	m.state = stateThinking
 	m.opStartedAt = time.Now()
 	m.statusText = fmt.Sprintf("Calling %s (%s)...", m.cfg.sess.Provider().Name(), m.cfg.sess.Provider().Model())
 	m.syncViewport(true)
-
 	turnCtx, cancel := context.WithCancel(m.cfg.rootCtx)
 	m.turnCancel = cancel
-	sess := m.cfg.sess
-
+	cfg := m.cfg
 	runCmd := func() tea.Msg {
 		defer cancel()
-		res, err := sess.RunTurn(turnCtx, userInput)
-		return tuiTurnDone{res: res, err: err}
+		res, err := cfg.sess.RunTurnWithAttachments(turnCtx, msg)
+		// A cancellation or provider error may have no final event.
+		if cfg.bridge != nil {
+			cfg.bridge.flush()
+		}
+		return cfg.learner.finishTurn(res, err)
 	}
-	return tea.Batch(runCmd, tickElapsedCmd())
+	return runCmd
+}
+
+// Called in the turn worker after the final frame. Leave queue ownership
+// and confirmation state on the UI thread, including during overlapping reviews.
+func (l *learningController) finishTurn(res agent.TurnResult, err error) tuiTurnDone {
+	msg := tuiTurnDone{res: res, err: err}
+	review := l.autoEnabled() && (res.Interrupted || eligibleForLearning(&res))
+	if err != nil && !res.Interrupted || !review && l.feedback == nil {
+		return msg
+	}
+	snap := l.sess.LearningSnapshot()
+	if err == nil && l.feedback != nil {
+		msg.feedback.recent = l.recent
+		msg.notice = msg.feedback.observeSnapshot(l, &res, snap)
+	}
+	if review {
+		msg.input = prepareReview(snap)
+	}
+	return msg
 }
 
 func (m *tuiModel) startCompact() tea.Cmd {
@@ -1049,9 +1037,9 @@ func (m *tuiModel) startCompact() tea.Cmd {
 		return tuiCompactDone{res: res, err: err}
 	}
 	if job := m.cfg.learner.automatic(m.cfg.rootCtx, nil); job != nil {
-		return tea.Batch(runCmd, tickElapsedCmd(), func() tea.Msg { return job() })
+		return tea.Batch(runCmd, func() tea.Msg { return job() })
 	}
-	return tea.Batch(runCmd, tickElapsedCmd())
+	return runCmd
 }
 
 func (m *tuiModel) startLearn(guidance string) tea.Cmd {
@@ -1083,7 +1071,7 @@ func (m *tuiModel) startLearn(guidance string) tea.Cmd {
 		r := job()
 		return tuiLearnDone{effectSummary: r.effectSummary, prop: r.prop, usage: r.usage, err: r.err, mode: r.mode, retryLimit: r.retryLimit}
 	}
-	return tea.Batch(runCmd, tickElapsedCmd())
+	return runCmd
 }
 
 // Leave an active turn, approval, picker or partially composed prompt alone.
@@ -1251,6 +1239,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 	case "/exit", "/quit":
 		return nil, true
 	case "/clear":
+		m.viewport.invalidate(0)
 		m.blocks = []chatBlock{{kind: blkInfo, text: "Viewport cleared (session history preserved)."}}
 		m.activeIdx = -1
 		m.activeKind = ""
@@ -1338,7 +1327,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 		m.blocks = append(m.blocks, chatBlock{
 			kind: blkInfo,
 			text: fmt.Sprintf("✓ Switched to %s (%s) — canonical history (%d msgs) preserved.",
-				nextP.Name(), nextP.Model(), len(m.cfg.sess.History())),
+				nextP.Name(), nextP.Model(), m.cfg.sess.HistoryLen()),
 		})
 	case "/skills":
 		if len(m.cfg.skills) == 0 {
@@ -1387,6 +1376,7 @@ func (m *tuiModel) handleSlashCommand(line string) (tea.Cmd, bool) {
 			m.cfg.learner.clear()
 			m.cfg.learner.restoreRecent()
 			msg += m.cfg.learner.notice()
+			m.viewport.invalidate(0)
 			m.blocks = nil
 			m.activeIdx, m.turnBlockStart, m.historyPos = -1, -1, -1
 			m.activeKind = ""
@@ -1441,38 +1431,30 @@ func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
 		m.activeIdx = -1
 		m.activeKind = ""
 		m.state = stateThinking
-		label := ev.Provider
+		m.opStartedAt = time.Now()
 		if ev.Message == agent.EvidenceReviewLabel {
-			label = ev.Message
+			m.state = stateReviewing
+			m.statusText = agent.EvidenceReviewLabel
+		} else {
+			if !m.continuing {
+				m.draft = ""
+			}
+			m.statusText = fmt.Sprintf("Step %d · %s (%s)", ev.Step, ev.Provider, ev.Model)
 		}
-		m.statusText = fmt.Sprintf("Step %d · %s (%s)", ev.Step, label, ev.Model)
-
+		m.continuing = false
 	case "step_done":
-		m.activeIdx = -1
-		m.activeKind = ""
+		m.activeIdx, m.activeKind = -1, ""
 
 	case "tool_calls":
-		m.activeIdx = -1
-		m.activeKind = ""
+		m.activeIdx, m.activeKind = -1, ""
+		m.draft = ""
 		m.state = stateTools
-		m.statusText = fmt.Sprintf("Step %d · Running %d tool(s) in parallel...", ev.Step, len(ev.Tools))
-		m.blocks = append(m.blocks, chatBlock{
-			kind:  blkTools,
-			step:  ev.Step,
-			tools: ev.Tools,
-			done:  false,
-		})
-
-	case "tool_done":
-		// 更新最近一个未完成的 tool block，原地切换为完成态（✓ / ✗ / ⊘ + 耗时）
-		for i := len(m.blocks) - 1; i >= 0; i-- {
-			if m.blocks[i].kind == blkTools && !m.blocks[i].done {
-				m.blocks[i].tools = ev.Tools
-				m.blocks[i].done = true
-				m.blocks[i].duration = ev.Duration
-				break
-			}
-		}
+		m.opStartedAt = time.Now()
+		block := chatBlock{kind: blkTools, step: ev.Step, tools: append([]agent.ToolEventItem(nil), ev.Tools...), finished: make(map[int]bool)}
+		m.blocks = append(m.blocks, block)
+		m.statusText = fmt.Sprintf("Tools %d/%d", block.countFinished(), len(block.tools))
+	case "tool_progress", "tool_done":
+		m.toolProgress(ev)
 
 	case "tool_approved":
 		m.blocks = append(m.blocks, chatBlock{
@@ -1481,6 +1463,7 @@ func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
 		})
 
 	case "guard_stop":
+		m.draft = ""
 		m.activeIdx = -1
 		m.activeKind = ""
 		m.blocks = append(m.blocks, chatBlock{
@@ -1499,6 +1482,7 @@ func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
 		})
 
 	case "continue":
+		m.continuing = true
 		m.statusText = fmt.Sprintf("Step %d · %s", ev.Step, ev.Message)
 		m.blocks = append(m.blocks, chatBlock{
 			kind: blkInfo,
@@ -1507,55 +1491,9 @@ func (m *tuiModel) handleTurnEvent(ev agent.TurnEvent) {
 	}
 }
 
-// renderMarkdown 在 turn 完成后把 Markdown 文本渲染为终端富文本。
-// 使用 WithStandardStyle(DarkStyle) 而非 WithAutoStyle，避免 OSC 11 终端颜色查询（默认 5s 超时会阻塞输入）。
-// 按宽度缓存 renderer：宽度不变时复用，避免每次重建；渲染失败降级为原文。
-func (m *tuiModel) renderMarkdown(text string) string {
-	width := max(40, m.viewport.Width-4)
-	if m.glamourRenderer == nil || m.glamourWidth != width {
-		r, err := glamour.NewTermRenderer(
-			glamour.WithStandardStyle("dark"),
-			glamour.WithWordWrap(width),
-		)
-		if err != nil {
-			return text
-		}
-		m.glamourRenderer = r
-		m.glamourWidth = width
-	}
-	out, err := m.glamourRenderer.Render(text)
-	if err != nil {
-		return text
-	}
-	return strings.TrimRight(out, "\n")
-}
-
-// glamourizeBlocks 把 fromIdx 起所有已完成未渲染的 blkAssistant block 原地替换为 glamour 渲染结果。
-// 渲染前先把原始 Markdown 存入 rawMd，供窗口缩放时重渲使用。
-func (m *tuiModel) glamourizeBlocks(fromIdx int) {
-	for i := fromIdx; i < len(m.blocks); i++ {
-		b := &m.blocks[i]
-		if b.kind == blkAssistant && b.done && !b.glamoured && strings.TrimSpace(b.text) != "" {
-			b.rawMd = b.text // 保存原始 Markdown，text 即将被覆盖
-			b.text = m.renderMarkdown(b.rawMd)
-			b.glamoured = true
-		}
-	}
-}
-
-// reglamourizeAll 在窗口宽度变化时从原始 rawMd 重新渲染所有已 glamour 的 block，避免对已含 ANSI 码的 text 二次渲染。
-func (m *tuiModel) reglamourizeAll() {
-	for i := range m.blocks {
-		b := &m.blocks[i]
-		if b.glamoured && strings.TrimSpace(b.rawMd) != "" {
-			b.text = m.renderMarkdown(b.rawMd)
-			// glamoured 保持 true，不清标记
-		}
-	}
-}
-
 func (m *tuiModel) appendStreamBlock(kind blockKind, chunk string) {
 	if m.activeIdx >= 0 && m.activeKind == kind && m.activeIdx < len(m.blocks) {
+		m.viewport.invalidate(m.activeIdx)
 		m.blocks[m.activeIdx].text += chunk
 		return
 	}
@@ -1580,21 +1518,6 @@ func (m *tuiModel) lastBlockHasAssistantText() bool {
 	return false
 }
 
-func (m *tuiModel) syncViewport(scrollToBottom bool) {
-	if !m.ready {
-		return
-	}
-	wrapWidth := max(24, m.viewport.Width-4)
-	var rendered []string
-	for _, b := range m.blocks {
-		rendered = append(rendered, m.renderBlock(b, wrapWidth))
-	}
-	m.viewport.SetContent(strings.Join(rendered, "\n\n"))
-	if scrollToBottom {
-		m.viewport.GotoBottom()
-	}
-}
-
 func (m tuiModel) renderHeader() string {
 	p := m.cfg.sess.Provider()
 	var stateBadge string
@@ -1603,6 +1526,8 @@ func (m tuiModel) renderHeader() string {
 		stateBadge = badgeIdle.Render("● IDLE")
 	case stateThinking:
 		stateBadge = badgeThink.Render(m.spinner.View() + " THINKING")
+	case stateDrafting, stateReviewing:
+		stateBadge = badgeBusy.Render(m.spinner.View() + " " + string(m.state))
 	case stateStreaming:
 		stateBadge = badgeIdle.Render(m.spinner.View() + " STREAMING")
 	case stateApproval:
@@ -1625,10 +1550,30 @@ func (m tuiModel) renderHeader() string {
 		renderModeBadge(m.cfg.sess.ApprovalMode()),
 		stateBadge,
 	)
-	right := styleDim.Render(fmt.Sprintf("%sskills:%d · mcp:%d · msgs:%d",
-		webSearchBadge(m.cfg.sess), len(m.cfg.skills), m.cfg.mcpCount, len(m.cfg.sess.History())))
-
+	info := fmt.Sprintf("%sskills:%d · mcp:%d · msgs:%d", webSearchBadge(m.cfg.sess), len(m.cfg.skills), m.cfg.mcpCount, m.cfg.sess.HistoryLen())
 	innerW := max(20, m.width-4)
+	room := innerW - lipgloss.Width(left) - 2
+	l := m.cfg.learner
+	if m.pendingLearn == nil {
+		var notice, short string
+		switch {
+		case l.ready != nil && l.ready.Blocked == "":
+			short = fmt.Sprintf("RSI %d pending", max(1, l.pending))
+			if m.state == stateIdle && l.cancel == nil {
+				notice = short + " · Ctrl+L to review"
+			} else {
+				notice = short + " · review when idle"
+			}
+		case l.cancel != nil:
+			notice, short = "RSI learning", "RSI"
+		case l.lastMerge != "":
+			notice, short = "RSI saved · /learn --status", "RSI saved"
+		}
+		if notice != "" {
+			info = firstFit(room, notice+" · "+info, notice, short, info)
+		}
+	}
+	right := styleDim.Render(info)
 	gap := max(2, innerW-lipgloss.Width(left)-lipgloss.Width(right))
 	line := left + strings.Repeat(" ", gap) + right
 	return tuiHeaderBox.Width(max(20, m.width-2)).Render(line)
@@ -1703,7 +1648,7 @@ func (m tuiModel) handleModelPickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.blocks = append(m.blocks, chatBlock{
 			kind: blkInfo,
 			text: fmt.Sprintf("✓ Switched to %s (%s) — canonical history (%d msgs) preserved.",
-				nextP.Name(), nextP.Model(), len(m.cfg.sess.History())),
+				nextP.Name(), nextP.Model(), m.cfg.sess.HistoryLen()),
 		})
 		m.syncViewport(true)
 		return m, nil
@@ -1813,7 +1758,9 @@ func (m tuiModel) renderStatusBar() string {
 	total, steps := m.cfg.sess.UsageSnapshot()
 	inner := max(0, m.width-2) // tuiStatusBar has one cell of padding on each side.
 	budget := inner
-	if m.state != stateIdle && inner >= 76 {
+	if m.state == stateReviewing || m.state == stateTools || m.state == stateDrafting {
+		budget -= 36
+	} else if m.state != stateIdle && inner >= 76 {
 		budget -= 14 // leave space for an elapsed time or an approval hint
 	}
 	bar := formatUsageBar(budget, total, steps)
@@ -1835,7 +1782,7 @@ func (m tuiModel) renderStatusBar() string {
 			"Y save · N cancel", "Y/N")
 	case m.state != stateIdle:
 		elapsed := fmt.Sprintf("%s %.1fs", m.spinner.View(), time.Since(m.opStartedAt).Seconds())
-		left = firstFit(room, elapsed+" · "+m.statusText+" · Esc cancel", elapsed+" · Esc cancel", elapsed, m.spinner.View())
+		left = firstFit(room, elapsed+" · "+m.statusText+" · Esc cancel", elapsed+" · "+m.statusText, elapsed+" · "+string(m.state), elapsed+" · Esc cancel", elapsed, m.spinner.View())
 	case m.cfg.learner != nil && m.cfg.learner.cancel == nil && m.cfg.learner.ready != nil && m.cfg.learner.ready.Blocked == "":
 		left = firstFit(room, "Ctrl+L review Skill draft · Enter send · Ctrl+C quit", "Ctrl+L review draft", "Ctrl+L")
 	default:
@@ -1882,9 +1829,9 @@ func (m tuiModel) renderBlock(b chatBlock, width int) string {
 		return styleThinkRail.Render("╭─ 💭 Thinking") + "\n" + body + "\n" + styleThinkRail.Render("╰─")
 
 	case blkTools:
-		statusTag := "running..."
-		if b.done {
-			statusTag = fmtDuration(b.duration)
+		statusTag := fmtDuration(b.duration)
+		if !b.done {
+			statusTag = fmt.Sprintf("%d/%d complete", b.countFinished(), len(b.tools))
 		}
 		var rows []string
 		rows = append(rows, styleInfo.Render(fmt.Sprintf("⚙ Tool Calls (step %d · %d parallel · %s)", b.step, len(b.tools), statusTag)))
@@ -1894,7 +1841,7 @@ func (m tuiModel) renderBlock(b chatBlock, width int) string {
 				branch = "╰─"
 			}
 			args := compactArgs(item.Args, max(24, width-36))
-			if !b.done {
+			if !b.done && !b.finished[i] {
 				icon := styleToolName.Render("▶")
 				switch {
 				case item.Blocked:
@@ -1924,11 +1871,13 @@ func (m tuiModel) renderBlock(b chatBlock, width int) string {
 		}
 		return strings.Join(rows, "\n")
 
+	case blkDraft:
+		return styleWarn.Render("Draft · unverified") + "\n" + wrap.Render(b.text)
 	case blkAssistant:
 		head := styleAsstHead.Render("◆ Assistant")
-		if b.glamoured {
+		if b.rich != "" {
 			// glamour 已完成排版与换行，二次 wrap 会破坏 ANSI 富文本布局
-			return head + "\n" + b.text
+			return head + "\n" + b.rich
 		}
 		body := wrap.Render(b.text)
 		return head + "\n" + body
@@ -1994,12 +1943,6 @@ func formatTurnFooterText(p provider.Provider, res agent.TurnResult) string {
 	return "─ " + strings.Join(parts, " │ ")
 }
 
-func tickElapsedCmd() tea.Cmd {
-	return tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg {
-		return tuiTickElapsed(t)
-	})
-}
-
 func (m tuiModel) harnessLine() string {
 	src := m.cfg.harnessSource
 	if src == "" {
@@ -2012,6 +1955,7 @@ func (m tuiModel) harnessLine() string {
 }
 
 func runBubbleTeaTUI(cfg tuiConfig, bridge *tuiBridge) error {
+	cfg.bridge = bridge
 	model := newTUIModel(cfg)
 	out := newIMETTYWriter(os.Stdout, model.imeCursor)
 	prog := tea.NewProgram(
@@ -2020,7 +1964,7 @@ func runBubbleTeaTUI(cfg tuiConfig, bridge *tuiBridge) error {
 		tea.WithAltScreen(),
 		tea.WithMouseCellMotion(),
 	)
-	bridge.attach(prog)
+	bridge.send = prog.Send
 	_, err := prog.Run()
 	return err
 }

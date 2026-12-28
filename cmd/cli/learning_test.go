@@ -77,11 +77,11 @@ func TestM3gBackgroundProposalAndReview(t *testing.T) {
 	m := newTUIModel(tuiConfig{rootCtx: t.Context(), sess: c.sess, learner: c, rootDir: root, learnSkillsDir: filepath.Join(root, "personal"), learnedCasesDir: filepath.Join(root, "cases"), skillCatalog: c.catalog, basePrompt: "steady prefix"})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 110, Height: 30})
 	history := c.sess.History()
-	updated, cmd := updated.Update(tuiTurnDone{res: turn})
+	updated, cmd := updated.Update(c.finishTurn(turn, nil))
 	if cmd == nil || updated.(tuiModel).state != stateIdle || c.automatic(t.Context(), &turn) != nil {
 		t.Fatal("blocking or duplicate auto learning")
 	}
-	updated, _ = updated.Update(cmd())
+	updated, _ = updated.Update(runLearningBatch(t, cmd))
 	if c.ready == nil || updated.(tuiModel).pendingLearn != c.ready || !updated.(tuiModel).autoConfirm || len(p.requests) != 3 {
 		t.Fatal("expected immediate approval preview")
 	}
@@ -218,7 +218,7 @@ func TestM3hLocalHistoryDisableRollback(t *testing.T) {
 		if cmd == nil {
 			t.Fatalf("expected a preview for %s", args)
 		}
-		updated, _ = m.Update(cmd().(tea.BatchMsg)[0]())
+		updated, _ = m.Update(cmd())
 		m = updated.(tuiModel)
 		if m.state != stateLearnConfirm {
 			t.Fatal("no confirmation", args)
@@ -292,7 +292,7 @@ func TestAutomaticPreviewDefersAndReopens(t *testing.T) {
 			case stateCompacting:
 				update(tuiCompactDone{})
 			default:
-				update(tuiTurnDone{res: turn})
+				update(c.finishTurn(turn, nil))
 			}
 			if m.pendingLearn == nil || !m.autoConfirm || m.state != stateLearnConfirm {
 				t.Fatal("missing deferred preview")
@@ -346,4 +346,34 @@ func TestResumeAutomaticPreviewAndLineApproval(t *testing.T) {
 	if len(c.catalog.List()) != 1 {
 		t.Fatal("not applied")
 	}
+}
+
+// A turn can schedule Markdown and learning concurrently. Exercise both jobs
+// without treating Bubble Tea's batch envelope as the learning result.
+func runLearningBatch(t *testing.T, cmd tea.Cmd) autoResult {
+	t.Helper()
+	msg := cmd()
+	if result, ok := msg.(autoResult); ok {
+		return result
+	}
+	batch, ok := msg.(tea.BatchMsg)
+	if !ok {
+		t.Fatalf("unexpected turn command %T", msg)
+	}
+	var result autoResult
+	count := 0
+	for _, job := range batch {
+		switch v := job().(type) {
+		case autoResult:
+			result = v
+			count++
+		case tuiMarkdown:
+		default:
+			t.Fatalf("unexpected job result %T", v)
+		}
+	}
+	if count != 1 {
+		t.Fatalf("expected one background review, got %d", count)
+	}
+	return result
 }

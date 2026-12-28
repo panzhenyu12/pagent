@@ -61,6 +61,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 #### 自动保存与继续会话
 
+全屏 TUI 按帧合并增量，保留滚动位置。触发证据复核时，`DRAFT` 为未核验预览，`REVIEW` 显示复核进度和耗时，完成后原位显示最终答案。并行工具卡按调用顺序排列，逐项显示进度。行式输出只发布复核后的答案。
+
 交互式终端（TUI 和 `-tui=false`）每次启动新会话，默认按 `-root` 的真实路径分组，保存到 `~/.config/pagent/sessions/<工作区哈希>/`。从其他目录启动时指定相同的 `-root` 即可看到原列表。只打开列表就退出或切换，空会话会自动清理。
 
 - `/sessions` 按最近修改时间列出同工作区的其他会话，仅显示编号、时间、ID 和大小。输入 `/sessions 1` 选择刚才列表中的第一条，也可用 `/sessions <完整 ID>`。其他终端正在使用的自动会话会拒绝切换。
@@ -103,7 +105,7 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 排障完成后输入 `/learn`，也可以用 `/learn 重点记下如何排除重复投递` 指明方向。默认复用当前会话前缀，`/learn --independent` 保留独立整理模式。两种方式都沿用会话的模型和思考配置。
 
-交互终端默认会在多步调查、工具报错后恢复或压缩前有证据时自动发起复盘，会产生额外模型费用。提案就绪后会直接展示预览，确认后才写入个人 Skill。TUI 中按 `Y` 确认、`N` 或 `Esc` 暂缓、`Ctrl+L` 重新打开，也可用 `/learn --review` 查看。暂缓确认后，后续符合条件的回合仍会自动复盘。同一会话内对同一 Skill 的兼容修订会在本地合并、去重，冲突项单独保留。不同 Skill 分别确认。学习输出默认上限为 32,768 Token，截断后立即重试一次。用 `/learn --status` 查状态，`/learn --retry` 从原上下文恢复失败任务，`/learn --dismiss` 取消或丢弃。用 `pagent -auto-learn=false` 只保留手动学习。详见 [M3g 会话学习](docs/M3g.md)。
+交互终端默认会在多步调查、工具报错后恢复或压缩前有证据时自动发起复盘，会产生额外模型费用。自动复盘默认完成所有复核阶段，没有总请求次数上限。通过逐条核验、无冲突且无同名待审稿的工作区私有 Skill 修订会自动保存，显示版本和回滚命令。将 `learning.auto_merge` 设为 `false` 可恢复逐份确认。新建、手动学习、共享和项目来源仍需确认。TUI 中按 `Y` 确认、`N` 或 `Esc` 暂缓、`Ctrl+L` 重新打开，也可用 `/learn --review` 查看。暂缓确认后，后续符合条件的回合仍会自动复盘。同一会话内对同一 Skill 的兼容修订会在本地合并、去重，冲突项单独保留。不同 Skill 分别确认。学习输出默认上限为 32,768 Token，截断后立即重试一次。用 `/learn --status` 查状态，`/learn --retry` 从原上下文恢复失败任务，`/learn --dismiss` 取消或丢弃。用 `pagent -auto-learn=false` 只保留手动学习。详见 [M3g 会话学习](docs/M3g.md)。
 
 [M4i 经验检索与整理](docs/M4i.md) 支持模型用 `search_skills` 在当前目录找经验，按需阅读 `pagent-skill-guide`。`/learn` 可以对照多份手册。用 `/learn --manage 整理重叠的排障方法` 预览跨手册合并或可回滚的归档。`/learn --stats 名称` 分开显示采纳回合、引用动作和模型对效果的判断。
 

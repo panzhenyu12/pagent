@@ -134,7 +134,17 @@ func (f *ReviewFile) Load() (*Review, error) {
 		}
 		d.More = append(d.More, item.Review)
 	}
-	return &d.Review, nil
+	root := filepath.Dir(filepath.Dir(f.path))
+	var remaining []Review
+	for _, r := range d.Items() {
+		if !r.alreadyMerged(root) {
+			remaining = append(remaining, r)
+		}
+	}
+	if len(remaining) == 1+len(d.More) {
+		return &d.Review, nil
+	}
+	return Queue(remaining), nil
 }
 func (d *reviewDisk) restore() error {
 	invalid := errors.New("invalid learning checkpoint; check local review storage")
@@ -216,4 +226,39 @@ func encodeReview(r *Review) (reviewDisk, error) {
 		d.OriginalLines, d.NewLines, d.Added, d.Removed, d.Diff = p.ExistingLines, p.NewLines, p.LinesAdded, p.LinesRemoved, p.DiffPreview
 	}
 	return d, nil
+}
+
+// Identify an automatic commit across the two atomic writes (version journal
+// then checkpoint cleanup). Never label a later manual confirmation as automatic.
+func (r Review) autoSource() string {
+	p := r.Candidate
+	id := sha256.Sum256([]byte(r.Digest + "\x00" + p.Body() + "\x00" + string(p.sourceHistory[:])))
+	return fmt.Sprintf("auto-merge/%x", id[:12])
+}
+
+func (r Review) ApplyAutomatic(root, cases string) (*ApplyResult, error) {
+	if r.State != "pending" || !r.Automatic || r.Digest == "" || !r.Candidate.PrivateMerge(root) {
+		return nil, errors.New("expected a verified private merge")
+	}
+	proposal := *r.Candidate
+	proposal.source = r.autoSource()
+	return Apply(root, cases, &proposal)
+}
+
+func (r Review) alreadyMerged(root string) bool {
+	if !r.Automatic || r.State != "pending" || !r.Candidate.PrivateMerge(root) {
+		return false
+	}
+	name := r.Candidate.SkillName
+	journal, err := readJournal(filepath.Join(root, name, historyFile), name)
+	if err != nil {
+		return false
+	}
+	source := r.autoSource()
+	for _, v := range journal.Versions {
+		if v.Source == source {
+			return true
+		}
+	}
+	return false
 }

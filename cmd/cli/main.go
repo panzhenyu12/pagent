@@ -290,10 +290,12 @@ func main() {
 		}
 		ui.OnEvent(ev)
 	}
+	var onDraft func(string)
 	onDelta := ui.OnDelta
 	if useBubbleTea {
 		onEvent = bridge.onEvent
 		onDelta = bridge.onDelta
+		onDraft = bridge.onDraft
 	}
 
 	parsedMode, err := agent.ParseApprovalMode(*approvalMode)
@@ -387,6 +389,7 @@ func main() {
 		MaxOutputTokens:    *maxTokens,
 		MaxContinuations:   continuationsFlag(*maxContinue),
 		OnDelta:            onDelta,
+		OnDraft:            onDraft,
 	})
 	if err != nil {
 		ui.PrintError(fmt.Errorf("init session failed: %w", err))
@@ -408,7 +411,9 @@ func main() {
 	if !isInteractiveTTY {
 		lc.Auto = nil
 	}
-	learner = &learningController{feedback: feedback, cfg: lc, sess: sess, catalog: skillCatalog}
+	learner = &learningController{feedback: feedback, cfg: lc, sess: sess, catalog: skillCatalog,
+		casesRoot: learnedCasesDir, skillsFlag: *skillsDirs, basePrompt: h.SystemPrompt}
+	bridge.autoLearn = learner.autoEnabled()
 	if store != nil {
 		learner.reviewRoot, learner.workspace, learner.curationRoot = learnSkillsDir, *rootDir, learnRoot
 		learner.restoreRecent()

@@ -618,3 +618,41 @@ func TestMergeResultsInOrder_MissingResultFallback(t *testing.T) {
 		t.Fatalf("payload.Error = %q, want missing_result", p.Error)
 	}
 }
+
+func TestToolProgressBeforeBatchCompletion(t *testing.T) {
+	reg := tool.NewRegistry()
+	release := make(chan struct{})
+	mustRegisterTool(t, reg, "slow", func(ctx context.Context, _ json.RawMessage) (string, error) {
+		select {
+		case <-release:
+			return "first", nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	})
+	mustRegisterTool(t, reg, "fast", func(context.Context, json.RawMessage) (string, error) { return "second", nil })
+	calls := []provider.ToolCall{{ID: "a", Name: "slow"}, {ID: "b", Name: "fast"}}
+	var order []string
+	s, err := NewSession(SessionConfig{Provider: newMockProvider("mock", "test", provider.TurnResponse{StopReason: provider.StopToolUse, ToolCalls: calls}, completeText("done")), Registry: reg, ToolTimeout: 2 * time.Second, OnEvent: func(ev TurnEvent) {
+		if ev.Kind == "tool_progress" {
+			item := ev.Tools[0]
+			order = append(order, item.CallID)
+			if item.CallID == "b" {
+				close(release)
+			}
+		}
+		if ev.Kind == "tool_done" {
+			if len(ev.Tools) != 2 || ev.Tools[0].Output != "first" || ev.Tools[1].Output != "second" {
+				t.Errorf("unordered results: %+v", ev.Tools)
+			}
+			order = append(order, "done")
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err = s.RunTurn(t.Context(), "read both"); err != nil || strings.Join(order, ",") != "b,a,done" {
+		t.Fatal(order, err)
+	}
+}

@@ -71,18 +71,21 @@ func priorUse(prompt string, previous map[string]skill.Use) (skill.Use, bool) {
 	return only, count == 1
 }
 
-// observe runs on the UI thread only, before automatic review is scheduled.
+// The plain CLI observes synchronously. The TUI passes the same frozen snapshot to observation and learning.
 func (l *learningController) observe(turn *agent.TurnResult) string {
 	if l == nil || l.feedback == nil {
 		return ""
 	}
-	prior := l.recent
-	l.recent = map[string]skill.Use{}
-	l.feedbackReason, l.focus = "", ""
 	if turn == nil {
+		l.turnFeedback = turnFeedback{}
 		return ""
 	}
-	snap := l.sess.LearningSnapshot()
+	return l.turnFeedback.observeSnapshot(l, turn, l.sess.LearningSnapshot())
+}
+
+func (f *turnFeedback) observeSnapshot(l *learningController, turn *agent.TurnResult, snap agent.LearningSnapshot) string {
+	prior := f.recent
+	*f = turnFeedback{recent: map[string]skill.Use{}}
 	if snap.LastTurn >= len(snap.Request.Messages) {
 		return ""
 	}
@@ -91,10 +94,10 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 	repeat := repeatedGuidance.MatchString(prompt)
 	if repeat || correctionCue.MatchString(prompt) {
 		if u, ok := priorUse(prompt, prior); ok {
-			l.focus = fmt.Sprintf("Consider whether the user corrected %s or introduced a new requirement. Preserve unrelated steps. Correct only if new evidence disproves an existing step, otherwise skip.", u.Name)
-			l.feedbackReason = "possible user correction"
+			f.focus = fmt.Sprintf("Consider whether the user corrected %s or introduced a new requirement. Preserve unrelated steps. Correct only if new evidence disproves an existing step, otherwise skip.", u.Name)
+			f.feedbackReason = "possible user correction"
 			if repeat {
-				l.feedbackReason = "possible repeated guidance"
+				f.feedbackReason = "possible repeated guidance"
 				uses = append(uses, skill.Use{Name: u.Name, Version: u.Version, Reminder: true})
 			}
 		}
@@ -104,7 +107,7 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 		if u.Version == "" {
 			continue
 		}
-		l.recent[u.Name] = u
+		f.recent[u.Name] = u
 		if !u.Read {
 			continue
 		}
@@ -123,10 +126,10 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 		}
 		// Task-first review attributes prior Skill use in the effects section.
 		// Reading a Skill alone should not nominate it as the destination.
-		if (l.focus == "" && (l.cfg.TaskReview == nil || !*l.cfg.TaskReview)) || u.Check == "failed" && l.feedbackReason == "" {
-			l.focus = fmt.Sprintf("Review the use of %s (%s). A citation or a zero exit status alone does not establish usefulness.", u.Name, state)
+		if (f.focus == "" && (l.cfg.TaskReview == nil || !*l.cfg.TaskReview)) || u.Check == "failed" && f.feedbackReason == "" {
+			f.focus = fmt.Sprintf("Review the use of %s (%s). A citation or a zero exit status alone does not establish usefulness.", u.Name, state)
 			if u.Check == "failed" {
-				l.feedbackReason = "cited command failed"
+				f.feedbackReason = "cited command failed"
 			}
 		}
 		lines = append(lines, u.Name+" · "+state)
@@ -152,10 +155,10 @@ func (l *learningController) observe(turn *agent.TurnResult) string {
 	var paths []learn.MethodPath
 	if len(lines) > 0 && !turn.StoppedByGuard && !turn.Truncated {
 		paths = learn.TracePaths(recent, snap.Request.Tools...)
-		if len(paths) > 0 && l.feedbackReason == "" && l.mode() == learn.Context {
+		if len(paths) > 0 && f.feedbackReason == "" && l.mode() == learn.Context {
 			if name := l.feedback.Methods().Recheck(paths); name != "" {
-				l.feedbackReason = "method recheck"
-				l.focus = "Prior counterexample in " + name + ". Assess relevance to this task independently."
+				f.feedbackReason = "method recheck"
+				f.focus = "Prior counterexample in " + name + ". Assess relevance to this task independently."
 			}
 		}
 	}

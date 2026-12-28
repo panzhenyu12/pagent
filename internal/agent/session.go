@@ -28,7 +28,7 @@ type ToolEventItem struct {
 // TurnEvent 用于向 CLI / 调用方实时汇报 RunTurn 内部的步骤进展，保持内核与终端输出解耦。
 type TurnEvent struct {
 	Checkpoint *LearningSnapshot `json:"-"` // in-memory only, before folding an unfinished task
-	Kind       string            // "step_start", "step_done", "tool_calls", "tool_approved", "tool_blocked", "tool_denied", "tool_done", "guard_stop", "compacted", "final"
+	Kind       string            // "step_start", "step_done", "tool_calls", "tool_approved", "tool_blocked", "tool_denied", "tool_progress", "tool_done", "guard_stop", "compacted", "final"
 	Step       int
 	Provider   string
 	Model      string
@@ -78,6 +78,7 @@ type SessionConfig struct {
 	// 由 CLI 从 internal/harness 解析结果注入；为空时事件中省略该字段。
 	HarnessFingerprint string
 	OnEvent            func(TurnEvent)
+	OnDraft            func(string)               // optional transient preview only, never a committed answer
 	OnDelta            func(provider.StreamDelta) // 可选：实时接收模型思考与正文流式增量
 }
 
@@ -113,6 +114,7 @@ type Session struct {
 	toolTimeout      time.Duration
 	compactionCfg    CompactionConfig
 	onEvent          func(TurnEvent)
+	onDraft          func(string)
 	onDelta          func(provider.StreamDelta)
 	history          []provider.Message
 	totalUsage       provider.NormalizedUsage
@@ -157,6 +159,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		compactionCfg: cfg.Compaction.withDefaults(),
 		onEvent:       cfg.OnEvent,
 		onDelta:       cfg.OnDelta,
+		onDraft:       cfg.OnDraft,
 	}
 	s.outputGuard = cfg.OutputGuard
 	s.maxOutputTokens = cfg.MaxOutputTokens
@@ -263,6 +266,13 @@ func (s *Session) History() []provider.Message {
 	cp := make([]provider.Message, len(s.history))
 	copy(cp, s.history)
 	return cp
+}
+
+// HistoryLen lets status displays count messages without copying every message.
+func (s *Session) HistoryLen() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.history)
 }
 
 // TotalUsage 返回本会话累计消耗的归一化 Token 账单。

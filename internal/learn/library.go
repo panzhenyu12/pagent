@@ -179,3 +179,11 @@ func publishLibrarySkill(src *store, name, action, to, caseFile string) error {
 	}
 	return nil
 }
+
+// PrivateMerge excludes new Skills, project sources, global/shared libraries,
+// restores and whole-book maintenance. Apply rechecks the frozen revision.
+func (p *Proposal) PrivateMerge(root string) bool {
+	return p != nil && p.Action == "merge" && p.prepared && p.Blocked == "" && p.restore == nil &&
+		SharedDir(root) != "" && p.sourcePath == filepath.Join(root, p.SkillName, "SKILL.md") &&
+		len(p.notes) > 0 && len(p.notes) == len(p.Changes) && p.memory.Organized == "" && len(p.memory.Retire) == 0
+}

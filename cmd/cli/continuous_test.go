@@ -124,13 +124,13 @@ func TestOverlappingAutomaticTurnsUseFrozenSnapshots(t *testing.T) {
 	m := newTUIModel(tuiConfig{rootCtx: t.Context(), sess: c.sess, learner: c, rootDir: c.workspace, learnSkillsDir: c.reviewRoot})
 	update := func(msg tea.Msg) tea.Cmd { next, cmd := m.Update(msg); m = next.(tuiModel); return cmd }
 	update(tea.WindowSizeMsg{Width: 110, Height: 35})
-	job := update(tuiTurnDone{res: first})
+	job := update(c.finishTurn(first, nil))
 	c.sess.SetThinkingLevel(provider.ThinkingHigh)
 	t2, err := c.sess.RunTurn(t.Context(), "second task")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if update(tuiTurnDone{res: t2}) != nil || len(c.waiting) != 1 {
+	if update(c.finishTurn(t2, nil)) != nil || len(c.waiting) != 1 {
 		t.Fatal("second job not queued")
 	}
 	q, err := c.storedReview()
@@ -142,7 +142,7 @@ func TestOverlappingAutomaticTurnsUseFrozenSnapshots(t *testing.T) {
 	if _, err = c.sess.RunTurn(t.Context(), "later unrelated task"); err != nil {
 		t.Fatal(err)
 	}
-	next := update(job())
+	next := update(runLearningBatch(t, job))
 	if next == nil || m.pendingLearn != nil {
 		t.Fatal("premature confirmation")
 	}
