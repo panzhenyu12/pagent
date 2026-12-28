@@ -496,7 +496,7 @@ func (f *Feedback) Recall(query string) []skill.Suggestion {
 		// scoped to this revision and already relevant suggestions.
 		if c.Helpful+c.Outdated+c.Misleading+c.Irrelevant == 0 {
 			if c.Trace.Stale+c.Trace.Misleading > 0 {
-				advice = "(possible outdated or misleading step in previous trace; verify before use)"
+				advice = "(prior concern; verify only if material and unresolved)"
 				if c.Trace.Stale+c.Trace.Misleading >= 2 {
 					score *= 0.85
 				}
@@ -570,7 +570,7 @@ func (e Effect) String() string {
 // RecordEffects is independent of votes and curation. A retry or a manual
 // review of the same observation cannot reinforce a previous inference.
 func (f *Feedback) RecordEffects(turn string, effects []Effect, reviewed ...MethodPath) (string, error) {
-	if len(effects) == 0 || turn == "" {
+	if len(effects) == 0 && len(reviewed) == 0 || turn == "" {
 		return "", nil
 	}
 	today := time.Now().UTC().Format(time.DateOnly)
@@ -579,8 +579,17 @@ func (f *Feedback) RecordEffects(turn string, effects []Effect, reviewed ...Meth
 	err := f.update(func(all counters) {
 		// Consume only pre-existing counterexamples observed in a completed review.
 		// A fresh negative assessment below can open a new recheck.
+		var tested []string
 		for _, p := range reviewed {
-			if slices.Contains(all[p.Name+"@"+p.Version].Assessed, id) {
+			k := p.Name + "@" + p.Version
+			if slices.Contains(all[k].Assessed, id) {
+				continue
+			}
+			if p.outcome != "" {
+				if all.recordTest(p) {
+					tested = append(tested, k)
+					lines = append(lines, fmt.Sprintf("later observation %s %s step %d", p.outcome, k, p.Step))
+				}
 				continue
 			}
 			for k, c := range all {
@@ -646,6 +655,15 @@ func (f *Feedback) RecordEffects(turn string, effects []Effect, reviewed ...Meth
 			c.Days[today] = d
 			all[k] = c
 			lines = append(lines, e.String())
+		}
+		// A later result can test a previous decision without this turn
+		// containing an attributable action of its own.
+		for _, k := range tested {
+			c := all[k]
+			if !slices.Contains(c.Assessed, id) {
+				c.Assessed = append(c.Assessed, id)
+				all[k] = c
+			}
 		}
 	})
 	return strings.Join(lines, " · "), err

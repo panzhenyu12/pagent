@@ -2,6 +2,7 @@ package learn
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -90,10 +91,15 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		guidance = opts.Focus + "\n" + guidance
 	}
 	var candidates []assessment
-	var answer, index string
+	var tests []methodTest
+	var answer, index, outcomePrompt string
 	if opts.management == nil && !opts.Organize && !opts.StepLimited && opts.OnEffects != nil && mode == Context && opts.Recheck == nil {
 		candidates, answer = traceCandidates(history, opts.Synthetic, existing, base.Tools...)
 		index = effectPrompt(candidates)
+		tests, outcomePrompt = opts.outcomeTests(history, candidates, existing, base.Tools)
+		if !opts.routing {
+			index += outcomePrompt
+		}
 	}
 	// One truncation retry per review. Only this stage may use the larger limit.
 	retried := false
@@ -224,6 +230,16 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		}
 	}
 	var effects []Effect
+	var outcomes json.RawMessage
+	report := func() {
+		if ctx.Err() != nil || opts.OnEffects == nil {
+			return
+		}
+		observed := opts.outcomes(history, tests, outcomes)
+		if len(effects) > 0 || len(observed) > 0 {
+			opts.OnEffects(effects, append(methodPaths(candidates, true), observed...))
+		}
+	}
 	var covered string
 	// Each destination gets its own source, repair and validation. Unrelated
 	// drafts never share a target or an evidence decision.
@@ -266,12 +282,13 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		}
 		if !opts.routing && index != "" {
 			effects = validateEffects(candidates, answer, prop.Effects)
+			outcomes = prop.Outcomes
 		}
 		if !opts.routing && advice != "" && len(prop.Suggestions) > 0 {
 			opts.OnSuggestions(checkSuggestions(prop.Suggestions, sources, existing))
 		}
 		prop.Suggestions = nil
-		prop.Effects = nil
+		prop.Effects, prop.Outcomes = nil, nil
 		prop.source = "manual/" + string(mode)
 		if opts.Automatic {
 			prop.source = "auto/" + string(mode)
@@ -402,9 +419,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		if err != nil {
 			return nil, usage, err
 		}
-		if len(effects) > 0 && ctx.Err() == nil {
-			opts.OnEffects(effects, methodPaths(candidates, true))
-		}
+		report()
 		return []*Proposal{prop}, usage, nil
 	}
 	var batch proposalBatch
@@ -439,7 +454,9 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 	proposals, batchErr := checkBatch(ctx, batch, nil, finish)
 	if batchErr == nil {
 		covered = verifiedOutline(proposals)
-		extra, err := missingLessons(ask, input, covered)
+		// Judge later evidence in the existing independent audit, without
+		// showing the proposal author's attribution or reasoning.
+		extra, err := missingLessons(ask, input, covered, outcomePrompt, &outcomes)
 		if err != nil {
 			batchErr = failedAt("coverage review", fmt.Errorf("learn coverage review: %w", err))
 		} else if extra != "" {
@@ -464,8 +481,6 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		}
 		proposals = []*Proposal{{Action: "skip", SkipReason: reason}}
 	}
-	if len(effects) > 0 && ctx.Err() == nil {
-		opts.OnEffects(effects, methodPaths(candidates, true))
-	}
+	report()
 	return proposals, usage, batchErr
 }

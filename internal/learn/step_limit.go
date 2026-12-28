@@ -29,6 +29,7 @@ Use concise single-line rules. Do not report success, resolution, completion, co
 
 type stepObservation struct {
 	tool, text, args string
+	hash             string
 	index            int
 	failed           bool
 }
@@ -62,6 +63,13 @@ func stepObservations(history []provider.Message, start int) []stepObservation {
 				c = provider.ToolCall{ID: c.ID}
 			}
 			calls[c.ID] = c
+		}
+		seen := map[string]bool{}
+		for _, r := range history[i].ToolResults {
+			if seen[r.CallID] {
+				delete(calls, r.CallID)
+			}
+			seen[r.CallID] = true
 		}
 		for _, r := range history[i].ToolResults {
 			call, ok := calls[r.CallID]
@@ -97,6 +105,7 @@ func stepObservations(history []provider.Message, start int) []stepObservation {
 				artifacts[id] = o
 			}
 			if utf8.RuneCountInString(strings.TrimSpace(o.text)) >= 6 {
+				o.hash = observationHash(o.tool, string(call.Arguments), o.text)
 				out = append(out, o)
 			}
 		}

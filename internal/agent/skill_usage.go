@@ -297,6 +297,7 @@ type SkillTrail struct {
 }
 
 type SkillAction struct {
+	ResultIndex             int // position in the original transcript, shared by parallel siblings
 	Step                    int
 	Tool, Arguments, Result string
 	Failed                  bool
@@ -449,7 +450,7 @@ func scanSkillActivity(msgs []provider.Message, shown []skill.Suggestion, native
 				}
 				cited = byName[strings.TrimSpace(name)].citation(quote)
 				if trail != nil {
-					action := SkillAction{Step: stepNo, Tool: c.Name, Arguments: string(withoutCitation(c.Name, c.Arguments)), Result: body, Failed: status == tool.Failed, visible: make(map[string]reading)}
+					action := SkillAction{Step: stepNo, ResultIndex: i, Tool: c.Name, Arguments: string(withoutCitation(c.Name, c.Arguments)), Result: body, Failed: status == tool.Failed, visible: make(map[string]reading)}
 					// Snapshot the slice headers. Visible text is append-only.
 					for name, r := range byName {
 						if r.use.Read && r.use.Version != "" {

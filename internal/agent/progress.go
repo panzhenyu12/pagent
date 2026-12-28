@@ -7,7 +7,7 @@ import (
 
 // Ask on the next ordinary step, with tools still available. The model can
 // decide to persist. Execution failures alone do not refute a hypothesis.
-const progressPrompt = " Is the active goal already met? If so, finish. Otherwise persist if the next step adds information. Separate observations from guesses. Revisit settled checks only if new evidence or changed conditions warrant it."
+const progressPrompt = " Reconcile the latest results with earlier evidence and the active goal. If met, finish without adding requirements. Otherwise pursue what could change the decision. One failed attempt need not refute a method."
 
 // One checkpoint and one friction signal per turn, even across folds.
 type progressReview struct {

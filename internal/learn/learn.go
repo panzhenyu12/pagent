@@ -73,6 +73,7 @@ type Proposal struct {
 	Changes     []Change        `json:"changes,omitempty"`
 	Pages       []int           `json:"pages,omitempty"`
 	Suggestions json.RawMessage `json:"suggestions,omitempty"`
+	Outcomes    json.RawMessage `json:"outcomes,omitempty"`
 	Effects     json.RawMessage `json:"effects,omitempty"` // untrusted, removed at decode before any checkpoint
 	Blocked     string          `json:"-"`
 	Checks      []Check         `json:"-"`

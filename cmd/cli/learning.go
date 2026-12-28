@@ -261,7 +261,7 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 					summary = fmt.Sprintf("Skill suggestions · %d · %s %s · %s → %s · /learn --suggestions", len(all), first.Action, first.Target, truncateRunes(first.Before, 120), truncateRunes(first.After, 120))
 				}
 			}
-			if runErr == nil && len(effects) > 0 {
+			if runErr == nil && (len(effects) > 0 || len(reviewed) > 0) {
 				digest := record.Turn.Digest
 				if digest == "" {
 					digest = record.Digest

@@ -2,18 +2,20 @@ package learn
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/panzhenyu12/pagent/internal/provider"
 	"github.com/panzhenyu12/pagent/internal/skill"
 )
 
-// MethodPath is observable overlap, not a vote or an inference of causality.
-// Only the strongest occurrence of a line is retained per turn.
+// TracePaths retains the strongest overlap per method. A completed review
+// can separately attach a later observation. Neither is a user vote.
 type MethodPath struct {
 	Name, Version, Hash string
 	Step                int
 	InAnswer            bool
+	outcome, resultHash string
 }
 
 func TracePaths(turn []provider.Message, tools ...provider.ToolSpec) []MethodPath {
@@ -32,7 +34,7 @@ func methodPaths(cs []assessment, indexedOnly bool) []MethodPath {
 			continue
 		}
 		hash := skill.Revision([]byte(c.method))
-		p := MethodPath{Name: c.skill.Name, Version: c.skill.Version, Hash: hash, Step: c.action.Step, InAnswer: !c.action.Failed && len(c.findings) > 0}
+		p := MethodPath{Name: c.skill.Name, Version: c.skill.Version, Hash: hash, Step: c.action.Step, resultHash: observationHash(c.action.Tool, c.action.Arguments, c.action.Result), InAnswer: !c.action.Failed && len(c.findings) > 0}
 		id := key(c.skill) + "/" + hash
 		if i, ok := byMethod[id]; ok {
 			if p.InAnswer && !paths[i].InAnswer {
@@ -48,7 +50,10 @@ func methodPaths(cs []assessment, indexedOnly bool) []MethodPath {
 
 type MethodCounts struct {
 	Helpful, Stale, Misleading int
-	Reviewed                   int `json:"reviewed,omitempty"`
+	Reviewed                   int      `json:"reviewed,omitempty"`
+	Supports                   int      `json:"supports,omitempty"`
+	Challenges                 int      `json:"challenges,omitempty"`
+	Recent                     []string `json:"recent,omitempty"`
 }
 
 // Attribute only to unchanged text in this workspace and Skill. A different
@@ -71,6 +76,9 @@ func (all counters) methods() MethodHistory {
 			x.Stale += v.Stale
 			x.Misleading += v.Misleading
 			x.Reviewed += v.Reviewed
+			x.Supports += v.Supports
+			x.Challenges += v.Challenges
+			x.Recent = append(x.Recent, v.Recent...)
 			out[id] = x
 		}
 	}
@@ -78,10 +86,14 @@ func (all counters) methods() MethodHistory {
 }
 
 func (m MethodCounts) summary() string {
-	if m.Helpful+m.Stale+m.Misleading == 0 {
-		return ""
+	var parts []string
+	if m.Helpful+m.Stale+m.Misleading > 0 {
+		parts = append(parts, fmt.Sprintf("helpful %d · stale %d · misleading %d", m.Helpful, m.Stale, m.Misleading))
 	}
-	return fmt.Sprintf("helpful %d · stale %d · misleading %d", m.Helpful, m.Stale, m.Misleading)
+	if m.Supports+m.Challenges > 0 {
+		parts = append(parts, fmt.Sprintf("later observations: support %d · challenge %d", m.Supports, m.Challenges))
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (h MethodHistory) summary(name, line string) string {
@@ -93,7 +105,7 @@ func (h MethodHistory) summary(name, line string) string {
 func (h MethodHistory) Recheck(paths []MethodPath) string {
 	for _, p := range paths {
 		m := h[p.Name+"/"+p.Hash]
-		if m.Stale+m.Misleading > m.Reviewed {
+		if m.Stale+m.Misleading > m.Reviewed && !slices.Contains(m.Recent, p.resultHash) {
 			return p.Name
 		}
 	}
