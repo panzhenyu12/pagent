@@ -57,6 +57,8 @@ type Day struct {
 }
 
 type Counts struct {
+	Decisions   []decision         `json:"decisions,omitempty"`
+	Corrections []methodCorrection `json:"corrections,omitempty"`
 	CitationCounts
 	Paths   PathCounts              `json:"paths,omitzero"`
 	Methods map[string]MethodCounts `json:"methods,omitempty"`
@@ -363,6 +365,16 @@ func (f *Feedback) Report(name string) (string, error) {
 	}
 	sort.Strings(keys)
 	methods := all.methods()
+	tracked := map[string]bool{}
+	for _, key := range keys {
+		n, _, _ := strings.Cut(key, "@")
+		for _, d := range all[key].Decisions {
+			tracked[n+"/"+d.Rule] = true
+		}
+		for _, change := range all[key].Corrections {
+			tracked[n+"/"+change.After] = true
+		}
+	}
 	var lines []string
 	for _, k := range keys {
 		n, rev, _ := strings.Cut(k, "@")
@@ -372,7 +384,12 @@ func (f *Feedback) Report(name string) (string, error) {
 			mark = " · current"
 			raw, _ := readLocal(s.AbsPath)
 			for i, line := range strings.Split(raw, "\n") {
-				if state := methods.summary(n, line); state != "" {
+				h := skill.Revision([]byte(line))
+				state := methods[n+"/"+h].summary()
+				if tracked[n+"/"+h] {
+					state = strings.TrimSpace(h + " " + state)
+				}
+				if state != "" {
 					states = append(states, fmt.Sprintf("L%d %s", i+1, state))
 				}
 			}
@@ -392,6 +409,7 @@ func (f *Feedback) Report(name string) (string, error) {
 			}
 		}
 	}
+	lines = append(lines, all.progress(name, false)...)
 	return strings.Join(lines, "\n"), nil
 }
 
@@ -422,6 +440,7 @@ func (f *Feedback) Timeline(name string) (string, error) {
 			}
 		}
 	}
+	lines = append(lines, all.progress(name, true)...)
 	if len(lines) == 0 {
 		return "No skill observations in this workspace.", nil
 	}
@@ -564,12 +583,40 @@ func (e Effect) String() string {
 	if e.Recovery > 0 {
 		line += fmt.Sprintf(" → %d", e.Recovery)
 	}
+	if e.decision != nil {
+		state += fmt.Sprintf(" · decision %d→%d %s", e.Step, e.decision.Next, e.decision.Impact)
+	}
 	return line + " · inferred " + state
 }
 
 // RecordEffects is independent of votes and curation. A retry or a manual
 // review of the same observation cannot reinforce a previous inference.
 func (f *Feedback) RecordEffects(turn string, effects []Effect, reviewed ...MethodPath) (string, error) {
+	return f.RecordReview("", Review{Digest: turn}, effects, reviewed...)
+}
+
+func (r Review) observationID() string {
+	if r.Turn.Digest != "" {
+		return r.Turn.Digest
+	}
+	return r.Digest
+}
+
+// ReviewHistory reuses the method-history read. A repeated /learn can still
+// produce new edits, but replaying an assessed turn needn't request effects.
+func (f *Feedback) ReviewHistory(r Review) (MethodHistory, bool) {
+	all, _ := f.load()
+	id := skill.Revision([]byte(r.observationID()))
+	for _, c := range all {
+		if slices.Contains(c.Assessed, id) {
+			return all.methods(), true
+		}
+	}
+	return all.methods(), false
+}
+
+func (f *Feedback) RecordReview(session string, r Review, effects []Effect, reviewed ...MethodPath) (string, error) {
+	turn := r.observationID()
 	if len(effects) == 0 && len(reviewed) == 0 || turn == "" {
 		return "", nil
 	}
@@ -637,6 +684,12 @@ func (f *Feedback) RecordEffects(turn string, effects []Effect, reviewed ...Meth
 				c.Assessed = append(c.Assessed, id)
 			}
 			seen[k], seen[k+"/"+e.RuleHash] = true, true
+			if e.decision != nil && session != "" && r.Turn.StartedAt > 0 && r.Turn.Digest != "" {
+				d := *e.decision
+				d.Rule, d.Session, d.Turn = e.RuleHash, skill.Revision([]byte(session)), id
+				d.At, d.Tokens, d.ReviewTokens = r.Turn.StartedAt, r.Turn.TaskTokens, r.Usage.TotalTokens()
+				c.Decisions = append(c.Decisions, d)
+			}
 			if e.RuleHash != "" && e.Verdict != "unknown" {
 				if c.Methods == nil {
 					c.Methods = map[string]MethodCounts{}

@@ -117,6 +117,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M5d 经验质量治理](docs/M5.md) 让模型对照原始观察复盘错判，包括复核时新引入的错误。复核会比较已有方法、案例和本批提案。发现重复可以跳过，放错位置的经验可以重新选归属，修订、合并或下沉案例。自动学习仅把本轮观察作为新证据。
 
+[M5e 跨会话决策跟踪](docs/M5.md) 用 `/learn --stats NAME` 对照同一方法在不同会话中的选择、错误、用户指导和用量。用 `/learn --timeline NAME` 查看决策步骤和修订后有没有新的验证。
+
 **两级经验**。`read_skill` 返回方法论和少量案例线索。整册整理后，Agent 可用 `read_skill` 的 `topic` 参数查阅具体操作原文，也可按当前症状调用 `read_case` 获取一个案例，核对反例和验证步骤。`/learn --organize 名称` 通读整册，跨经历提炼共用方法、合并重复步骤、提取典型案例，再独立复核遗漏。默认由用户发起整册整理。需要周期整理可设置 `learning.organize_every` 为正整数。详见 [两级经验](docs/M4a.md) 和 [整册归纳](docs/M4b.md)。
 
 **收尾开关**。日常 CLI 默认按步数上限收尾，持续统计 Token。`pagent -budget-stop` 或在个人 Harness 设 `guard.budget_stop` 为 `true` 可开启加权预算收尾。显式指定 `-budget 数值` 也会开启，`-budget-stop=false` 优先。关闭后长任务可能产生更多费用。上下文压缩、单次输出上限和步数限制独立生效。

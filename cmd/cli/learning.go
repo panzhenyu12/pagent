@@ -119,6 +119,7 @@ func (l *learningController) learningRequest(req provider.TurnRequest) provider.
 }
 
 func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningSnapshot, existing []skill.Skill, record learn.Review, prior *learn.Review, background bool) func() learnResult {
+	session := l.sess.ID()
 	req := l.learningRequest(snap.Request)
 	retry := 0
 	if cap := l.cfg.RetryMaxOutputTokens; cap != nil {
@@ -163,8 +164,11 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 		var effects []learn.Effect
 		var reviewed []learn.MethodPath
 		if l.feedback != nil {
-			options.Methods = l.feedback.Methods()
-			options.OnEffects = func(es []learn.Effect, paths []learn.MethodPath) { effects, reviewed = es, paths }
+			methods, assessed := l.feedback.ReviewHistory(record)
+			options.Methods = methods
+			if !assessed {
+				options.OnEffects = func(es []learn.Effect, paths []learn.MethodPath) { effects, reviewed = es, paths }
+			}
 		}
 		options.Recheck = recheck
 		if record.Automatic {
@@ -271,12 +275,8 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 					summary = fmt.Sprintf("Skill suggestions · %d · %s %s · %s → %s · /learn --suggestions", len(all), first.Action, first.Target, truncateRunes(first.Before, 120), truncateRunes(first.After, 120))
 				}
 			}
-			if runErr == nil && (len(effects) > 0 || len(reviewed) > 0) {
-				digest := record.Turn.Digest
-				if digest == "" {
-					digest = record.Digest
-				}
-				report, effectErr := l.feedback.RecordEffects(digest, effects, reviewed...)
+			if complete && runErr == nil && (len(effects) > 0 || len(reviewed) > 0) {
+				report, effectErr := l.feedback.RecordReview(session, record, effects, reviewed...)
 				if effectErr != nil {
 					report = "trace feedback not saved"
 				}

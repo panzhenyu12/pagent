@@ -15,6 +15,9 @@ import (
 // on compaction or reset. The digest covers canonical message events, including
 // their origins and tool decisions, never a reconstructed snapshot.
 type TurnRef struct {
+	// Preserve task chronology and cost when learning is delayed or retried.
+	StartedAt   int64 `json:",omitempty"`
+	TaskTokens  int   `json:",omitempty"`
 	Seq         uint64
 	Count       int
 	Digest      string
@@ -23,10 +26,11 @@ type TurnRef struct {
 }
 
 type turnIndex struct {
-	sum    hash.Hash
-	count  int
-	last   TurnRef
-	skills []skill.Use
+	sum           hash.Hash
+	count, tokens int
+	start         int64
+	last          TurnRef
+	skills        []skill.Use
 }
 
 func IsUserInput(e SessionEvent) bool {
@@ -44,6 +48,9 @@ func (ix *turnIndex) add(e SessionEvent, line []byte) {
 	case EventMessage:
 		if IsUserInput(e) {
 			*ix = turnIndex{sum: sha256.New()}
+			if !e.Timestamp.IsZero() {
+				ix.start = e.Timestamp.UnixNano()
+			}
 		}
 		if ix.sum != nil && e.Message != nil {
 			// Reuse the JSONL bytes that were just written on the hot path.
@@ -55,12 +62,23 @@ func (ix *turnIndex) add(e SessionEvent, line []byte) {
 			}
 			ix.count++
 		}
+	case EventStep:
+		if ix.sum != nil && e.Step != nil {
+			ix.tokens += e.Step.Usage.TotalTokens()
+		}
+	case EventUsage:
+		if ix.sum != nil && e.Usage != nil {
+			ix.tokens += e.Usage.TotalTokens()
+		}
 	case EventTurn:
 		if ix.sum == nil || e.Turn == nil || e.Turn.Error != "" {
 			*ix = turnIndex{}
 			return
 		}
 		ix.last = TurnRef{Seq: e.Turn.Seq, StepLimited: e.Turn.StepLimited, Count: ix.count, Digest: hex.EncodeToString(ix.sum.Sum(nil))}
+		if !e.Turn.Truncated && !e.Turn.StoppedByGuard {
+			ix.last.StartedAt, ix.last.TaskTokens = ix.start, ix.tokens
+		}
 		ix.skills = slices.Clone(e.Turn.Skills)
 		ix.sum = nil
 	}

@@ -39,6 +39,9 @@ func (l *learningController) mergeReviewed(ctx context.Context, file *learn.Revi
 			keep = append(keep, item)
 			continue
 		}
+		if err := l.feedback.RecordCorrection(l.sess.ID(), p, applied, true); err != nil {
+			lines = append(lines, "Correction tracking: "+err.Error())
+		}
 		// Human curation labels are reserved for explicit approvals.
 		saved = append(saved, p)
 		lines = append(lines, fmt.Sprintf("✓ Auto-merged %s v%d · %s · /learn --rollback %s %d", p.SkillName, applied.Version, p.CheckSummary(), p.SkillName, applied.Version-1))

@@ -101,6 +101,9 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 	if opts.management == nil && !opts.Organize && !opts.StepLimited && opts.OnEffects != nil && mode == Context && opts.Recheck == nil {
 		candidates, answer = traceCandidates(history, opts.Synthetic, existing, base.Tools...)
 		index = effectPrompt(candidates)
+		if index != "" && opts.routing && opts.ReviewChanges {
+			index += "When observations refute the method itself, propose a correction now or mark its effect with \"revisit\":true for reconsideration.\n"
+		}
 		tests, outcomePrompt = opts.outcomeTests(history, candidates, existing, base.Tools)
 		if !opts.routing {
 			index += outcomePrompt
@@ -500,6 +503,9 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 	proposals, batchErr := checkBatch(ctx, batch, nil, finish)
 	if batchErr == nil {
 		covered := verifiedOutline(proposals, false)
+		if opts.ReviewChanges {
+			replan = append(replan, revisionRequests(effects, verified, existing)...)
+		}
 		// Judge later evidence in the existing independent audit, without
 		// showing the proposal author's attribution or reasoning.
 		extra, err := missingLessons(ask, input, covered, outcomePrompt, replan, &outcomes)

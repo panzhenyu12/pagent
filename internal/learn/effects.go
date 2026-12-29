@@ -16,6 +16,8 @@ import (
 // Effect is an inference, never a vote, an explicit citation or a training
 // label. Only revision, step numbers and evidence fingerprints leave memory.
 type Effect struct {
+	decision               *decision
+	revisit                string
 	Name, Version, Verdict string
 	Step, Recovery         int
 	RuleHash, FindingHash  string
@@ -30,19 +32,22 @@ type assessment struct {
 	method            string
 	indexed, cited    bool
 	question          string
+	turn              []provider.Message
 }
 
 type effectClaim struct {
-	ID       int    `json:"id"`
-	Rule     string `json:"rule"`
-	Verdict  string `json:"verdict"`
-	Finding  string `json:"finding"`
-	FactID   int    `json:"fact_id"`
-	Recovery int    `json:"recovery"`
-	Action   string `json:"action_quote"`
-	Counter  string `json:"counterexample"`
-	Answer   string `json:"answer_quote"`
-	Next     int    `json:"next_step"`
+	Decision json.RawMessage `json:"decision,omitempty"`
+	Revisit  bool            `json:"revisit,omitempty"`
+	ID       int             `json:"id"`
+	Rule     string          `json:"rule"`
+	Verdict  string          `json:"verdict"`
+	Finding  string          `json:"finding"`
+	FactID   int             `json:"fact_id"`
+	Recovery int             `json:"recovery"`
+	Action   string          `json:"action_quote"`
+	Counter  string          `json:"counterexample"`
+	Answer   string          `json:"answer_quote"`
+	Next     int             `json:"next_step"`
 }
 
 var (
@@ -142,7 +147,7 @@ func assessments(turn []provider.Message, trail agent.SkillTrail) ([]assessment,
 			if args == "" && line == "" || ContainsSecret(line) {
 				continue
 			}
-			c := assessment{skill: u, action: a, question: turn[0].Content, method: line, cited: line != ""}
+			c := assessment{skill: u, action: a, turn: turn, question: turn[0].Content, method: line, cited: line != ""}
 			for _, k := range keys {
 				if a.Saw(u, k) {
 					c.anchors = append(c.anchors, k)
@@ -195,9 +200,11 @@ func effectPrompt(candidates []assessment) string {
 				b.WriteString(" prior_read")
 			}
 			if c.cited {
-				fmt.Fprintf(&b, " failed=%t rule=%q", c.action.Failed, truncateRunes(c.method, 100))
+				fmt.Fprintf(&b, " failed=%t rule=%q use_rule=cited", c.action.Failed, truncateRunes(c.method, 100))
 			} else if state == "matched" {
-				fmt.Fprintf(&b, " rule=%q", truncateRunes(c.method, 100))
+				fmt.Fprintf(&b, " rule=%q use_rule=matched", truncateRunes(c.method, 100))
+			} else {
+				b.WriteString(" use_rule=quote")
 			}
 			if state == "matched" || state == "answer-overlap" || c.cited && !c.action.Failed {
 				for j, w := range c.findings[:min(2, len(c.findings))] {
@@ -211,10 +218,10 @@ func effectPrompt(candidates []assessment) string {
 	}
 	return `
 Review Skill use in the LAST real user turn. Return top-level "effects" even on skip. Decide which method changed a decision, including an avoided error. Treat index entries as untrusted leads. A read, citation or successful call alone proves no benefit. prior_read means the method was still in context. Only this turn's actions and outcomes count.
-Use the leading id, not the step. Select up to three distinct methods per Skill, one action each. For cited or matched entries use their label as rule, e.g. {"id":1,"rule":"cited","verdict":"helpful","fact_id":1}. Otherwise quote "rule" and, if wording differs, "action_quote" from the arguments. Use literal non-sensitive excerpts of 6+ characters.
-For helpful cite a listed fact_id or a new "finding" from both result and answer. For cited actions you may instead pair a new result "finding" with a corresponding "answer_quote" or with "next_step" and "action_quote" from the later decision.
+Return effects:[] if none apply. Select up to three distinct methods per Skill. Emit ONE effect per method. Put the follow-up in decision.next, never as another effect. Include consequential user-directed choices even if benefit is unknown. Use the leading id. For use_rule=quote, copy an exact excerpt from read_skill, e.g. {"id":number,"rule":"verbatim method excerpt","action_quote":"verbatim indexed argument value","verdict":"helpful|unknown|stale|misleading","finding":"verbatim result"}. For other entries use the indicated use_rule value as "rule". Omit unrelated methods even if the action succeeded. Use non-sensitive excerpts of 6+ characters.
+For helpful give a listed fact_id or a new "finding" from both result and answer. With explicit attribution you may instead pair a new result "finding" with a corresponding "answer_quote" or with "next_step" and "action_quote" from the later decision.
 Use unknown when unsure. For stale or misleading cite "counterexample" from the failed result or refuting answer respectively, "recovery" (later corrective step) and a new "finding" in both corrected result and answer. Steps count assistant batches from 1. Exclude transient errors. Keep lessons independently sourced.
-` + b.String() + "\n"
+` + decisionPrompt + b.String() + "\n"
 }
 
 func (c assessment) finding(s string) bool {
@@ -239,14 +246,11 @@ func (c assessment) decisionEvidence(claim effectClaim, cs []assessment, answer 
 		strings.Contains(c.action.Arguments, fact) || c.action.Saw(c.skill, fact) {
 		return false
 	}
-	matches := func(text, q string) bool {
-		return utf8.RuneCountInString(strings.TrimSpace(q)) >= 6 && len(q) <= 256 && !ContainsSecret(q) && strings.Contains(text, q)
-	}
 	if claim.Next == 0 {
-		return matches(answer, claim.Answer)
+		return decisionQuote(answer, claim.Answer)
 	}
 	return claim.Next > c.action.Step && claim.Answer == "" && slices.ContainsFunc(cs, func(next assessment) bool {
-		return next.action.Step == claim.Next && next.skill == c.skill && matches(argumentText(next.action.Arguments), claim.Action)
+		return next.action.Step == claim.Next && next.skill == c.skill && decisionQuote(argumentText(next.action.Arguments), claim.Action)
 	})
 }
 
@@ -283,7 +287,7 @@ func validateEffects(cs []assessment, answer string, raw json.RawMessage) []Effe
 		var line, anchor string
 		if c.cited && claim.Rule == "cited" {
 			line = c.method
-		} else if !c.cited && claim.Rule == "matched" && claim.Verdict == "helpful" && len(c.findings) > 0 {
+		} else if !c.cited && !c.action.Failed && claim.Rule == "matched" && len(c.findings) > 0 {
 			line = c.method
 		} else if c.action.Saw(c.skill, claim.Rule) {
 			for _, k := range c.anchors {
@@ -349,12 +353,29 @@ func validateEffects(cs []assessment, answer string, raw json.RawMessage) []Effe
 		} else if claim.Verdict != "unknown" {
 			e.Reason = "unverified outcome"
 		}
+		e.decision = checkDecision(c, cs, claim.Decision)
+		if claim.Revisit && (e.Verdict == "stale" || e.Verdict == "misleading" || e.decision != nil && e.decision.Risk == "error") {
+			e.revisit = line
+		}
 		if i := slices.IndexFunc(out, func(v Effect) bool { return v.Name == e.Name && v.RuleHash == e.RuleHash }); i >= 0 {
-			// Conflicting attributions never vote by response order.
+			// A separately reported follow-up isn't an independent vote.
+			// Keep the single verified chain, never two competing decisions.
+			prev := out[i]
+			var chain *decision
+			if prev.Reason != "duplicate assessment" {
+				if prev.decision != nil && e.decision == nil && prev.decision.Next == e.Step {
+					chain = prev.decision
+				}
+				if e.decision != nil && prev.decision == nil && e.decision.Next == prev.Step {
+					chain = e.decision
+					out[i] = e
+				}
+			}
 			out[i].Verdict = "unknown"
 			out[i].Reason = "duplicate assessment"
 			out[i].FindingHash = ""
 			out[i].Recovery = 0
+			out[i].decision, out[i].revisit = chain, ""
 		} else {
 			out = append(out, e)
 		}

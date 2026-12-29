@@ -293,6 +293,9 @@ func (l *learningController) tagApplied(p *learn.Proposal, result *learn.ApplyRe
 		r.Turn, _ = l.sess.LastRecordedTurn()
 	}
 	var warnings []error
+	if err := l.feedback.RecordCorrection(l.sess.ID(), p, result, false); err != nil {
+		warnings = append(warnings, err)
+	}
 	for _, ref := range r.References() {
 		// Approving a local lesson does not endorse the unfinished trajectory.
 		if ref.StepLimited || ref.Interrupted || ref.Seq == 0 {
