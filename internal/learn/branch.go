@@ -59,9 +59,12 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		return nil, usage, fmt.Errorf("whole review requires a target skill")
 	}
 	opts.StepLimited = opts.StepLimited || opts.Interrupted
-	if opts.StepLimited {
-		// Recompute the evidence boundary on retry, including after compaction.
-		opts.EvidenceStart = opts.turnStart(history)
+	// Old checkpoints may lack EvidenceStart. Standalone callers may
+	// supply just a tool batch, with no real user message to anchor it.
+	if opts.StepLimited || opts.Automatic {
+		if start := opts.turnStart(history); opts.StepLimited || start < len(history) {
+			opts.EvidenceStart = start
+		}
 	}
 	opts.observations = stepObservations(history, opts.EvidenceStart)
 	if opts.StepLimited && len(opts.observations) == 0 {
@@ -87,6 +90,8 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 	base.JSONSchema = nil
 
 	notes := guidance
+	boundary := opts.provenance(history)
+	guidance += boundary
 	if opts.Focus != "" {
 		guidance = opts.Focus + "\n" + guidance
 	}
@@ -169,12 +174,15 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		})
 		return prop, err
 	}
-	var input string
+	var input, comparisons string
 	if opts.routing {
-		input = taskInput(history, notes, mode, opts)
-		review, err := reviewTask(ask, input)
+		input = taskInput(history, notes, mode, opts) + boundary
+		review, quotes, err := reviewTask(ask, input)
 		if err != nil {
 			return nil, usage, failedAt("task review", fmt.Errorf("learn task review: %w", err))
+		}
+		if opts.ReviewChanges && !opts.StepLimited && len(quotes) > 0 {
+			comparisons = opts.comparisonContext(history, quotes)
 		}
 		guidance = "Reviewed task (reference only):\n" + review + "\n" + guidance
 	}
@@ -189,6 +197,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			return nil, usage, fmt.Errorf("learn: cannot load feedback target %q", opts.Target)
 		}
 	}
+	var additionalPages strings.Builder
 	withPages := func(prompt string, loaded map[string]sourceStamp, target string, prop *Proposal) (*Proposal, error) {
 		readCount := 0
 		for {
@@ -216,6 +225,11 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			if err != nil {
 				return nil, err
 			}
+			// A later replan cannot request the same page again.
+			stamp := loaded[name]
+			stamp.visible += "\n" + part
+			loaded[name] = stamp
+			fmt.Fprintf(&additionalPages, "\nAlready read for %q (reference only):\n%s", name, part)
 			readCount++
 			target = name
 			prop = nil
@@ -240,7 +254,9 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			opts.OnEffects(effects, append(methodPaths(candidates, true), observed...))
 		}
 	}
-	var covered string
+	var verified []*Proposal
+	var replan []string
+	supplement := false
 	// Each destination gets its own source, repair and validation. Unrelated
 	// drafts never share a target or an evidence decision.
 	finish := func(prop *Proposal) (*Proposal, error) {
@@ -318,8 +334,17 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 				}
 				// A single batch call, no tools, continuations or recursive repairs.
 				text, compact := opts.repairInstruction(items)
-				if covered != "" && opts.ReviewChanges {
-					text += "\nDrop a revision if it only repeats one of these verified proposals, including paraphrases. Use these only to check duplication.\n" + covered
+				canReplan := opts.routing && !supplement && !opts.StepLimited && opts.ReviewChanges
+				if opts.ReviewChanges {
+					if compact {
+						text += comparisons
+					} else {
+						text += boundary
+					}
+					text += qualityContext(prop, stamp, existing, canReplan)
+					if len(verified) > 0 {
+						text += verifiedOutline(verified, true)
+					}
 				}
 				if priorPages != "" {
 					text = "Existing rules (reference only, never evidence):\n" + priorPages + "\n" + text
@@ -350,6 +375,14 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 					warning = "unexpected tool call"
 				default:
 					if fixes := decodeRepairs(resp.Text); fixes != nil {
+						if canReplan {
+							for _, item := range items {
+								r := fixes[item.ID]
+								if reason := singleLine(r.Reason); r.Decision == "replan" && reason != "" && !ContainsSecret(reason) {
+									replan = append(replan, reason)
+								}
+							}
+						}
 						return fixes, nil
 					}
 					warning = "invalid repair response"
@@ -396,6 +429,16 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 				if err := prop.reviewBatch("", sourceStamp{}, history, notes, opts, repair); err != nil {
 					return nil, err
 				}
+				if supplement && len(prop.Changes) == 0 && prop.Blocked == "" && prop.memory.Edit != nil {
+					// A Case-only supplement belongs to the already verified
+					// create. It must never authorize an empty standalone Skill.
+					for _, first := range verified {
+						if first.Action == "create" && first.SkillName == prop.SkillName {
+							first.joinMemory(prop)
+							break
+						}
+					}
+				}
 				if len(prop.Changes) == 0 || prop.Blocked != "" {
 					prop = &Proposal{Action: "skip", SkipReason: "no supported methods for new skill", Checks: prop.Checks}
 				} else {
@@ -411,6 +454,9 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		}
 		if !opts.legacyAppend {
 			prop.AbstractCase = nil
+		}
+		if opts.routing && prop.Blocked == "" && prop.Action != "skip" {
+			verified = append(verified, prop)
 		}
 		return prop, nil
 	}
@@ -453,16 +499,17 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 	}
 	proposals, batchErr := checkBatch(ctx, batch, nil, finish)
 	if batchErr == nil {
-		covered = verifiedOutline(proposals)
+		covered := verifiedOutline(proposals, false)
 		// Judge later evidence in the existing independent audit, without
 		// showing the proposal author's attribution or reasoning.
-		extra, err := missingLessons(ask, input, covered, outcomePrompt, &outcomes)
+		extra, err := missingLessons(ask, input, covered, outcomePrompt, replan, &outcomes)
 		if err != nil {
 			batchErr = failedAt("coverage review", fmt.Errorf("learn coverage review: %w", err))
 		} else if extra != "" {
 			// Keep the same instructions on follow-up page requests.
-			prompt += extra
+			prompt += additionalPages.String() + extra
 			guidance += extra
+			supplement = true
 			var more proposalBatch
 			if err = ask(prompt+batchFormat(false), more.decode); err == nil {
 				var additions []*Proposal

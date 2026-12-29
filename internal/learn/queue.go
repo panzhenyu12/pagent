@@ -380,17 +380,20 @@ func joinCreates(old, in Review) (*Review, *Review, string) {
 	n := len(rules)
 	p := *a
 	p.notes, p.Checks = slices.Clone(a.notes), slices.Clone(a.Checks)
+	// Only accepted checks correspond to lines in the new body. Replanned
+	// and duplicate items remain in the original review summary.
+	accepted := slices.DeleteFunc(slices.Clone(b.Checks), func(c Check) bool {
+		return c.State != "verified" && c.State != "repaired"
+	})
 	for i, line := range extra {
 		if slices.ContainsFunc(rules, func(other string) bool { return opposed(line, other) }) {
 			return conflict()
 		}
 		if !slices.Contains(rules, line) {
 			rules = append(rules, line)
-			// Step-limit creates have one evidence note per rule. Don't
-			// attribute a duplicate's proof to a different retained rule.
-			if len(b.notes) == len(extra) && len(b.Checks) == len(extra) {
+			if len(b.notes) == len(extra) && len(accepted) == len(extra) {
 				p.notes = append(p.notes, b.notes[i])
-				p.Checks = append(p.Checks, b.Checks[i])
+				p.Checks = append(p.Checks, accepted[i])
 			}
 		}
 	}

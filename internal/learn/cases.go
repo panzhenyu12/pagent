@@ -201,6 +201,9 @@ func (p *Proposal) joinMemory(in *Proposal) bool {
 		}
 	}
 	p.memory.Cases, p.memory.Limit = next, in.memory.Limit
+	if p.memory.Edit == nil {
+		p.memory.Edit = in.memory.Edit
+	}
 	return true
 }
 
