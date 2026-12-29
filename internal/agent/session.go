@@ -120,6 +120,7 @@ type Session struct {
 	totalUsage       provider.NormalizedUsage
 	turnSteps        []provider.NormalizedUsage // completed main-loop calls in the most recent turn
 	lastInputTokens  int
+	lastUnfinished   bool
 	maxOutputTokens  int
 	thinkingLevel    provider.ThinkingLevel
 	temperature      *float64
@@ -191,7 +192,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 
 	// 若配置了 JSONL Store，尝试先加载既有事件实现断点续跑
 	if s.store != nil {
-		events, lastSeq, steps, err := s.store.loadForResume()
+		events, lastSeq, last, err := s.store.loadForResume()
 		if err != nil {
 			return nil, fmt.Errorf("load session history: %w", err)
 		}
@@ -206,7 +207,7 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 			s.history = history
 			s.origins = origins
 			s.totalUsage = usage
-			s.turnSteps = steps
+			s.turnSteps, s.lastUnfinished = last.steps, last.unfinished
 			s.restoreWindowLocked(events)
 			s.mu.Unlock()
 		}
@@ -452,6 +453,7 @@ func (s *Session) Reset() {
 	s.mu.Lock()
 	s.refreshPrefixLocked()
 	s.history = nil
+	s.lastUnfinished = false
 	s.origins = nil
 	s.turnSteps = nil
 	s.lastInputTokens = 0
@@ -534,6 +536,9 @@ func (s *Session) appendStepTrace(st StepTrace) error {
 
 // appendTurnTrace 落盘一次 RunTurn 的终态摘要（best-effort：答案已产出，不因摘要写盘失败而让整轮失败）。
 func (s *Session) appendTurnTrace(tt TurnTrace) {
+	s.mu.Lock()
+	s.lastUnfinished = tt.unfinished()
+	s.mu.Unlock()
 	if s.store == nil {
 		return
 	}

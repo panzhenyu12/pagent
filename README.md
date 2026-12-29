@@ -119,6 +119,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M5e 跨会话决策跟踪](docs/M5.md) 用 `/learn --stats NAME` 对照同一方法在不同会话中的选择、错误、用户指导和用量。用 `/learn --timeline NAME` 查看决策步骤和修订后有没有新的验证。
 
+[M5f 中断复盘](docs/M5.md#m5f-中断复盘) 允许依据已核验的中间结果修订、合并旧方法。`/learn --stats` 和 `/learn --timeline` 分开显示局部改善与重复错误，未完成的任务不计为成功。
+
 **两级经验**。`read_skill` 返回方法论和少量案例线索。整册整理后，Agent 可用 `read_skill` 的 `topic` 参数查阅具体操作原文，也可按当前症状调用 `read_case` 获取一个案例，核对反例和验证步骤。`/learn --organize 名称` 通读整册，跨经历提炼共用方法、合并重复步骤、提取典型案例，再独立复核遗漏。默认由用户发起整册整理。需要周期整理可设置 `learning.organize_every` 为正整数。详见 [两级经验](docs/M4a.md) 和 [整册归纳](docs/M4b.md)。
 
 **收尾开关**。日常 CLI 默认按步数上限收尾，持续统计 Token。`pagent -budget-stop` 或在个人 Harness 设 `guard.budget_stop` 为 `true` 可开启加权预算收尾。显式指定 `-budget 数值` 也会开启，`-budget-stop=false` 优先。关闭后长任务可能产生更多费用。上下文压缩、单次输出上限和步数限制独立生效。
@@ -204,7 +206,7 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 - `/model <spec>`：会话中途热切换模型，例如 `/model responses`、`/model chat`、`/model claude`、`/model gemini`
 - `/search [on|off]`：查看或切换原生联网搜索
 - `/skills`：查看已发现的渐进式披露 Skill 列表
-- `/learn --help` 查看分组帮助。后台每次学习默认最多 6 次模型请求，含补读和复核。中断或压缩前只提炼有证据支持的中间经验。
+- `/learn --help` 查看分组帮助。后台学习按需补读和复核。中断或压缩前只采纳有证据支持的中间经验，局部效果跟踪复用现有提案请求。
 - `/tools`：查看按 Prefix Cache 顺序注册的全部本地 + MCP 工具
 - `/usage` 展开最近一轮各步的输入、缓存读取、未命中、写入和命中率，并显示本轮汇总、会话总计与加权用量。
 - `/sessions [编号或ID]`：列出或恢复当前工作区的自动会话

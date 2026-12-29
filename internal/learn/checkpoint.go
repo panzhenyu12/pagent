@@ -210,7 +210,7 @@ func encodeReview(r *Review) (reviewDisk, error) {
 		}
 		candidate := *p
 		candidate.Suggestions = nil
-		candidate.Effects, candidate.Outcomes = nil, nil
+		candidate.Effects, candidate.Outcomes, candidate.Local = nil, nil, nil
 		// Keep conflict details for review, without duplicating raw evidence.
 		candidate.Changes = append([]Change(nil), p.Changes...)
 		for i := range candidate.Changes {

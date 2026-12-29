@@ -74,6 +74,7 @@ type Proposal struct {
 	Pages       []int           `json:"pages,omitempty"`
 	Suggestions json.RawMessage `json:"suggestions,omitempty"`
 	Outcomes    json.RawMessage `json:"outcomes,omitempty"`
+	Local       json.RawMessage `json:"local,omitempty"`
 	Effects     json.RawMessage `json:"effects,omitempty"` // untrusted, removed at decode before any checkpoint
 	Blocked     string          `json:"-"`
 	Checks      []Check         `json:"-"`
@@ -177,6 +178,9 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 	} else if mode == Context {
 		b.WriteString(learnSystemPrompt)
 		b.WriteString("\n\nReview the preceding conversation, prioritizing the most recent task and corrections.\n\n")
+	}
+	if limited && opts.ReviewChanges && len(existing) > 0 {
+		b.WriteString(partialEditPrompt)
 	}
 	if guidance != "" {
 		b.WriteString("## User Guidance / Notes to Distill\n")
@@ -435,7 +439,7 @@ func parseTaggedProposal(full, metaRaw string) (*Proposal, error) {
 	var prop Proposal
 	metaJSON := cleanJSONFragment(metaRaw)
 	if err := json.Unmarshal([]byte(metaJSON), &prop); err != nil {
-		return nil, fmt.Errorf("invalid <learn_meta> JSON (%w): %.200s", err, metaJSON)
+		return nil, fmt.Errorf("invalid <learn_meta> JSON: %w", err)
 	}
 
 	if mdBody, ok := extractXMLBlock(full, "learn_markdown", true); ok {
@@ -513,7 +517,7 @@ func parseProposalJSON(raw string) (*Proposal, error) {
 
 	var prop Proposal
 	if err := json.Unmarshal([]byte(cleaned), &prop); err != nil {
-		return nil, fmt.Errorf("invalid JSON (%w): %.200s", err, cleaned)
+		return nil, fmt.Errorf("invalid JSON: %w", err)
 	}
 	return &prop, nil
 }

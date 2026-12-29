@@ -29,10 +29,13 @@ Prefer improving a matching method over adding another rule. Keep valid checks a
 Proposal shapes:
 `
 
-func batchFormat(library bool) string {
+func batchFormat(library, local bool) string {
 	var fields string
 	if library {
 		fields = `"suggestions":[...],`
+	}
+	if local {
+		fields += `"local":[...],`
 	}
 	return `
 Return one JSON object {` + fields + `"proposals":[...],"skip_reason":"..."} with one proposal per distinct skill_name, most important first. Include read_more as a proposal for its own Skill if needed. Use an empty list and a short reason if nothing should change. Place effects at the top level when requested.`
@@ -80,7 +83,7 @@ func taskInput(history []provider.Message, notes string, mode Mode, opts ReviewO
 		input += "\nUser notes:\n" + notes
 	}
 	if opts.StepLimited {
-		input += "\nThis task was interrupted. Only verified intermediate lessons are eligible."
+		input += "\nThis task was interrupted. Only verified intermediate lessons from this turn are eligible. Check for old assumptions disproved locally and redundant instructions. No Cases or claims about overall success."
 	}
 	return input
 }
@@ -180,6 +183,7 @@ type proposalBatch struct {
 	Suggestions json.RawMessage   `json:"suggestions"`
 	Inspect     []string          `json:"inspect"`
 	Proposals   []json.RawMessage `json:"proposals"`
+	Local       json.RawMessage   `json:"local"`
 	Effects     json.RawMessage   `json:"effects"`
 	SkipReason  string            `json:"skip_reason"`
 }

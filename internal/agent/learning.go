@@ -18,8 +18,13 @@ type LearningSnapshot struct {
 	LastTurn      int
 	Synthetic     map[int]bool
 	BeforeCompact bool
+	Unfinished    bool
 	RecordUsage   func(provider.NormalizedUsage)
 	store         *SessionStore
+}
+
+func (t TurnTrace) unfinished() bool {
+	return t.Error != "" || t.StepLimited || t.StoppedByGuard || t.Truncated
 }
 
 func (s *Session) LearningSnapshot() LearningSnapshot {
@@ -44,7 +49,7 @@ func (s *Session) LearningSnapshot() LearningSnapshot {
 		}
 	}
 	p, store := s.provider, s.store
-	return LearningSnapshot{Provider: p, store: store, Synthetic: synthetic, Request: req, LastTurn: last, BeforeCompact: s.shouldAutoCompactLocked(),
+	return LearningSnapshot{Provider: p, Unfinished: s.lastUnfinished, store: store, Synthetic: synthetic, Request: req, LastTurn: last, BeforeCompact: s.shouldAutoCompactLocked(),
 		RecordUsage: func(u provider.NormalizedUsage) { _ = s.recordUsageFor(p, store, u) },
 	}
 }

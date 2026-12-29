@@ -150,6 +150,9 @@ func TestWindowRejectionAndInterruption(t *testing.T) {
 			if (err == nil) != tc.recover || r.Interrupted != tc.interrupted || r.Compacted != tc.recover {
 				t.Fatal(r, err)
 			}
+			if s.LearningSnapshot().Unfinished == tc.recover {
+				t.Fatal("incorrect manual learning status")
+			}
 			if tc.recover && (r.Answer != "done" || p.calls != 4 || r.Steps != 2) {
 				t.Fatal("wrong recovery", r)
 			}
@@ -253,5 +256,39 @@ func TestFoldKeepsRequestAnchor(t *testing.T) {
 	snap := s.LearningSnapshot()
 	if err != nil || r.DroppedCount != 2 || snap.LastTurn != 3 || !snap.Synthetic[2] || snap.Request.Messages[2].Content != "anchor" {
 		t.Fatal("lost task scope", r, err)
+	}
+}
+
+func TestLearningResumesInterruptedTurn(t *testing.T) {
+	store, path := openTraceStore(t)
+	user := provider.NewUserMessage("verify queue")
+	result := provider.NewToolResultsMessage([]provider.ToolResult{{CallID: "result", ToolName: "lookup", Content: "queue returned one record"}})
+	for _, ev := range []SessionEvent{
+		{Type: EventMessage, Message: &user},
+		{Type: EventMessage, Message: &result},
+		{Type: EventTurn, Turn: &TurnTrace{Seq: 1, Error: "interrupted"}},
+		{Type: EventSnapshot, Snapshot: []provider.Message{user, result}},
+	} {
+		if err := store.Append(ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := OpenSessionStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewSession(SessionConfig{Provider: newMockProvider("test", "small", completeText("done")), Store: next})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if !s.LearningSnapshot().Unfinished {
+		t.Fatal("snapshot hid an interrupted turn")
+	}
+	if _, err := s.RunTurn(t.Context(), "new task"); err != nil || s.LearningSnapshot().Unfinished {
+		t.Fatal("previous interruption leaked into completed task", err)
 	}
 }

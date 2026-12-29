@@ -46,6 +46,7 @@ type ReviewOptions struct {
 
 	OnSuggestions  func([]Suggestion)
 	OnEffects      func([]Effect, []MethodPath)
+	OnLocal        func([]LocalDecision)
 	EvidenceStart  int // earliest original message eligible as new evidence
 	RetryMaxTokens int // zero disables the single truncation retry
 	OnRetry        func(int)
@@ -223,10 +224,17 @@ func materialize(old string, edits []Change, evidence func(int, Change) (string,
 			}
 			if c.Kind == "consolidate" {
 				other, ok := positions[c.Also]
-				if !ok || other != idx+1 || used[other] || !strings.HasPrefix(c.Target, "- ") || !strings.HasPrefix(c.Also, "- ") || !strings.HasPrefix(c.Text, "- ") || utf8.RuneCountInString(c.Text) >= utf8.RuneCountInString(c.Target+c.Also) || seen[text] {
+				next := idx + 1
+				for next < len(lines) && strings.TrimSpace(lines[next]) == "" {
+					next++
+				}
+				if !ok || other != next || used[other] || !strings.HasPrefix(c.Target, "- ") || !strings.HasPrefix(c.Also, "- ") || !strings.HasPrefix(c.Text, "- ") || utf8.RuneCountInString(c.Text) >= utf8.RuneCountInString(c.Target+c.Also) || seen[text] {
 					return fail("needs two adjacent unique bullets and a shorter combined rule")
 				}
-				used[other], merged[other] = true, true
+				used[other] = true
+				for j := idx + 1; j <= other; j++ {
+					merged[j] = true
+				}
 			}
 			used[idx] = true
 			n.Line = idx + 1

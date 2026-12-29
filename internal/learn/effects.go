@@ -112,11 +112,16 @@ func traceCandidates(history []provider.Message, synthetic map[int]bool, existin
 	if start == len(history) {
 		return nil, ""
 	}
+	trail := visibleTrail(history, start, existing, tools)
+	return assessments(history[start:], trail)
+}
+
+func visibleTrail(history []provider.Message, start int, existing []skill.Skill, tools []provider.ToolSpec) agent.SkillTrail {
 	keep := func(u skill.Use) bool {
 		s, ok := findSkillByName(existing, u.Name)
 		return ok && u.Version != "" && u.Version == currentRevision(s)
 	}
-	return assessments(history[start:], agent.TraceSkillsSince(history, start, keep, tools...))
+	return agent.TraceSkillsSince(history, start, keep, tools...)
 }
 
 func turnCandidates(turn []provider.Message, tools ...provider.ToolSpec) ([]assessment, string) {

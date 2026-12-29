@@ -86,7 +86,11 @@ func (p *Proposal) reviewBatch(old string, stamp sourceStamp, history []provider
 		if err != nil {
 			exclude(err.Error())
 			if decision == "" && eligibleForRepair(c, err) {
-				c.Quote = ""
+				// A missing scope can be repaired without discarding a
+				// verified source or allowing a replacement to change it.
+				if !opts.StepLimited || c.Target == "" || opts.stepEvidence(c) == "" {
+					c.Quote = ""
+				}
 				pending = append(pending, repairItem{ID: i + 1, Problem: err.Error(), Draft: c})
 			}
 			return
@@ -180,17 +184,23 @@ func (p *Proposal) reviewBatch(old string, stamp sourceStamp, history []provider
 				}
 			case "revise":
 				if opts.ReviewChanges && r.Quote == "@source" {
-					if item.Problem != "" {
+					if c.Quote == "" {
 						continue
 					}
 					r.Quote = c.Quote
 				}
 				if opts.StepLimited {
-					if strings.TrimSpace(r.Text) == "" || finalClaim.MatchString(r.Text+" "+r.Scope) {
+					// A compact reviewer cannot switch a replacement to a
+					// different observation outside the audited excerpt.
+					if c.Target != "" && r.Quote != c.Quote || finalClaim.MatchString(r.Text+" "+r.Scope) {
 						continue
 					}
 					r.Reason = c.Reason
-					r.Text = fmt.Sprintf("- [%s · %s] %s", c.Reason, r.Scope, strings.TrimSpace(strings.TrimPrefix(r.Text, "- ")))
+					text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(r.Text), "- "))
+					if text == "" {
+						continue
+					}
+					r.Text = partialText(c.Kind, c.Reason, r.Scope, text)
 				}
 				c.Text, c.Scope, c.Reason, c.Quote = r.Text, r.Scope, r.Reason, r.Quote
 			case "duplicate":
@@ -289,7 +299,10 @@ func (v stepObservation) excerpt(quote string) string {
 // Keep the compact review independent of the author's interpretation.
 // Compare across turns without relaxing the primary citation boundary.
 func (o ReviewOptions) comparisonContext(history []provider.Message, quotes []string) string {
-	observations := stepObservations(history, 0)
+	observations := o.observations
+	if !o.StepLimited {
+		observations = stepObservations(history, 0)
+	}
 	selected := make([][]string, len(observations))
 	for _, q := range quotes {
 		q = strings.TrimSpace(q)
@@ -358,7 +371,7 @@ func (o ReviewOptions) repairInstruction(items []repairItem) (string, bool) {
 	if o.ReviewChanges {
 		note := ""
 		if o.StepLimited {
-			note = "The task is unfinished. Preserve the intermediate lesson type. Only a pitfall may cite a failure. Never infer completion. Return plain revised text without the type prefix.\n"
+			note = "The task is unfinished. Only a pitfall may cite a failure. For a correction, require a counterexample in the same scope. For consolidation, verify both original checks and exceptions survive. Reject unsupported replacements. Never infer completion. Preserve the edit type and return plain revised text without the type prefix.\n"
 		}
 		return claimReviewPrompt + note + string(raw), compact
 	}
@@ -413,5 +426,5 @@ Check your own revision for new claims, changed scope or lost conditions. Preser
 Return only {"repairs":[...]} with one entry per supplied id:
 {"id":1,"decision":"keep"} or {"id":2,"decision":"drop"} or {"id":5,"decision":"duplicate"} for the same decision under the same conditions (including paraphrases) or {"id":3,"decision":"revise","text":"- reusable single-line method","scope":"when applicable","reason":"brief factual basis","quote":"@source"}.
 For a revised example instead return {"id":4,"decision":"revise","example":{"title":"...","clue":"...","turn":"...","check":"...","except":"...","quote":"@source"}}.
-Use "@source" to reuse that item's original verified quote. Revise the method to fit this evidence. Do not shorten or retype a verified quote. Do not substitute another item’s quote for the primary citation. If the item has a nonempty problem, supply a new non-sensitive verbatim single-line quote of at least six characters from successful tool output, a user observation or manual notes instead. Examples require a current tool observation.
+Use "@source" to reuse that item's original verified quote. Revise the method to fit this evidence. Do not shorten or retype a verified quote. Do not substitute another item’s quote for the primary citation. Use "@source" even when fixing a missing scope if the draft still has a verified quote. If the item has a problem and no quote, supply a new non-sensitive verbatim single-line quote of at least six characters from successful tool output, a user observation or manual notes instead. Examples require a current tool observation.
 `

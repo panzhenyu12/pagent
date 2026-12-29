@@ -142,3 +142,32 @@ func TestBudgetGuardDoesNotBecomeStepLimitDuringSummary(t *testing.T) {
 		}
 	}
 }
+
+func TestManualLearnOfInterruptedPrefixTracksOnlyLocalEvidence(t *testing.T) {
+	c, _, _ := stepFixture(t, agent.LoopGuardConfig{MaxSteps: 1})
+	ref, _ := c.sess.LastRecordedTurn()
+	if !ref.StepLimited || !c.sess.LearningSnapshot().Unfinished {
+		t.Fatal("lost stop reason")
+	}
+	c.feedback, _ = learn.NewFeedback(c.reviewRoot, c.workspace, c.catalog)
+	m := &taskModel{stubProvider{"mock", "runtime"}, []string{`{"action":"skip","local":[{"kind":"improved","link":"batch-omega","action":"previous batch-omega","observation":"queue unreadable","next_action":"recent batch-omega","check":"queue visible"}]}`}}
+	snapshot := c.sess.LearningSnapshot()
+	snapshot.Provider = m
+	snapshot.Request.Messages = []provider.Message{provider.NewUserMessage("verify queue")}
+	for i, action := range []string{"previous batch-omega", "recent batch-omega"} {
+		call := provider.ToolCall{ID: action, Name: "logs", Arguments: json.RawMessage(`{"key":"` + action + `"}`)}
+		res := provider.ToolResult{CallID: action, ToolName: "logs", Content: []string{"queue unreadable", "queue visible"}[i], IsError: i == 0}
+		snapshot.Request.Messages = append(snapshot.Request.Messages, provider.Message{Role: provider.RoleAssistant, ToolCalls: []provider.ToolCall{call}}, provider.NewToolResultsMessage([]provider.ToolResult{res}))
+	}
+	c.sess.Reset() // no stored turn reference available
+	result := c.job(t.Context(), snapshot, learn.Context, "", false, "")()
+	if result.err != nil || !strings.Contains(result.effectSummary, "local improved step 1→2") {
+		t.Fatal(result.err, result.effectSummary)
+	}
+	if line, err := c.feedback.Report(""); err != nil || !strings.Contains(line, "local improvements 1") {
+		t.Fatal(line, err)
+	}
+	if c.sess.LearningSnapshot().Unfinished {
+		t.Fatal("reset retained interruption")
+	}
+}

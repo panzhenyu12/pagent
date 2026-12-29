@@ -109,6 +109,10 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			index += outcomePrompt
 		}
 	}
+	var local json.RawMessage
+	if opts.StepLimited && opts.OnLocal != nil && mode == Context && opts.Recheck == nil && opts.hasLocalPair() {
+		index = localPrompt
+	}
 	// One truncation retry per review. Only this stage may use the larger limit.
 	retried := false
 	ask := func(text string, decode func(string) error) error {
@@ -184,7 +188,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		if err != nil {
 			return nil, usage, failedAt("task review", fmt.Errorf("learn task review: %w", err))
 		}
-		if opts.ReviewChanges && !opts.StepLimited && len(quotes) > 0 {
+		if opts.ReviewChanges && len(quotes) > 0 {
 			comparisons = opts.comparisonContext(history, quotes)
 		}
 		guidance = "Reviewed task (reference only):\n" + review + "\n" + guidance
@@ -249,7 +253,16 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 	var effects []Effect
 	var outcomes json.RawMessage
 	report := func() {
-		if ctx.Err() != nil || opts.OnEffects == nil {
+		if ctx.Err() != nil {
+			return
+		}
+		if opts.StepLimited {
+			if len(local) > 0 && opts.OnLocal != nil {
+				opts.OnLocal(opts.localDecisions(history, existing, base.Tools, local))
+			}
+			return
+		}
+		if opts.OnEffects == nil {
 			return
 		}
 		observed := opts.outcomes(history, tests, outcomes)
@@ -300,14 +313,18 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			}
 		}
 		if !opts.routing && index != "" {
-			effects = validateEffects(candidates, answer, prop.Effects)
-			outcomes = prop.Outcomes
+			if opts.StepLimited {
+				local = prop.Local
+			} else {
+				effects = validateEffects(candidates, answer, prop.Effects)
+				outcomes = prop.Outcomes
+			}
 		}
 		if !opts.routing && advice != "" && len(prop.Suggestions) > 0 {
 			opts.OnSuggestions(checkSuggestions(prop.Suggestions, sources, existing))
 		}
 		prop.Suggestions = nil
-		prop.Effects, prop.Outcomes = nil, nil
+		prop.Effects, prop.Outcomes, prop.Local = nil, nil, nil
 		prop.source = "manual/" + string(mode)
 		if opts.Automatic {
 			prop.source = "auto/" + string(mode)
@@ -337,7 +354,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 				}
 				// A single batch call, no tools, continuations or recursive repairs.
 				text, compact := opts.repairInstruction(items)
-				canReplan := opts.routing && !supplement && !opts.StepLimited && opts.ReviewChanges
+				canReplan := opts.routing && !supplement && opts.ReviewChanges
 				if opts.ReviewChanges {
 					if compact {
 						text += comparisons
@@ -472,7 +489,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		return []*Proposal{prop}, usage, nil
 	}
 	var batch proposalBatch
-	format := batchFormat(advice != "")
+	format := batchFormat(advice != "", opts.StepLimited && index != "")
 	instruction := prompt + index + advice + format
 	if advice != "" {
 		instruction += compareBeforeRouting
@@ -494,7 +511,11 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		}
 	}
 	if index != "" {
-		effects = validateEffects(candidates, answer, batch.Effects)
+		if opts.StepLimited {
+			local = batch.Local
+		} else {
+			effects = validateEffects(candidates, answer, batch.Effects)
+		}
 		index = ""
 	}
 	if advice != "" && len(batch.Suggestions) > 0 {
@@ -517,7 +538,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			guidance += extra
 			supplement = true
 			var more proposalBatch
-			if err = ask(prompt+batchFormat(false), more.decode); err == nil {
+			if err = ask(prompt+batchFormat(false, false), more.decode); err == nil {
 				var additions []*Proposal
 				additions, err = checkBatch(ctx, more, proposals, finish)
 				proposals = append(proposals, additions...)

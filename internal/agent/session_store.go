@@ -326,15 +326,21 @@ func (s *SessionStore) LoadEventsWithTurnSeq() ([]SessionEvent, uint64, error) {
 	return events, seq, err
 }
 
-func (s *SessionStore) loadForResume() ([]SessionEvent, uint64, []provider.NormalizedUsage, error) {
+type resumedTurn struct {
+	steps      []provider.NormalizedUsage
+	unfinished bool
+}
+
+func (s *SessionStore) loadForResume() ([]SessionEvent, uint64, resumedTurn, error) {
+	var last resumedTurn
 	if s == nil {
-		return nil, 0, nil, nil
+		return nil, 0, last, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	all, err := LoadAllSessionEvents(s.path)
 	if err != nil {
-		return nil, 0, nil, err
+		return nil, 0, last, err
 	}
 	s.index = turnIndex{}
 	// Only the last task can receive a new vote after resume.
@@ -347,24 +353,30 @@ func (s *SessionStore) loadForResume() ([]SessionEvent, uint64, []provider.Norma
 	}
 	for _, ev := range all[start:] {
 		s.index.add(ev, nil)
+		// Preserve the terminal status even if a later snapshot hides it.
+		// A log ending mid-operation has no final turn record.
+		if ev.Type == EventTurn && ev.Turn != nil {
+			last.unfinished = ev.Turn.unfinished()
+		} else if msg := ev.Message; ev.Type == EventMessage && msg != nil && msg.Role != provider.RoleUser {
+			last.unfinished = msg.Role == provider.RoleTool || len(msg.ToolCalls) > 0
+		}
 	}
 	// A manual compaction can follow the last turn. Recover its steps
 	// before dropping pre-snapshot events, without replaying their messages.
-	var steps []provider.NormalizedUsage
 	for i := len(all) - 1; i >= 0; i-- {
 		ev := &all[i]
 		if ev.Type == EventReset || (ev.Type == EventMessage && ev.Message != nil && ev.Message.Role == provider.RoleUser && ev.Origin != OriginSynthetic && ev.Origin != OriginHook) {
 			break
 		}
 		if ev.Type == EventStep && ev.Step != nil {
-			steps = append(steps, ev.Step.Usage)
+			last.steps = append(last.steps, ev.Step.Usage)
 			if ev.Step.Step == 1 {
 				break
 			}
 		}
 	}
-	slices.Reverse(steps)
-	return truncateToLastSnapshot(all), maxTurnSeq(all), steps, nil
+	slices.Reverse(last.steps)
+	return truncateToLastSnapshot(all), maxTurnSeq(all), last, nil
 }
 
 // LoadSessionEvents 读取指定路径的 JSONL 会话事件列表。

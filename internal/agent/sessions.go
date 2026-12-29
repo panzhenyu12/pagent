@@ -143,7 +143,7 @@ func (s *Session) ResumeDaily(id string) error {
 			_ = next.Close()
 		}
 	}()
-	events, seq, steps, err := next.loadForResume()
+	events, seq, last, err := next.loadForResume()
 	if err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func (s *Session) ResumeDaily(id string) error {
 	s.refreshPrefixLocked()
 	s.store, s.id, s.history, s.totalUsage = next, id, history, usage
 	s.origins = origins
-	s.turnSteps = steps
+	s.turnSteps, s.lastUnfinished = last.steps, last.unfinished
 	s.restoreWindowLocked(events)
 	s.turnSeq.Store(seq)
 	s.mu.Unlock()

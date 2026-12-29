@@ -57,6 +57,7 @@ type Day struct {
 }
 
 type Counts struct {
+	Local       []LocalDecision    `json:"local,omitempty"`
 	Decisions   []decision         `json:"decisions,omitempty"`
 	Corrections []methodCorrection `json:"corrections,omitempty"`
 	CitationCounts
@@ -350,14 +351,18 @@ func (f *Feedback) Report(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	local := all.localReport(name, false)
 	var keys []string
 	for k := range all {
+		if k == localKey {
+			continue
+		}
 		n, _, _ := strings.Cut(k, "@")
 		if name == "" || name == n {
 			keys = append(keys, k)
 		}
 	}
-	if len(keys) == 0 {
+	if len(keys) == 0 && len(local) == 0 {
 		if _, ok := f.catalog.Get(name); ok {
 			return "Visible in current Skill index · no recorded suggestions or reads in this workspace.", nil
 		}
@@ -410,6 +415,7 @@ func (f *Feedback) Report(name string) (string, error) {
 		}
 	}
 	lines = append(lines, all.progress(name, false)...)
+	lines = append(lines, local...)
 	return strings.Join(lines, "\n"), nil
 }
 
@@ -441,6 +447,7 @@ func (f *Feedback) Timeline(name string) (string, error) {
 		}
 	}
 	lines = append(lines, all.progress(name, true)...)
+	lines = append(lines, all.localReport(name, true)...)
 	if len(lines) == 0 {
 		return "No skill observations in this workspace.", nil
 	}

@@ -108,6 +108,9 @@ func (l *learningController) job(ctx context.Context, snap agent.LearningSnapsho
 		existing = l.catalog.List()
 	}
 	ref, _ := l.sess.LastRecordedTurn()
+	if snap.Unfinished && !ref.StepLimited {
+		ref = agent.TurnRef{Interrupted: true}
+	}
 	return l.reviewJob(ctx, snap, existing, learn.Review{Turn: ref, Mode: mode, Automatic: automatic, Target: target, Focus: l.focus, Guidance: guidance}, nil, false)
 }
 
@@ -161,12 +164,15 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 		}
 		var suggestions []learn.Suggestion
 		options.OnSuggestions = func(items []learn.Suggestion) { suggestions = items }
+		var local []learn.LocalDecision
 		var effects []learn.Effect
 		var reviewed []learn.MethodPath
 		if l.feedback != nil {
 			methods, assessed := l.feedback.ReviewHistory(record)
 			options.Methods = methods
-			if !assessed {
+			if record.Turn.Interrupted || record.Turn.StepLimited {
+				options.OnLocal = func(events []learn.LocalDecision) { local = events }
+			} else if !assessed {
 				options.OnEffects = func(es []learn.Effect, paths []learn.MethodPath) { effects, reviewed = es, paths }
 			}
 		}
@@ -275,8 +281,14 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 					summary = fmt.Sprintf("Skill suggestions · %d · %s %s · %s → %s · /learn --suggestions", len(all), first.Action, first.Target, truncateRunes(first.Before, 120), truncateRunes(first.After, 120))
 				}
 			}
-			if complete && runErr == nil && (len(effects) > 0 || len(reviewed) > 0) {
-				report, effectErr := l.feedback.RecordReview(session, record, effects, reviewed...)
+			if complete && runErr == nil && (len(local) > 0 || len(effects) > 0 || len(reviewed) > 0) {
+				var report string
+				var effectErr error
+				if len(local) > 0 {
+					report, effectErr = l.feedback.RecordLocal(session, local)
+				} else {
+					report, effectErr = l.feedback.RecordReview(session, record, effects, reviewed...)
+				}
 				if effectErr != nil {
 					report = "trace feedback not saved"
 				}
