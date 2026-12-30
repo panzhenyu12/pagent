@@ -170,9 +170,8 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 		if l.feedback != nil {
 			methods, assessed := l.feedback.ReviewHistory(record)
 			options.Methods = methods
-			if record.Turn.Interrupted || record.Turn.StepLimited {
-				options.OnLocal = func(events []learn.LocalDecision) { local = events }
-			} else if !assessed {
+			options.OnLocal = func(events []learn.LocalDecision) { local = events }
+			if !assessed && !record.Turn.Interrupted && !record.Turn.StepLimited {
 				options.OnEffects = func(es []learn.Effect, paths []learn.MethodPath) { effects, reviewed = es, paths }
 			}
 		}
@@ -281,18 +280,13 @@ func (l *learningController) reviewJob(ctx context.Context, snap agent.LearningS
 					summary = fmt.Sprintf("Skill suggestions · %d · %s %s · %s → %s · /learn --suggestions", len(all), first.Action, first.Target, truncateRunes(first.Before, 120), truncateRunes(first.After, 120))
 				}
 			}
-			if complete && runErr == nil && (len(local) > 0 || len(effects) > 0 || len(reviewed) > 0) {
-				var report string
-				var effectErr error
-				if len(local) > 0 {
-					report, effectErr = l.feedback.RecordLocal(session, local)
-				} else {
-					report, effectErr = l.feedback.RecordReview(session, record, effects, reviewed...)
+			if complete && runErr == nil && l.feedback != nil {
+				report, effectErr := l.feedback.RecordReview(session, record, effects, reviewed...)
+				trace, localErr := l.feedback.RecordLocal(session, local)
+				if effectErr != nil || localErr != nil {
+					summary = "trace feedback not saved " + summary
 				}
-				if effectErr != nil {
-					report = "trace feedback not saved"
-				}
-				summary = strings.TrimSpace(report + " " + summary)
+				summary = strings.TrimSpace(trace + " " + report + " " + summary)
 			}
 			if background && complete && runErr == nil && queue != nil && prop != nil && prop.Action != "skip" {
 				queue, mergeNotice = l.mergeReviewed(ctx, file, prior, queue, record.Digest)

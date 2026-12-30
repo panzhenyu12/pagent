@@ -121,6 +121,8 @@ go build -o ./bin/demo-mcp-server ./cmd/demo-mcp-server
 
 [M5f 中断复盘](docs/M5.md#m5f-中断复盘) 允许依据已核验的中间结果修订、合并旧方法。`/learn --stats` 和 `/learn --timeline` 分开显示局部改善与重复错误，未完成的任务不计为成功。
 
+[M5g 跨步证据链](docs/M5.md#m5g-跨步证据链) 让模型对照决策、执行和后续验证，区分重复犯错、刻意复测与有效调整。新增前对照相关旧方法，可修订、合并或单独保存中间案例。
+
 **两级经验**。`read_skill` 返回方法论和少量案例线索。整册整理后，Agent 可用 `read_skill` 的 `topic` 参数查阅具体操作原文，也可按当前症状调用 `read_case` 获取一个案例，核对反例和验证步骤。`/learn --organize 名称` 通读整册，跨经历提炼共用方法、合并重复步骤、提取典型案例，再独立复核遗漏。默认由用户发起整册整理。需要周期整理可设置 `learning.organize_every` 为正整数。详见 [两级经验](docs/M4a.md) 和 [整册归纳](docs/M4b.md)。
 
 **收尾开关**。日常 CLI 默认按步数上限收尾，持续统计 Token。`pagent -budget-stop` 或在个人 Harness 设 `guard.budget_stop` 为 `true` 可开启加权预算收尾。显式指定 `-budget 数值` 也会开启，`-budget-stop=false` 优先。关闭后长任务可能产生更多费用。上下文压缩、单次输出上限和步数限制独立生效。

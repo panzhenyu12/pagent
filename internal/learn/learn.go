@@ -256,7 +256,7 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 					}
 				}
 			}
-			if s.Scope != "project" && !limited && (opts.MaxCases > 0 || opts.OrganizeEvery > 0 || opts.Organize) {
+			if s.Scope != "project" && (opts.casesEnabled() || !limited && (opts.OrganizeEvery > 0 || opts.Organize)) {
 				j, err := readJournal(filepath.Join(filepath.Dir(s.AbsPath), historyFile), s.Name)
 				if err != nil {
 					continue
@@ -273,8 +273,11 @@ func buildLearnPrompt(history []provider.Message, existing []skill.Skill, guidan
 		b.WriteString("\n")
 	}
 
-	if !limited && opts.MaxCases > 0 && opts.Recheck == nil {
+	if opts.casesEnabled() && opts.Recheck == nil {
 		fmt.Fprintf(&b, casePrompt, opts.MaxCases)
+		if limited {
+			b.WriteString("For this unfinished task, use only a verified intermediate contrast, state what remains unknown, never replace an existing Case. Prefer one general method with a concrete example over several similar additions.\n")
+		}
 	}
 	if mode == Context {
 		return b.String(), loaded

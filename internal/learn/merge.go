@@ -94,6 +94,17 @@ type sourceStamp struct {
 	pages          *skillPages
 }
 
+func (s sourceStamp) fullBody() string {
+	body := s.visible
+	if s.pages != nil {
+		body = strings.Join(s.pages.parts, "\n")
+	}
+	if ContainsSecret(body) {
+		return ""
+	}
+	return body
+}
+
 func historyFingerprint(skillPath string) ([sha256.Size]byte, error) {
 	raw, err := readLocal(filepath.Join(filepath.Dir(skillPath), historyFile))
 	return sha256.Sum256([]byte(raw)), err

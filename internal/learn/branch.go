@@ -110,8 +110,19 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		}
 	}
 	var local json.RawMessage
-	if opts.StepLimited && opts.OnLocal != nil && mode == Context && opts.Recheck == nil && opts.hasLocalPair() {
-		index = localPrompt
+	// Local chains use only the latest real turn, even when manual learning
+	// can draw on the full history for other kinds of evidence.
+	trace := opts
+	var ledger string
+	if opts.OnLocal != nil && mode == Context && opts.Recheck == nil && !opts.Organize {
+		if start := opts.turnStart(history); start != trace.EvidenceStart {
+			trace.EvidenceStart = start
+			trace.observations = stepObservations(history, start)
+		}
+		ledger = trace.localIndex()
+		if !opts.routing {
+			index += ledger
+		}
 	}
 	// One truncation retry per review. Only this stage may use the larger limit.
 	retried := false
@@ -184,7 +195,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 	var input, comparisons string
 	if opts.routing {
 		input = taskInput(history, notes, mode, opts) + boundary
-		review, quotes, err := reviewTask(ask, input)
+		review, quotes, err := reviewTask(ask, input, ledger, &local)
 		if err != nil {
 			return nil, usage, failedAt("task review", fmt.Errorf("learn task review: %w", err))
 		}
@@ -244,7 +255,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		}
 	}
 	var advice string
-	if opts.OnSuggestions != nil && opts.Target == "" && !opts.StepLimited && !opts.Organize && opts.Recheck == nil && slices.ContainsFunc(existing, func(g skill.Skill) bool { return g.Scope == "workspace" }) {
+	if opts.OnSuggestions != nil && opts.Target == "" && !opts.Organize && opts.Recheck == nil && slices.ContainsFunc(existing, func(g skill.Skill) bool { return g.Scope == "workspace" }) {
 		advice = suggestionPrompt
 		if !opts.routing {
 			prompt += advice
@@ -256,13 +267,10 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		if ctx.Err() != nil {
 			return
 		}
-		if opts.StepLimited {
-			if len(local) > 0 && opts.OnLocal != nil {
-				opts.OnLocal(opts.localDecisions(history, existing, base.Tools, local))
-			}
-			return
+		if ledger != "" && len(local) > 0 {
+			opts.OnLocal(trace.localDecisions(history, existing, base.Tools, local))
 		}
-		if opts.OnEffects == nil {
+		if opts.StepLimited || opts.OnEffects == nil {
 			return
 		}
 		observed := opts.outcomes(history, tests, outcomes)
@@ -313,9 +321,8 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			}
 		}
 		if !opts.routing && index != "" {
-			if opts.StepLimited {
-				local = prop.Local
-			} else {
+			local = prop.Local
+			if !opts.StepLimited {
 				effects = validateEffects(candidates, answer, prop.Effects)
 				outcomes = prop.Outcomes
 			}
@@ -361,7 +368,15 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 					} else {
 						text += boundary
 					}
-					text += qualityContext(prop, stamp, existing, canReplan)
+					// The planner can edit only pages it saw. The independent
+					// reviewer needs the entire frozen destination before adding.
+					if slices.ContainsFunc(items, func(i repairItem) bool { return i.Example != nil || i.Draft.Kind == "add" }) {
+						stamp.visible = stamp.fullBody()
+						if prop.Action == "merge" && stamp.visible == "" && stamp.pages != nil {
+							return nil, errors.New("cannot review full guide with sensitive content")
+						}
+					}
+					text += qualityContext(prop, stamp, existing, sources, canReplan)
 					if len(verified) > 0 {
 						text += verifiedOutline(verified, true)
 					}
@@ -489,12 +504,10 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 		return []*Proposal{prop}, usage, nil
 	}
 	var batch proposalBatch
-	format := batchFormat(advice != "", opts.StepLimited && index != "")
+	format := batchFormat(advice != "")
 	instruction := prompt + index + advice + format
-	if advice != "" {
+	if len(existing) > len(loaded) || advice != "" {
 		instruction += compareBeforeRouting
-	} else if len(existing) > 0 {
-		instruction += "\nIf you need to compare additional guides before choosing a destination, you may instead request one grouped lookup with {\"inspect\":[\"exact-name\",\"other-name\"]}. Include all destinations needed."
 	}
 	if err := ask(instruction, batch.lookupOrDecode); err != nil {
 		return nil, usage, failedAt("proposal generation", err)
@@ -510,12 +523,11 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			return nil, usage, failedAt("catalog comparison", err)
 		}
 	}
+	if len(local) == 0 {
+		local = batch.Local
+	}
 	if index != "" {
-		if opts.StepLimited {
-			local = batch.Local
-		} else {
-			effects = validateEffects(candidates, answer, batch.Effects)
-		}
+		effects = validateEffects(candidates, answer, batch.Effects)
 		index = ""
 	}
 	if advice != "" && len(batch.Suggestions) > 0 {
@@ -538,7 +550,7 @@ func distill(ctx context.Context, p provider.Provider, base provider.TurnRequest
 			guidance += extra
 			supplement = true
 			var more proposalBatch
-			if err = ask(prompt+batchFormat(false, false), more.decode); err == nil {
+			if err = ask(prompt+batchFormat(false), more.decode); err == nil {
 				var additions []*Proposal
 				additions, err = checkBatch(ctx, more, proposals, finish)
 				proposals = append(proposals, additions...)

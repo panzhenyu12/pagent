@@ -23,7 +23,7 @@ For new lessons:
 - method: a method that produced a verified intermediate observation. Explain how to check it.
 - pitfall: a concrete observed trap or failed attempt. State its limits. Never infer a remedy from failure alone.
 - ruled_out: a hypothesis contradicted by a successful check. State what falsified it and under which conditions. Missing data alone is insufficient.
-Use concise single-line rules. Do not report success, resolution, completion, confirmed root cause or overall acceptance. Omit speculation, raw logs, secrets and incident-specific identifiers. Preserve existing checks and exceptions. Do not emit cases, effects or summaries.
+Use concise single-line rules. Do not report success, resolution, completion, confirmed root cause or overall acceptance. Omit speculation, raw logs, secrets and incident-specific identifiers. Preserve existing checks and exceptions. Do not emit effects or summaries. Only include an example if explicitly enabled below.
 
 `
 
@@ -187,6 +187,9 @@ func partialLessons(raw *Proposal, history []provider.Message, opts ReviewOption
 		}
 		p.Description, p.Topic = raw.Description, raw.Topic
 	}
+	if opts.casesEnabled() && raw.Example != nil && raw.Example.Replace == "" {
+		p.Example = raw.Example
+	}
 	seen := map[string]bool{}
 	for _, c := range raw.Changes {
 		text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(c.Text), "- "))
@@ -220,7 +223,7 @@ func partialLessons(raw *Proposal, history []provider.Message, opts ReviewOption
 		}
 		p.Changes = append(p.Changes, c)
 	}
-	if len(p.Changes) == 0 {
+	if len(p.Changes) == 0 && (p.Example == nil || p.Action != "merge") {
 		return skip
 	}
 	if len(p.Changes) < len(raw.Changes) {

@@ -19,14 +19,15 @@ When only the example is new, prefer merge with empty changes over a new Skill. 
 
 // Cases belong to a Skill revision. Only the lookup cues enter read_skill.
 type Case struct {
-	Title    string `json:"title"`
-	Clue     string `json:"clue"`
-	Turn     string `json:"turn"`
-	Check    string `json:"check"`
-	Except   string `json:"except"`
-	Quote    string `json:"quote,omitempty"`
-	Replace  string `json:"replace,omitempty"`
-	Evidence string `json:"evidence,omitempty"`
+	Intermediate bool   `json:"intermediate,omitempty"`
+	Title        string `json:"title"`
+	Clue         string `json:"clue"`
+	Turn         string `json:"turn"`
+	Check        string `json:"check"`
+	Except       string `json:"except"`
+	Quote        string `json:"quote,omitempty"`
+	Replace      string `json:"replace,omitempty"`
+	Evidence     string `json:"evidence,omitempty"`
 }
 
 type maintenance struct {
@@ -54,7 +55,11 @@ func caseIndex(cases []Case) string {
 	var b strings.Builder
 	b.WriteString("\n# Case clues (historical hypotheses only):\n")
 	for _, c := range cases {
-		fmt.Fprintf(&b, "# Case · %s · %s\n", c.Title, c.Clue)
+		label := ""
+		if c.Intermediate {
+			label = " (intermediate, task unfinished)"
+		}
+		fmt.Fprintf(&b, "# Case · %s · %s%s\n", c.Title, c.Clue, label)
 	}
 	return b.String()
 }
@@ -97,17 +102,22 @@ func (c Case) complete() bool {
 	return true
 }
 
+func (o ReviewOptions) casesEnabled() bool {
+	return o.MaxCases > 0 && (!o.StepLimited || o.ReviewChanges)
+}
+
 func (p *Proposal) selectCase(current []Case, h []provider.Message, o ReviewOptions) {
 	if p.Example == nil {
 		return
 	}
 	c := *p.Example
 	p.Example = nil
-	if o.MaxCases <= 0 || o.StepLimited {
+	if !o.casesEnabled() {
 		return
 	}
 	c.Title = strings.TrimSpace(c.Title)
-	if !c.complete() {
+	c.Intermediate = o.StepLimited
+	if !c.complete() || c.Intermediate && (c.Replace != "" || finalClaim.MatchString(strings.Join([]string{c.Title, c.Clue, c.Turn, c.Check, c.Except}, " "))) {
 		p.Warnings = append(p.Warnings, "Omitted incomplete or sensitive case.")
 		return
 	}

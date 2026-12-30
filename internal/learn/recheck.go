@@ -137,7 +137,7 @@ func (p *Proposal) reviewBatch(old string, stamp sourceStamp, history []provider
 	if opts.ReviewChanges && p.Example != nil {
 		c := p.Example
 		p.Example = nil
-		if opts.MaxCases > 0 && !opts.StepLimited && c.complete() && !ContainsSecret(c.Quote+c.Replace) {
+		if opts.casesEnabled() && c.complete() && !ContainsSecret(c.Quote+c.Replace) {
 			pending = append(pending, repairItem{ID: len(edits) + 1, Example: c})
 		}
 	}
@@ -161,8 +161,10 @@ func (p *Proposal) reviewBatch(old string, stamp sourceStamp, history []provider
 					if r.Example.Quote == "@source" {
 						r.Example.Quote = item.Example.Quote
 					}
-					r.Example.Replace = item.Example.Replace
-					p.Example = r.Example
+					if !opts.StepLimited || r.Example.Quote == item.Example.Quote && r.Example.Replace == "" {
+						r.Example.Replace = item.Example.Replace
+						p.Example = r.Example
+					}
 				}
 				if p.Example == nil {
 					p.Warnings = append(p.Warnings, "Example omitted by evidence review.")
@@ -306,7 +308,7 @@ func (o ReviewOptions) comparisonContext(history []provider.Message, quotes []st
 	selected := make([][]string, len(observations))
 	for _, q := range quotes {
 		q = strings.TrimSpace(q)
-		if n := utf8.RuneCountInString(q); n < 6 || n > maxSnippetRunes || strings.ContainsAny(q, "\r\n") {
+		if n := utf8.RuneCountInString(q); n < 6 || n > maxSnippetRunes || strings.ContainsRune(q, '\r') {
 			continue
 		}
 		match := -1
@@ -371,7 +373,7 @@ func (o ReviewOptions) repairInstruction(items []repairItem) (string, bool) {
 	if o.ReviewChanges {
 		note := ""
 		if o.StepLimited {
-			note = "The task is unfinished. Only a pitfall may cite a failure. For a correction, require a counterexample in the same scope. For consolidation, verify both original checks and exceptions survive. Reject unsupported replacements. Never infer completion. Preserve the edit type and return plain revised text without the type prefix.\n"
+			note = "The task is unfinished. Only a pitfall may cite a failure. A Case must describe a verified intermediate decision, including what remains unknown. Reject claims of overall success. For a correction, require a counterexample in the same scope. For consolidation, verify both original checks and exceptions survive. Reject unsupported replacements. Never infer completion. Preserve the edit type and return plain revised text without the type prefix.\n"
 		}
 		return claimReviewPrompt + note + string(raw), compact
 	}
